@@ -280,3 +280,26 @@ describe("Reverb proxy route", () => {
     expect(preamp.minted).toBe(2);
   });
 });
+
+describe("cover art caching", () => {
+  it.each([
+    ["getCoverArt", 200, "private, max-age=3600"],
+    ["getCoverArt", 404, null],
+    ["getAlbum", 200, null],
+  ])("%s with status %i sends cache-control %s", async (endpoint, status, expected) => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn()
+        .mockResolvedValueOnce(emptyCredsResponse())
+        .mockResolvedValueOnce(Response.json({ secret: "k" }))
+        .mockResolvedValueOnce(new Response("x", { status })),
+    );
+
+    const { GET } = await loadRoute();
+    const res = await GET(nextRequest(`http://localhost/api/reverb/${endpoint}?id=1`), {
+      params: Promise.resolve({ path: [endpoint] }),
+    });
+
+    expect(res.headers.get("cache-control")).toBe(expected);
+  });
+});

@@ -132,6 +132,7 @@ export interface SongID3 {
   bitRate: number;
   contentType: string;
   coverArt: string;
+  path?: string;
   starred?: string;
   userRating?: number;
 }
@@ -160,6 +161,8 @@ export interface AlbumWithSongsID3 {
   created: string;
   song: SongID3[];
 }
+
+export type AlbumSummary = Omit<AlbumWithSongsID3, "song">;
 
 export interface SubsonicResponse<T> {
   "subsonic-response": T & { status: string };

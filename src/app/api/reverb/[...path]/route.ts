@@ -1,5 +1,7 @@
 import { PREAMP_ADMIN_URL, PREAMP_URL } from "@/lib/env";
 
+const COVER_MAX_AGE_S = 3600;
+
 // The promise is cached, not the key, so concurrent first requests share one mint.
 // A second mint would delete the first one's credential.
 let apiKeyPromise: Promise<string> | null = null;
@@ -111,6 +113,11 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
   for (const name of ["content-type", "content-length", "content-range", "accept-ranges"]) {
     const val = upstream.headers.get(name);
     if (val) headers.set(name, val);
+  }
+
+  // preamp marks covers immutable, but its ids survive a cover change, so cache them briefly
+  if (endpoint === "getCoverArt" && upstream.ok) {
+    headers.set("cache-control", `private, max-age=${COVER_MAX_AGE_S}`);
   }
 
   return new Response(upstream.body, { status: upstream.status, headers });

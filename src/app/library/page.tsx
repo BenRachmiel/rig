@@ -1,37 +1,42 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
-import { RefreshCw } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { RefreshCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { StatCard } from "@/components/library/stat-card";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ArtistsList } from "@/components/library/artists-list";
-import { IssuePanel } from "@/components/library/issue-panel";
+import { ALBUM_GRID, AlbumTile } from "@/components/library/album-tile";
+import { issueCount } from "@/components/library/issue-panel";
 import { LibrarySearch } from "@/components/library/library-search";
 import { Skeleton } from "@/components/ui/skeleton";
 import { preampApi } from "@/lib/preamp-api";
 import * as libraryApi from "@/lib/library-api";
-import type { Stats, ScanStatus, LibraryEntry } from "@/types/api";
+import { cn } from "@/lib/utils";
+import { EMPTY_LIST, useLibraryStore, type AlbumSort, type LibraryView } from "@/stores/library-store";
+import type { ScanStatus, LibraryEntry } from "@/types/api";
+
+const VIEWS: { value: LibraryView; label: string }[] = [
+  { value: "newest", label: "Recent" },
+  { value: "alphabeticalByArtist", label: "A–Z" },
+  { value: "artists", label: "Artists" },
+];
+
+const SCAN_POLL_MS = 2000;
 
 export default function LibraryPage() {
-  const [stats, setStats] = useState<Stats | null>(null);
+  const view = useLibraryStore((s) => s.view);
+  const setView = useLibraryStore((s) => s.setView);
+  const [issues, setIssues] = useState(0);
   const [scan, setScan] = useState<ScanStatus>({ scanning: false, count: 0 });
-  const [artists, setArtists] = useState<LibraryEntry[]>([]);
+  const rootRef = useRef<HTMLDivElement>(null);
 
-  const fetchStats = useCallback(async () => {
-    const [s, sc, browse] = await Promise.all([
-      preampApi.stats(),
-      libraryApi.scanStatus(),
-      libraryApi.browse(""),
-    ]);
-    setStats(s);
-    setScan(sc);
-    setArtists(browse.entries.filter((e) => e.type === "directory"));
-  }, []);
+  const fetchIssues = () => preampApi.stats().then((s) => setIssues(issueCount(s)));
 
   useEffect(() => {
-    fetchStats();
-  }, [fetchStats]);
+    fetchIssues();
+    libraryApi.scanStatus().then(setScan);
+  }, []);
 
   useEffect(() => {
     if (!scan.scanning) return;
@@ -41,85 +46,116 @@ export default function LibraryPage() {
       if (!s.scanning) {
         clearInterval(id);
         toast.success(`Scan complete — ${s.count} tracks indexed`);
-        preampApi.stats().then(setStats);
+        fetchIssues();
+        const { view, refresh } = useLibraryStore.getState();
+        if (view !== "artists") refresh(view);
       }
-    }, 2000);
+    }, SCAN_POLL_MS);
     return () => clearInterval(id);
   }, [scan.scanning]);
 
-  const handleScan = async () => {
-    setScan(await libraryApi.startScan());
-  };
-
-  const refreshStats = () => {
-    preampApi.stats().then(setStats);
-  };
+  // The app scrolls <main>, not the window, so the browser cannot restore this itself
+  useLayoutEffect(() => {
+    const main = rootRef.current?.closest("main");
+    if (!main) return;
+    main.scrollTop = useLibraryStore.getState().scrollTop;
+    const save = () => useLibraryStore.getState().setScrollTop(main.scrollTop);
+    main.addEventListener("scroll", save, { passive: true });
+    return () => main.removeEventListener("scroll", save);
+  }, []);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-4 md:px-6 md:py-6 flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">
-            Library Maintenance
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {scan.scanning
-              ? `Scanning... ${scan.count} tracks found`
-              : "Data quality issues and scanning"}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button onClick={handleScan} disabled={scan.scanning}>
-            <RefreshCw
-              className={`h-4 w-4 mr-1.5 ${scan.scanning ? "animate-spin" : ""}`}
-            />
-            {scan.scanning ? "Scanning..." : "Rescan"}
-          </Button>
-        </div>
+    <div ref={rootRef} className="max-w-6xl mx-auto px-4 py-4 md:px-6 md:py-6 flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <h1 className="text-xl font-semibold tracking-tight mr-auto">Library</h1>
+        {scan.scanning && (
+          <span className="text-xs text-muted-foreground tabular-nums">Scanning… {scan.count}</span>
+        )}
+        <Link
+          href="/library-maintenance"
+          className={cn(buttonVariants({ variant: "ghost" }), "pointer-coarse:min-h-11 gap-1.5")}
+          aria-label={`Maintenance, ${issues} data quality issues`}
+          title="Maintenance"
+        >
+          <TriangleAlert className={cn("size-4", issues > 0 && "text-amber-500")} />
+          {issues > 0 && <span className="tabular-nums">{issues}</span>}
+        </Link>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="pointer-coarse:size-11"
+          onClick={async () => setScan(await libraryApi.startScan())}
+          disabled={scan.scanning}
+          aria-label="Rescan library"
+          title="Rescan library"
+        >
+          <RefreshCw className={cn("size-4", scan.scanning && "animate-spin")} />
+        </Button>
       </div>
 
-      {scan.scanning && (
-        <div className="h-1.5 rounded-full bg-muted overflow-hidden -mt-4">
-          <div className="h-full bg-primary rounded-full animate-pulse w-2/3" />
+      <LibrarySearch>
+        <div className="flex gap-1" role="tablist">
+          {VIEWS.map(({ value, label }) => (
+            <Button
+              key={value}
+              role="tab"
+              aria-selected={view === value}
+              variant={view === value ? "secondary" : "ghost"}
+              size="sm"
+              className="pointer-coarse:min-h-11 px-4"
+              onClick={() => setView(value)}
+            >
+              {label}
+            </Button>
+          ))}
         </div>
-      )}
-
-      {stats ? (
-        <>
-          <div className="grid grid-cols-3 gap-4">
-            <StatCard label="Artists" value={stats.artists} />
-            <StatCard label="Albums" value={stats.albums} />
-            <StatCard label="Songs" value={stats.songs} />
-          </div>
-
-          <LibrarySearch />
-
-          <ArtistsList artists={artists} />
-
-          <IssuePanel
-            stats={stats}
-            artists={artists}
-            scan={scan}
-            onStatsRefresh={refreshStats}
-          />
-        </>
-      ) : (
-        <>
-          <div className="grid grid-cols-3 gap-4">
-            {Array.from({ length: 3 }, (_, i) => (
-              <div key={i} className="rounded-lg border bg-card p-4 flex flex-col gap-2">
-                <Skeleton className="h-3 w-12" />
-                <Skeleton className="h-6 w-16" />
-              </div>
-            ))}
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-            {Array.from({ length: 8 }, (_, i) => (
-              <Skeleton key={i} className="h-10 rounded-lg" />
-            ))}
-          </div>
-        </>
-      )}
+        {view === "artists" ? <Artists /> : <Albums sort={view} />}
+      </LibrarySearch>
     </div>
   );
+}
+
+function Albums({ sort }: { sort: AlbumSort }) {
+  const { albums, done, loading, error } = useLibraryStore((s) => s.lists[sort] ?? EMPTY_LIST);
+
+  useEffect(() => {
+    useLibraryStore.getState().refresh(sort);
+  }, [sort]);
+
+  return (
+    <>
+      <div className={ALBUM_GRID}>
+        {albums.map((a) => (
+          <AlbumTile key={a.id} album={a} />
+        ))}
+        {loading && albums.length === 0 &&
+          Array.from({ length: 12 }, (_, i) => <Skeleton key={i} className="aspect-square rounded-lg" />)}
+      </div>
+
+      {error && <p className="text-sm text-destructive text-center">{error}</p>}
+      {!loading && !error && done && albums.length === 0 && (
+        <p className="text-sm text-muted-foreground text-center py-8">No albums yet</p>
+      )}
+      {!done && (albums.length > 0 || error) && (
+        <Button
+          variant="outline"
+          className="self-center pointer-coarse:min-h-11 px-6"
+          disabled={loading}
+          onClick={() => useLibraryStore.getState().loadMore(sort)}
+        >
+          {loading ? "Loading…" : "Load more"}
+        </Button>
+      )}
+    </>
+  );
+}
+
+function Artists() {
+  const [artists, setArtists] = useState<LibraryEntry[]>([]);
+
+  useEffect(() => {
+    libraryApi.browse("").then((r) => setArtists(r.entries.filter((e) => e.type === "directory")));
+  }, []);
+
+  return <ArtistsList artists={artists} />;
 }

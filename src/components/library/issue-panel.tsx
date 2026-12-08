@@ -1,17 +1,12 @@
 "use client";
 
 import { useState, useCallback } from "react";
-import { ChevronRight, RefreshCw } from "lucide-react";
-import {
-  Collapsible,
-  CollapsibleTrigger,
-  CollapsibleContent,
-} from "@/components/ui/collapsible";
+import { RefreshCw } from "lucide-react";
 import { IssueTable } from "@/components/library/issue-table";
 import { IssueWizard } from "@/components/library/issue-wizard";
 import { preampApi } from "@/lib/preamp-api";
 import * as libraryApi from "@/lib/library-api";
-import type { Stats, ScanStatus, IssuesResponse, LibraryEntry } from "@/types/api";
+import type { Stats, IssuesResponse, LibraryEntry } from "@/types/api";
 
 type IssueKey =
   | "albums_missing_art"
@@ -32,15 +27,17 @@ const ISSUE_LABELS: Record<IssueKey, string> = {
   songs_zero_duration: "Songs with zero duration",
 };
 
+export function issueCount(stats: Stats): number {
+  return (Object.keys(ISSUE_LABELS) as IssueKey[]).reduce((sum, key) => sum + stats[key], 0);
+}
+
 interface IssuePanelProps {
   stats: Stats;
   artists: LibraryEntry[];
-  scan: ScanStatus;
   onStatsRefresh: () => void;
 }
 
-export function IssuePanel({ stats, artists, scan, onStatsRefresh }: IssuePanelProps) {
-  const [qualityOpen, setQualityOpen] = useState(false);
+export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) {
   const [activeIssue, setActiveIssue] = useState<IssueKey | null>(null);
   const [issueData, setIssueData] = useState<IssuesResponse | null>(null);
   const [issueOffset, setIssueOffset] = useState(0);
@@ -107,72 +104,57 @@ export function IssuePanel({ stats, artists, scan, onStatsRefresh }: IssuePanelP
       }))
       .filter((i) => i.count > 0);
 
-  const totalIssues = issues.reduce((sum, i) => sum + i.count, 0);
-
   return (
     <>
-      <Collapsible open={qualityOpen} onOpenChange={setQualityOpen}>
-        <CollapsibleTrigger className="flex w-full items-center gap-1.5 group cursor-pointer">
-          <ChevronRight
-            className={`h-4 w-4 text-muted-foreground transition-transform duration-150 ${qualityOpen ? "rotate-90" : ""}`}
-          />
-          <h3 className="text-sm font-medium text-muted-foreground">
-            Data Quality ({totalIssues} issue
-            {totalIssues !== 1 ? "s" : ""})
-          </h3>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          {totalIssues === 0 ? (
-            <p className="text-sm text-muted-foreground py-4 text-center">
-              No data quality issues found — your library is clean.
-            </p>
-          ) : issues.length > 0 ? (
-            <div className="flex flex-col gap-3 pt-2">
-              <div className="flex flex-col gap-1">
-                {issues.map((i) => (
-                  <button
-                    key={i.key}
-                    type="button"
-                    className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors text-left ${
-                      activeIssue === i.key
-                        ? "bg-primary/10 text-primary"
-                        : "hover:bg-muted"
-                    }`}
-                    onClick={() => handleIssueClick(i.key)}
-                  >
-                    <span>{i.label}</span>
-                    <span className="tabular-nums font-medium text-amber-500">
-                      {i.count}
-                    </span>
-                  </button>
-                ))}
-              </div>
+      {issues.length === 0 ? (
+        <p className="text-sm text-muted-foreground py-4 text-center">
+          No data quality issues found — your library is clean.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            {issues.map((i) => (
+              <button
+                key={i.key}
+                type="button"
+                className={`flex items-center justify-between rounded-lg px-3 py-2 pointer-coarse:py-3 text-sm transition-colors text-left ${
+                  activeIssue === i.key
+                    ? "bg-primary/10 text-primary"
+                    : "hover:bg-muted"
+                }`}
+                onClick={() => handleIssueClick(i.key)}
+              >
+                <span>{i.label}</span>
+                <span className="tabular-nums font-medium text-amber-500">
+                  {i.count}
+                </span>
+              </button>
+            ))}
+          </div>
 
-              {activeIssue && issueData && !loadingIssue && (
-                <div className="rounded-lg border p-4 bg-card">
-                  <h3 className="font-medium mb-3">
-                    {ISSUE_LABELS[activeIssue]}
-                  </h3>
-                  <IssueTable
-                    type={activeIssue}
-                    items={issueData.items}
-                    total={issueData.total}
-                    onLoadMore={handleLoadMore}
-                    onSaved={handleSaved}
-                    onFixAll={() => setWizardIssue(activeIssue)}
-                  />
-                </div>
-              )}
-
-              {activeIssue && loadingIssue && !issueData && (
-                <div className="flex justify-center py-8">
-                  <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
-                </div>
-              )}
+          {activeIssue && issueData && !loadingIssue && (
+            <div className="rounded-lg border p-4 bg-card">
+              <h3 className="font-medium mb-3">
+                {ISSUE_LABELS[activeIssue]}
+              </h3>
+              <IssueTable
+                type={activeIssue}
+                items={issueData.items}
+                total={issueData.total}
+                onLoadMore={handleLoadMore}
+                onSaved={handleSaved}
+                onFixAll={() => setWizardIssue(activeIssue)}
+              />
             </div>
-          ) : null}
-        </CollapsibleContent>
-      </Collapsible>
+          )}
+
+          {activeIssue && loadingIssue && !issueData && (
+            <div className="flex justify-center py-8">
+              <RefreshCw className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          )}
+        </div>
+      )}
 
       {wizardIssue && (
         <IssueWizard

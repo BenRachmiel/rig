@@ -1,4 +1,4 @@
-import type { SongID3, AlbumWithSongsID3, SubsonicResponse, StructuredLyric } from "@/types/api";
+import type { SongID3, AlbumSummary, AlbumWithSongsID3, SubsonicResponse, StructuredLyric } from "@/types/api";
 
 const API = "/api/reverb";
 
@@ -22,6 +22,17 @@ export const reverbApi = {
       `/getAlbum?id=${encodeURIComponent(id)}`,
     );
     return data["subsonic-response"].album;
+  },
+
+  getAlbumList: async (
+    type: "newest" | "alphabeticalByArtist" | "random",
+    size: number,
+    offset = 0,
+  ): Promise<AlbumSummary[]> => {
+    const data = await json<SubsonicResponse<{ albumList2?: { album?: AlbumSummary[] } }>>(
+      `/getAlbumList2?type=${type}&size=${size}&offset=${offset}`,
+    );
+    return data["subsonic-response"].albumList2?.album ?? [];
   },
 
   streamUrl: (id: string, startTime?: number, duration?: number): string => {

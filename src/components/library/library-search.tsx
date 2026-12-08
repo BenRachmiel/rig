@@ -6,10 +6,13 @@ import { Search, X, Music, Disc3, User } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import * as libraryApi from "@/lib/library-api";
+import { useLibraryStore } from "@/stores/library-store";
 import type { SearchResult } from "@/lib/library-api";
 
-export function LibrarySearch() {
-  const [query, setQuery] = useState("");
+/** Shows `children` until something is typed. */
+export function LibrarySearch({ children }: { children: React.ReactNode }) {
+  const query = useLibraryStore((s) => s.query);
+  const setQuery = useLibraryStore((s) => s.setQuery);
   const [results, setResults] = useState<SearchResult | null>(null);
   const [searching, setSearching] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -49,7 +52,8 @@ export function LibrarySearch() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search library..."
-          className="pl-8 pr-8 h-8"
+          className="pl-8 pr-8"
+          aria-label="Search library"
         />
         {query && (
           <Button
@@ -63,6 +67,8 @@ export function LibrarySearch() {
         )}
       </div>
 
+      {!query.trim() && children}
+
       {query.trim() && searching && (
         <p className="text-xs text-muted-foreground text-center py-4">
           Searching...
@@ -75,7 +81,7 @@ export function LibrarySearch() {
         </p>
       )}
 
-      {hasResults && (
+      {query.trim() && hasResults && (
         <div className="flex flex-col gap-4">
           {results.artists.length > 0 && (
             <ResultSection icon={User} title="Artists">
@@ -99,7 +105,7 @@ export function LibrarySearch() {
               {results.albums.map((a) => (
                 <Link
                   key={a.id}
-                  href={`/library/${encodeURIComponent(a.artist)}/${encodeURIComponent(a.name)}`}
+                  href={`/library-album/${encodeURIComponent(a.id)}`}
                   className="flex items-center justify-between rounded-lg border px-3 py-2 hover:bg-accent transition-colors"
                 >
                   <div className="flex flex-col min-w-0">
@@ -119,13 +125,13 @@ export function LibrarySearch() {
               {results.songs.map((s) => (
                 <Link
                   key={s.id}
-                  href={`/library/${encodeURIComponent(s.artist)}/${encodeURIComponent(s.album)}`}
+                  href={`/library-album/${encodeURIComponent(s.albumId)}`}
                   className="flex items-center justify-between rounded-lg border px-3 py-2 hover:bg-accent transition-colors"
                 >
                   <div className="flex flex-col min-w-0">
                     <span className="text-sm truncate">{s.title}</span>
                     <span className="text-xs text-muted-foreground truncate">
-                      {s.artist} \u00b7 {s.album}
+                      {s.artist} · {s.album}
                     </span>
                   </div>
                 </Link>
