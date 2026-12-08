@@ -113,3 +113,56 @@ describe("entryExists", () => {
     await expect(entryExists("A/B")).rejects.toThrow("500");
   });
 });
+
+describe("retagAndMove", () => {
+  /** Records writes and moves; `taken` are the paths that already exist. */
+  function fakeLibrary(...taken: string[]) {
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/browse")) {
+        const path = new URL(url, "http://rig").searchParams.get("path")!;
+        return new Response("{}", { status: taken.includes(path) ? 200 : 404 });
+      }
+      const body = JSON.parse(init!.body as string);
+      calls.push(body.file ? `tag ${body.file}` : `move ${body.from} > ${body.to}`);
+      return Response.json({ ok: true });
+    }));
+    return calls;
+  }
+  const song = (from: string, to: string) => ({ from, to, files: [from] });
+
+  it("retags then moves", async () => {
+    const { retagAndMove } = await import("./library-api");
+    const calls = fakeLibrary();
+    await retagAndMove([song("A/x.mp3", "B/x.mp3")], { artist: "B" });
+    expect(calls).toEqual(["tag A/x.mp3", "move A/x.mp3 > B/x.mp3"]);
+  });
+
+  it("only retags when the folder name does not change", async () => {
+    const { retagAndMove } = await import("./library-api");
+    const calls = fakeLibrary("AC_DC/Album");
+    await retagAndMove(
+      [{ from: "AC_DC/Album", to: "AC_DC/Album", files: ["AC_DC/Album/x.mp3"] }],
+      { artist: "AC/DC" },
+    );
+    expect(calls).toEqual(["tag AC_DC/Album/x.mp3"]);
+  });
+
+  it("writes nothing if any destination is taken", async () => {
+    const { retagAndMove } = await import("./library-api");
+    const calls = fakeLibrary("B/y.mp3");
+    await expect(
+      retagAndMove([song("A/x.mp3", "B/x.mp3"), song("A/y.mp3", "B/y.mp3")], { artist: "B" }),
+    ).rejects.toThrow("B/y.mp3");
+    expect(calls).toEqual([]);
+  });
+
+  it("writes nothing if two sources share a destination", async () => {
+    const { retagAndMove } = await import("./library-api");
+    const calls = fakeLibrary();
+    await expect(
+      retagAndMove([song("A/x.mp3", "C/x.mp3"), song("B/x.mp3", "C/x.mp3")], { artist: "C" }),
+    ).rejects.toThrow("C/x.mp3");
+    expect(calls).toEqual([]);
+  });
+});

@@ -1,8 +1,6 @@
 const DB_NAME = "reverb-meta";
 const STORE_NAME = "normalization";
 const DB_VERSION = 1;
-/** Must match AUDIO_CACHE in public/sw.js */
-const AUDIO_CACHE = "reverb-audio-v2";
 
 /** Target RMS in linear amplitude (~-18 dBFS) */
 const TARGET_RMS = 0.125;
@@ -111,10 +109,8 @@ export function normCacheKey(songId: string, isClip: boolean): string {
  * (for normalization) and a blob URL (for the <audio> element).
  */
 export async function fetchAudioBuffer(url: string): Promise<{ buffer: ArrayBuffer; blobUrl: string }> {
-  const cached = "caches" in window
-    ? await (await caches.open(AUDIO_CACHE)).match(url)
-    : undefined;
-  const res = cached ?? await fetch(url);
+  // Caching and expiry belong to the service worker (public/sw.js)
+  const res = await fetch(url);
   const contentType = res.headers.get("content-type") ?? "audio/mpeg";
   // preamp sends errors with status 200, so the type has to be checked too
   if (!res.ok || !/^audio\/|octet-stream/.test(contentType)) {

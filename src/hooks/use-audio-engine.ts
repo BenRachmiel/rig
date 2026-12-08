@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useCallback, useState, useEffect } from "react";
+import { toast } from "sonner";
 import type { Clip } from "@/app/reverb/reducer";
 import type { SongID3 } from "@/types/api";
 import { reverbApi } from "@/lib/reverb-api";
@@ -21,6 +22,7 @@ const CROSSFADE_S = 2;
 const LOAD_TIMEOUT_MS = 8_000;
 /** Stop skipping ahead after this many tracks in a row fail to load. */
 const MAX_LOAD_ERRORS = 3;
+const LOAD_ERRORS_MESSAGE = "Playback stopped: audio failed to load";
 
 /** Wait for audio element to load metadata, with timeout and error handling. */
 function waitForLoad(el: HTMLAudioElement, url: string, timeoutMs = LOAD_TIMEOUT_MS): Promise<void> {
@@ -388,7 +390,10 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       if (result === "stale") return;
       if (result === "error") {
         if (++loadErrorsRef.current < MAX_LOAD_ERRORS) cbRef.current.onClipEnd();
-        else setIsPlaying(false);
+        else {
+          setIsPlaying(false);
+          toast.error(LOAD_ERRORS_MESSAGE);
+        }
         return;
       }
 
@@ -509,6 +514,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         if (result === "stale") return;
         if (result === "error") {
           if (++loadErrorsRef.current < MAX_LOAD_ERRORS) playAlbumTrack(index + 1);
+          else toast.error(LOAD_ERRORS_MESSAGE);
           return;
         }
 

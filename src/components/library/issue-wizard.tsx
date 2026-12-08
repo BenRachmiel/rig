@@ -311,16 +311,15 @@ export function IssueWizard({
     setSaving(true);
     try {
       const newArtist = artist.trim();
-      for (const song of currentGroup.songs) {
-        await libraryApi.writeTags(song.path, { artist: newArtist });
-        // Replace only the first segment (artist dir) in the existing path
-        const parts = song.path.split("/");
-        parts[0] = safePathSegment(newArtist);
-        const newPath = parts.join("/");
-        if (newPath !== song.path) {
-          await libraryApi.moveEntry(song.path, newPath);
-        }
-      }
+      await libraryApi.retagAndMove(
+        currentGroup.songs.map((song) => {
+          // Replace only the first segment (artist dir) in the existing path
+          const parts = song.path.split("/");
+          parts[0] = safePathSegment(newArtist);
+          return { from: song.path, to: parts.join("/"), files: [song.path] };
+        }),
+        { artist: newArtist },
+      );
 
       toast.success(
         `Moved ${currentGroup.songs.length} tracks to "${newArtist}"`,

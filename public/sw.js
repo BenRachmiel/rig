@@ -1,4 +1,4 @@
-const AUDIO_CACHE = "reverb-audio-v2"; // must match src/lib/normalize.ts
+const AUDIO_CACHE = "reverb-audio-v2";
 const META_CACHE = "reverb-meta-v1";
 
 // Bounds on the audio cache: size on the device, and how long a replaced file can linger.

@@ -59,6 +59,33 @@ export async function moveEntry(from: string, to: string): Promise<void> {
   });
 }
 
+export interface Relocation {
+  /** Path to move, and where to. Equal paths mean retag only. */
+  from: string;
+  to: string;
+  /** Files under `from` to retag before moving. */
+  files: string[];
+}
+
+/** Retag then move. Every destination is checked first, so a collision changes nothing. */
+export async function retagAndMove(
+  relocations: Relocation[],
+  tags: Record<string, string | number | null>
+): Promise<void> {
+  const claimed = new Set<string>();
+  for (const { from, to } of relocations) {
+    if (from === to) continue;
+    if (claimed.has(to) || (await entryExists(to))) {
+      throw new Error(`"${to}" already exists`);
+    }
+    claimed.add(to);
+  }
+  for (const { from, to, files } of relocations) {
+    for (const file of files) await writeTags(file, tags);
+    if (from !== to) await moveEntry(from, to);
+  }
+}
+
 export function coverUrl(file: string): string {
   return `${API}/cover?file=${encodeURIComponent(file)}`;
 }

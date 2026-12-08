@@ -110,18 +110,15 @@ function SongIssueTable({
 
     setSaving((prev) => new Set(prev).add(idx));
     try {
-      await libraryApi.writeTags(song.path, tags);
-
       // For artist changes, also move the file
+      let target = song.path;
       if (tags.artist && typeof tags.artist === "string" && tags.artist !== song.artist) {
         // Replace only the first segment (artist dir) in the existing path
         const parts = song.path.split("/");
-        parts[0] = safePathSegment(tags.artist as string);
-        const newPath = parts.join("/");
-        if (newPath !== song.path) {
-          await libraryApi.moveEntry(song.path, newPath);
-        }
+        parts[0] = safePathSegment(tags.artist);
+        target = parts.join("/");
       }
+      await libraryApi.retagAndMove([{ from: song.path, to: target, files: [song.path] }], tags);
 
       toast.success(`Saved tags for "${song.title}"`);
       setEdits((prev) => {

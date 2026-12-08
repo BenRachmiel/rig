@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { fetchAudioBuffer } from "./normalize";
 
 const respond = (body: string, status: number, type: string) =>
@@ -7,13 +7,23 @@ const respond = (body: string, status: number, type: string) =>
   ));
 
 describe("fetchAudioBuffer", () => {
-  beforeEach(() => vi.stubGlobal("window", {}));
   afterEach(() => vi.unstubAllGlobals());
 
   it("returns the audio bytes", async () => {
     respond("abc", 200, "audio/mpeg");
     const { buffer, blobUrl } = await fetchAudioBuffer("/s");
     expect(buffer.byteLength).toBe(3);
+    URL.revokeObjectURL(blobUrl);
+  });
+
+  // The service worker owns the cache and its expiry; reading it here would bypass both
+  it("goes through fetch even when the Cache API holds a copy", async () => {
+    const match = vi.fn().mockResolvedValue(new Response("stale"));
+    vi.stubGlobal("window", { caches: {} });
+    vi.stubGlobal("caches", { open: async () => ({ match }) });
+    respond("fresh!", 200, "audio/mpeg");
+    const { buffer, blobUrl } = await fetchAudioBuffer("/s");
+    expect(buffer.byteLength).toBe(6);
     URL.revokeObjectURL(blobUrl);
   });
 
