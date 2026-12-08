@@ -98,10 +98,10 @@ export function AlbumHero({
       )}
 
       <div className="flex flex-col gap-1.5 min-w-0 py-0.5">
-        <h1 className="text-xl md:text-2xl font-bold truncate">{albumName}</h1>
+        <h1 className="text-xl md:text-2xl font-bold break-words">{albumName}</h1>
         <Link
           href={`/library/${encodeURIComponent(artistName)}`}
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors truncate"
+          className="text-sm text-muted-foreground hover:text-foreground transition-colors break-words"
         >
           {artistName}
         </Link>
@@ -109,16 +109,16 @@ export function AlbumHero({
           <span className="text-xs text-muted-foreground">{meta}</span>
         )}
 
-        <div className="flex items-center gap-2 mt-1.5">
+        <div className="flex flex-wrap items-center gap-2 mt-1.5">
           <Link href={`/reverb?artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}`}>
-            <Button variant="outline" size="sm">
+            <Button size="sm">
               <Headphones className="h-3.5 w-3.5 mr-1.5" />
               Listen
             </Button>
           </Link>
 
           <Button
-            variant={editing ? "default" : "outline"}
+            variant={editing ? "secondary" : "outline"}
             size="sm"
             onClick={onToggleEdit}
           >

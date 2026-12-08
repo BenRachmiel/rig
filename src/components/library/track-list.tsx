@@ -5,6 +5,7 @@ import { Play, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isValidYear } from "@/lib/validate";
+import { formatTime } from "@/lib/utils";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
 
 interface TrackListProps {
@@ -115,12 +116,17 @@ export function TrackList({
             <span className="w-8 text-right text-sm text-muted-foreground font-mono shrink-0">
               {String(getVal(track, "track") ?? "")}
             </span>
-            <span className="flex-1 truncate text-sm">
+            <span className="flex-1 min-w-0 break-words text-sm">
               {String(getVal(track, "title") ?? track.entry.name)}
             </span>
             {showArtist && (
               <span className="text-xs text-muted-foreground truncate max-w-[20%] hidden md:block">
                 {trackArtist}
+              </span>
+            )}
+            {track.tags?.duration != null && (
+              <span className="text-xs text-muted-foreground tabular-nums shrink-0">
+                {formatTime(track.tags.duration)}
               </span>
             )}
             <Play className="h-3.5 w-3.5 shrink-0 fill-current text-muted-foreground group-hover:text-foreground" />
