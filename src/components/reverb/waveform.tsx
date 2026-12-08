@@ -66,11 +66,9 @@ interface OscilloscopeProps {
   isPlaying: boolean;
   progress?: number;
   generation?: number;
-  /** When false, stops capturing new rows but keeps rendering existing ones. */
-  active?: boolean;
 }
 
-export function Oscilloscope({ analyserNode, isPlaying, progress, generation, active = true }: OscilloscopeProps) {
+export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: OscilloscopeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rafRef = useRef<number | null>(null);
   const analyserRef = useRef(analyserNode);
@@ -98,11 +96,9 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation, ac
   // Theme-aware colors (rebuilt on theme change)
   const colorsRef = useRef<ThemeColors | null>(null);
 
-  const activeGateRef = useRef(active);
   analyserRef.current = analyserNode;
   isPlayingRef.current = isPlaying;
   progressRef.current = progress;
-  activeGateRef.current = active;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -223,8 +219,8 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation, ac
         }
         hasLive = true;
 
-        // Capture row snapshots only when active (not paused by drawer expand)
-        if (activeGateRef.current && now - lastCapture.current >= CAPTURE_INTERVAL_MS) {
+        // Capture row snapshots
+        if (now - lastCapture.current >= CAPTURE_INTERVAL_MS) {
           lastCapture.current = now;
           rows.current.push({ points: new Float32Array(live), birth: now });
         }

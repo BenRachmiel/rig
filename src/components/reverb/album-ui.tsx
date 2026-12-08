@@ -201,7 +201,6 @@ export function AlbumUI({
           analyserNode={analyserNode}
           isPlaying={isPlaying}
           generation={currentTrackIndex}
-          active={!expanded}
         />
       </div>
 
