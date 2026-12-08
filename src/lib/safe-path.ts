@@ -6,7 +6,8 @@ const CONTROL_CHAR_RE = /[\x00-\x1f]/;
 export function resolveSafe(relativePath: string): string | null {
   if (CONTROL_CHAR_RE.test(relativePath)) return null;
   const resolved = path.resolve(MUSIC_DIR, relativePath);
-  if (!resolved.startsWith(path.resolve(MUSIC_DIR))) return null;
+  const fromRoot = path.relative(MUSIC_DIR, resolved);
+  if (fromRoot === ".." || fromRoot.startsWith(`..${path.sep}`)) return null;
   return resolved;
 }
 

@@ -34,14 +34,16 @@ jobs:
         run: helm lint chart/rig
 
       - uses: actions/setup-node@v5
-        if: github.event_name == 'pull_request'
         with:
           node-version: 22
           cache: npm
 
+      - name: Test
+        run: npm ci && npm test
+
       - name: Build check
         if: github.event_name == 'pull_request'
-        run: npm ci && npm run build
+        run: npm run build
 
   build:
     needs: [lint]

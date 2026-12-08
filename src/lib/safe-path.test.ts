@@ -33,6 +33,19 @@ describe("resolveSafe", () => {
     expect(resolveSafe("/tmp/evil")).toBeNull();
   });
 
+  it("rejects a sibling directory sharing the MUSIC_DIR prefix", () => {
+    expect(resolveSafe("../music-old/track.mp3")).toBeNull();
+    expect(resolveSafe("/music2")).toBeNull();
+  });
+
+  it("rejects the parent of MUSIC_DIR", () => {
+    expect(resolveSafe("..")).toBeNull();
+  });
+
+  it("allows names that merely start with two dots", () => {
+    expect(resolveSafe("...And Justice for All")).toBe("/music/...And Justice for All");
+  });
+
   it("normalises double slashes", () => {
     expect(resolveSafe("Artist//Album")).toBe("/music/Artist/Album");
   });
