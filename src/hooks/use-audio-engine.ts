@@ -593,6 +593,9 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
   const stop = useCallback(() => {
     loadErrorsRef.current = 0;
+    ++loadGenRef.current; // a load still in flight must not start playing
+    setIsBuffering(false);
+    setIsNormalizing(false);
     const a = audioA.current;
     const b = audioB.current;
     a?.pause();
