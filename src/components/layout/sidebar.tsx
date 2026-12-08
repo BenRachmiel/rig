@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Download, Library, Headphones, KeyRound, ChevronUp, Settings } from "lucide-react";
+import { Home, Download, Library, Headphones, KeyRound, Menu, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useNavStore } from "@/stores/nav-store";
-import { usePlaybackStore } from "@/stores/playback-store";
 
 const nav = [
   { href: "/", label: "Home", icon: Home },
@@ -17,53 +16,37 @@ const nav = [
   { href: "/credentials", label: "Keys", icon: KeyRound },
 ] as const;
 
-const NAV_SEEN_KEY = "rig:nav-seen";
-
 export function Sidebar() {
   const pathname = usePathname();
   const isMobile = useMediaQuery("(max-width: 860px)");
   const [localRevealed, setLocalRevealed] = useState(false);
   const externalRevealed = useNavStore((s) => s.mobileNavRevealed);
   const revealed = localRevealed || externalRevealed;
-  const setRevealed = (v: boolean) => {
-    setLocalRevealed(v);
-    if (!v) useNavStore.getState().hideMobileNav();
+  const hide = () => {
+    setLocalRevealed(false);
+    useNavStore.getState().hideMobileNav();
   };
-  const [bounce, setBounce] = useState(false);
-
-  // Bounce the pull tab on first visit
-  useEffect(() => {
-    if (!isMobile) return;
-    if (sessionStorage.getItem(NAV_SEEN_KEY)) return;
-    setBounce(true);
-    sessionStorage.setItem(NAV_SEEN_KEY, "1");
-    const t = setTimeout(() => setBounce(false), 2000);
-    return () => clearTimeout(t);
-  }, [isMobile]);
-
+  // Reverb is full screen: the bar stays away until asked for. Elsewhere it is always up.
   const isReverb = pathname.startsWith("/reverb");
-  const miniPlayerVisible = usePlaybackStore((s) => s.miniPlayerVisible);
-  const navForced = miniPlayerVisible && !isReverb;
+  const hidden = isReverb && !revealed;
 
   if (isMobile) {
     return (
       <>
-        {/* Pull tab — when nav is hidden (hidden on Reverb and when mini player forces nav open) */}
-        {!revealed && !isReverb && !navForced && (
+        {hidden && (
           <button
-            onClick={() => setRevealed(true)}
-            className={cn(
-              "fixed bottom-0 left-0 right-0 z-30 h-8 flex items-center justify-center",
-              bounce && "animate-bounce",
-            )}
+            onClick={() => setLocalRevealed(true)}
+            className="fixed top-1 right-1 z-30 size-11 flex items-center justify-center opacity-50"
+            aria-label="Show navigation"
           >
-            <ChevronUp className="size-3.5 opacity-30" />
+            <Menu className="size-4" />
           </button>
         )}
-        {/* Dismiss overlay — tap anywhere above nav to hide */}
-        {revealed && !navForced && (
+        {/* Tap anywhere else to dismiss. Not when the album drawer opened the bar,
+            or this would swallow taps on the drawer's own controls. */}
+        {isReverb && localRevealed && (
           <button
-            onClick={() => setRevealed(false)}
+            onClick={hide}
             className="fixed inset-0 z-20"
             aria-label="Hide navigation"
           />
@@ -71,7 +54,7 @@ export function Sidebar() {
         <nav
           className={cn(
             "fixed bottom-0 left-0 right-0 z-30 h-14 border-t border-border bg-background flex items-center justify-around px-2 transition-transform duration-200",
-            !revealed && !navForced && "translate-y-full",
+            hidden && "translate-y-full invisible",
           )}
         >
           {nav.map(({ href, label, icon: Icon }) => {
@@ -80,7 +63,7 @@ export function Sidebar() {
               <Link
                 key={href}
                 href={href}
-                onClick={() => setRevealed(false)}
+                onClick={hide}
                 className={cn(
                   "flex flex-col items-center justify-center gap-0.5 min-w-[48px] h-11 rounded-md transition-colors",
                   active
@@ -95,7 +78,7 @@ export function Sidebar() {
           })}
           <button
             onClick={() => {
-              setRevealed(false);
+              hide();
               useNavStore.getState().openSettings();
             }}
             className="flex flex-col items-center justify-center gap-0.5 min-w-[48px] h-11 rounded-md transition-colors text-muted-foreground"

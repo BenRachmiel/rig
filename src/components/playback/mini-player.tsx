@@ -59,13 +59,15 @@ export function MiniPlayer() {
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={handlePlayPause}
-            className="size-8 rounded-full flex items-center justify-center hover:bg-accent transition-colors"
+            className="size-11 rounded-full flex items-center justify-center hover:bg-accent transition-colors"
+            aria-label={isPlaying ? "Pause" : "Play"}
           >
             {isPlaying ? <Pause className="size-4" /> : <Play className="size-4 ml-0.5" />}
           </button>
           <button
             onClick={handleClose}
-            className="size-8 rounded-full flex items-center justify-center hover:bg-accent transition-colors opacity-50"
+            className="size-11 rounded-full flex items-center justify-center hover:bg-accent transition-colors opacity-50"
+            aria-label="Stop and close player"
           >
             <X className="size-3.5" />
           </button>

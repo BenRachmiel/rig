@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { PlaybackProvider } from "@/contexts/playback-context";
 import { MiniPlayer } from "@/components/playback/mini-player";
 import { SettingsSheet } from "@/components/layout/settings-sheet";
 import { useSettingsStore } from "@/stores/settings-store";
+import { usePlaybackStore } from "@/stores/playback-store";
+import { cn } from "@/lib/utils";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
@@ -14,6 +17,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       navigator.serviceWorker.register("/sw.js");
     }
   }, []);
+
+  // Keep page content clear of the mobile bottom bar and mini player
+  const isReverb = usePathname().startsWith("/reverb");
+  const miniPlayer = usePlaybackStore((s) => s.miniPlayerVisible);
 
   // Theme application
   const theme = useSettingsStore((s) => s.theme);
@@ -58,7 +65,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <PlaybackProvider>
       <Sidebar />
-      <main className="flex-1 overflow-auto">
+      <main
+        className={cn(
+          "flex-1 overflow-auto",
+          !isReverb && (miniPlayer ? "max-[861px]:pb-32" : "max-[861px]:pb-14"),
+        )}
+      >
         {children}
       </main>
       <MiniPlayer />

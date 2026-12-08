@@ -11,6 +11,8 @@ import {
 } from "@/components/ui/sheet";
 import { useAppStore } from "@/stores/app-store";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { usePlaybackStore } from "@/stores/playback-store";
+import { cn } from "@/lib/utils";
 import { PreviewPanel } from "./preview-panel";
 import { JobList } from "./job-list";
 
@@ -54,6 +56,7 @@ export function Dock() {
   const dockOpen = useAppStore((s) => s.dockOpen);
   const setDockOpen = useAppStore((s) => s.setDockOpen);
   const jobs = useAppStore((s) => s.jobs);
+  const miniPlayer = usePlaybackStore((s) => s.miniPlayerVisible);
   const isMobile = useMediaQuery("(max-width: 860px)");
 
   const activeCount = Array.from(jobs.values()).filter(
@@ -64,7 +67,10 @@ export function Dock() {
     return (
       <>
         <Button
-          className="fixed bottom-18 right-4 z-40 rounded-full h-12 px-4 shadow-lg"
+          className={cn(
+            "fixed right-4 z-40 rounded-full h-12 px-4 shadow-lg",
+            miniPlayer ? "bottom-36" : "bottom-18",
+          )}
           onClick={() => setDockOpen(true)}
         >
           <ListMusic className="h-4 w-4 mr-1.5" />

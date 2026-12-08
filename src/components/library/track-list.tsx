@@ -106,9 +106,11 @@ export function TrackList({
         const trackArtist = String(getVal(track, "artist") ?? "");
         const showArtist = trackArtist && trackArtist !== artistName;
         return (
-          <div
+          <Link
             key={track.entry.path}
-            className="flex items-center gap-3 px-4 py-2.5"
+            href={`/reverb?artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}&track=${idx + 1}`}
+            className="group flex items-center gap-3 px-4 py-2.5 pointer-coarse:py-3.5 transition-colors hover:bg-accent"
+            title="Play in Reverb"
           >
             <span className="w-8 text-right text-sm text-muted-foreground font-mono shrink-0">
               {String(getVal(track, "track") ?? "")}
@@ -121,14 +123,8 @@ export function TrackList({
                 {trackArtist}
               </span>
             )}
-            <Link
-              href={`/reverb?artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}&track=${idx + 1}`}
-              className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
-              title="Play in Reverb"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-            </Link>
-          </div>
+            <Play className="h-3.5 w-3.5 shrink-0 fill-current text-muted-foreground group-hover:text-foreground" />
+          </Link>
         );
       })}
     </div>
