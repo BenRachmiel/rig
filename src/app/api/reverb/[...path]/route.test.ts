@@ -283,16 +283,18 @@ describe("Reverb proxy route", () => {
 
 describe("cover art caching", () => {
   it.each([
-    ["getCoverArt", 200, "private, max-age=3600"],
-    ["getCoverArt", 404, null],
-    ["getAlbum", 200, null],
-  ])("%s with status %i sends cache-control %s", async (endpoint, status, expected) => {
+    ["getCoverArt", 200, "image/jpeg", "private, max-age=3600"],
+    ["getCoverArt", 404, "text/plain", null],
+    // preamp reports Subsonic errors as HTTP 200 with an XML body
+    ["getCoverArt", 200, "application/xml", null],
+    ["getAlbum", 200, "application/json", null],
+  ])("%s with status %i and type %s sends cache-control %s", async (endpoint, status, type, expected) => {
     vi.stubGlobal(
       "fetch",
       vi.fn()
         .mockResolvedValueOnce(emptyCredsResponse())
         .mockResolvedValueOnce(Response.json({ secret: "k" }))
-        .mockResolvedValueOnce(new Response("x", { status })),
+        .mockResolvedValueOnce(new Response("x", { status, headers: { "content-type": type } })),
     );
 
     const { GET } = await loadRoute();

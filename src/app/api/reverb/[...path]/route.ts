@@ -116,7 +116,8 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
   }
 
   // preamp marks covers immutable, but its ids survive a cover change, so cache them briefly
-  if (endpoint === "getCoverArt" && upstream.ok) {
+  // Checked by type, not status: its Subsonic errors come back as HTTP 200
+  if (endpoint === "getCoverArt" && upstream.headers.get("content-type")?.startsWith("image/")) {
     headers.set("cache-control", `private, max-age=${COVER_MAX_AGE_S}`);
   }
 
