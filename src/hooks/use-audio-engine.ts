@@ -85,6 +85,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [position, setPosition] = useState(0);
   const [albumTrackIndex, setAlbumTrackIndex] = useState(0);
   const [analyserNode, setAnalyserNode] = useState<AnalyserNode | null>(null);
   const [isBuffering, setIsBuffering] = useState(false);
@@ -265,8 +266,9 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       } else if (modeRef.current === "album") {
         const dur = el.duration;
 
-        if (dur && isFinite(dur) && ++frameCount.current % 4 === 0) {
-          setProgress(el.currentTime / dur);
+        if (++frameCount.current % 4 === 0) {
+          setPosition(el.currentTime);
+          if (dur && isFinite(dur)) setProgress(el.currentTime / dur);
         }
       }
 
@@ -481,6 +483,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         await el.play();
         setIsPlaying(true);
         setProgress(0);
+        setPosition(0);
         startProgressTracking();
       } else {
         // Not prebuffered — stop current immediately, load on current element
@@ -500,6 +503,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         await el.play();
         setIsPlaying(true);
         setProgress(0);
+        setPosition(0);
         startProgressTracking();
       }
 
@@ -576,6 +580,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     modeRef.current = "idle";
     setIsPlaying(false);
     setProgress(0);
+    setPosition(0);
   }, [stopProgressTracking, resetGains]);
 
   return {
@@ -589,6 +594,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     isBuffering,
     isNormalizing,
     progress,
+    position,
     albumTrackIndex,
     analyserNode,
     normalizationEnabled,

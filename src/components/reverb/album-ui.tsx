@@ -15,6 +15,7 @@ interface AlbumUIProps {
   album: AlbumWithSongsID3;
   currentTrackIndex: number;
   progress: number;
+  position: number;
   isPlaying: boolean;
   onPauseToggle: () => void;
   onNextTrack: () => void;
@@ -29,6 +30,7 @@ export function AlbumUI({
   album,
   currentTrackIndex,
   progress,
+  position,
   isPlaying,
   onPauseToggle,
   onNextTrack,
@@ -273,8 +275,7 @@ export function AlbumUI({
           {songId && (
             <SyncedLyrics
               songId={songId}
-              progress={progress}
-              duration={currentSong?.duration ?? 0}
+              position={position}
             />
           )}
         </div>

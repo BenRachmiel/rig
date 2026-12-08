@@ -1,49 +1,39 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { activeLineIndex } from "@/lib/lyrics";
 import { reverbApi } from "@/lib/reverb-api";
 import type { StructuredLyric } from "@/types/api";
 
 interface SyncedLyricsProps {
   songId: string;
-  progress: number;
-  duration: number;
+  /** Playback position in seconds, from the audio element. */
+  position: number;
 }
 
-export function SyncedLyrics({ songId, progress, duration }: SyncedLyricsProps) {
+export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
   const [lyrics, setLyrics] = useState<StructuredLyric | null>(null);
   const [loading, setLoading] = useState(false);
-  const lastSongRef = useRef<string>("");
 
   useEffect(() => {
-    if (songId === lastSongRef.current) return;
-    lastSongRef.current = songId;
+    let stale = false;
     setLyrics(null);
     setLoading(true);
 
     reverbApi
       .getLyrics(songId)
       .then((all) => {
+        if (stale) return;
         const synced = all.find((l) => l.synced);
         const unsynced = all.find((l) => !l.synced);
         setLyrics(synced ?? unsynced ?? null);
       })
-      .catch(() => setLyrics(null))
-      .finally(() => setLoading(false));
+      .catch(() => { if (!stale) setLyrics(null); })
+      .finally(() => { if (!stale) setLoading(false); });
+    return () => { stale = true; };
   }, [songId]);
 
-  const currentMs = progress * duration * 1000;
-
-  // Find active line index for synced lyrics
-  let activeIndex = -1;
-  if (lyrics?.synced) {
-    for (let i = lyrics.line.length - 1; i >= 0; i--) {
-      if (lyrics.line[i].start !== undefined && lyrics.line[i].start! <= currentMs) {
-        activeIndex = i;
-        break;
-      }
-    }
-  }
+  const activeIndex = lyrics?.synced ? activeLineIndex(lyrics.line, position * 1000) : -1;
 
   // Active line text (skip empty lines, show next non-empty)
   let activeLine = "";
@@ -76,13 +66,13 @@ export function SyncedLyrics({ songId, progress, duration }: SyncedLyricsProps) 
           <div className="text-center space-y-3">
             <p
               key={activeIndex}
-              className="text-sm text-foreground/90 animate-in fade-in duration-500"
+              className="text-sm text-foreground/90 animate-in fade-in duration-150"
             >
               {activeLine || "\u00A0"}
             </p>
             <p
               key={`next-${activeIndex}`}
-              className="text-xs text-foreground/30 animate-in fade-in duration-500"
+              className="text-xs text-foreground/30 animate-in fade-in duration-150"
             >
               {nextLine || "\u00A0"}
             </p>

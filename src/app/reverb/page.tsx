@@ -263,6 +263,7 @@ function ReverbPageInner() {
               album={state.album}
               currentTrackIndex={engine.albumTrackIndex}
               progress={engine.progress}
+              position={engine.position}
               isPlaying={engine.isPlaying}
               onPauseToggle={handlePauseToggle}
               onNextTrack={() => engine.playAlbumTrack(engine.albumTrackIndex + 1)}
