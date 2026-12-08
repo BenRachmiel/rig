@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { activeLineIndex } from "./lyrics";
+import { activeLineIndex, lyricWindow } from "./lyrics";
 
 const lines = [
   { start: 1000, value: "one" },
@@ -26,5 +26,29 @@ describe("activeLineIndex", () => {
 
   it("ignores lines without a timestamp", () => {
     expect(activeLineIndex([{ value: "plain" }], 5000)).toBe(-1);
+  });
+});
+
+describe("lyricWindow", () => {
+  const withBreak = [
+    { start: 1000, value: "one" },
+    { start: 2000, value: " " },
+    { start: 3000, value: "three" },
+  ];
+
+  it("previews the first line during the intro", () => {
+    expect(lyricWindow(withBreak, 0)).toEqual({ index: -1, current: "", next: "one" });
+  });
+
+  it("holds the last sung line through a blank one and previews the next", () => {
+    expect(lyricWindow(withBreak, 2500)).toEqual({ index: 1, current: "one", next: "three" });
+  });
+
+  it("has nothing to preview after the last line", () => {
+    expect(lyricWindow(withBreak, 9000)).toEqual({ index: 2, current: "three", next: "" });
+  });
+
+  it("is empty without lines", () => {
+    expect(lyricWindow([], 0)).toEqual({ index: -1, current: "", next: "" });
   });
 });

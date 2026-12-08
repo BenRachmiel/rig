@@ -161,7 +161,11 @@ export function AlbumUI({
   }, [onAbandon, abandonConfirm]);
 
   return (
-    <div {...swipeHandlers} className="relative flex flex-col items-center justify-center w-full h-full animate-in fade-in slide-in-from-bottom-2 duration-500">
+    <div
+      {...swipeHandlers}
+      // The open drawer brings up the phone nav bar, which would cover the collapse button
+      className={`relative flex flex-col items-center justify-center w-full h-full animate-in fade-in slide-in-from-bottom-2 duration-500 ${expanded ? "max-[861px]:pb-14" : ""}`}
+    >
       {/* Skip direction indicator */}
       <div className={`absolute inset-0 flex items-center justify-center z-20 pointer-events-none transition-opacity duration-500 ${skipFlash ? "opacity-100" : "opacity-0"}`}>
         {skipFlash === "prev" && <ChevronsLeft className="size-10 text-white/70" />}
@@ -270,9 +274,10 @@ export function AlbumUI({
 
       {/* Lyrics (always rendered when expanded for stable layout) */}
       {expanded && (
-        <div className="w-full max-w-lg max-h-[40dvh] animate-in fade-in duration-300">
+        <div className="w-full max-w-lg min-h-0 max-h-[40dvh] flex flex-col animate-in fade-in duration-300">
           {songId && (
             <SyncedLyrics
+              key={songId}
               songId={songId}
               position={position}
             />

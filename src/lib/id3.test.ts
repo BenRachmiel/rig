@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { editTag, tagLength } from "./id3";
-import { tag, textFrame } from "./id3-fixtures";
+import { tag, textFrame, frame, frameIds } from "./id3-fixtures";
 
 describe("editTag", () => {
   // Short frames encode the same as syncsafe, so the v2.3 fixtures serve for v2.4
@@ -28,5 +28,20 @@ describe("editTag", () => {
     const flagged = Buffer.from(v4);
     flagged[5] = 0x80;
     expect(() => tagLength(flagged)).toThrow("Unsupported");
+  });
+});
+
+describe("lyrics frames", () => {
+  // Longer than 127 bytes, so a size misread as syncsafe or not would show
+  const uslt = frame("USLT", Buffer.from("\0eng\0" + "plain words\n".repeat(40), "latin1"));
+  const sylt = frame("SYLT", Buffer.from("\0eng\x02\x01\0sung\0\0\0\x10\0", "latin1"));
+  const apic = frame("APIC", Buffer.alloc(8000, 1));
+  const original = tag(3, [apic, sylt, textFrame("TIT2", "Old"), uslt]);
+
+  it("survive an edit byte for byte, after the text frames and before artwork", () => {
+    const out = editTag(original, { title: "New", genre: "Rock" });
+    expect(out.includes(uslt)).toBe(true);
+    expect(out.includes(sylt)).toBe(true);
+    expect(frameIds(out)).toEqual(["TIT2", "TCON", "SYLT", "USLT", "APIC"]);
   });
 });

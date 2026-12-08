@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { activeLineIndex } from "@/lib/lyrics";
+import { lyricWindow } from "@/lib/lyrics";
 import { reverbApi } from "@/lib/reverb-api";
 import type { StructuredLyric } from "@/types/api";
 
@@ -11,74 +11,59 @@ interface SyncedLyricsProps {
   position: number;
 }
 
+// All three: react-swipeable acts on a move even when it never saw the start
+const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend"] as const;
+
+/** Keeps the drawer's swipe gestures from swallowing a scroll that starts here. */
+function keepTouches(el: HTMLElement | null) {
+  const stop = (e: Event) => e.stopPropagation();
+  TOUCH_EVENTS.forEach((type) => el?.addEventListener(type, stop, { passive: true }));
+  return () => TOUCH_EVENTS.forEach((type) => el?.removeEventListener(type, stop));
+}
+
+/** Mount with `key={songId}`, so one song's lyrics never render against another's position. */
 export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
-  const [lyrics, setLyrics] = useState<StructuredLyric | null>(null);
-  const [loading, setLoading] = useState(false);
+  // undefined while loading, null when there are none
+  const [lyrics, setLyrics] = useState<StructuredLyric | null | undefined>(undefined);
 
   useEffect(() => {
     let stale = false;
-    setLyrics(null);
-    setLoading(true);
-
     reverbApi
       .getLyrics(songId)
       .then((all) => {
-        if (stale) return;
-        const synced = all.find((l) => l.synced);
-        const unsynced = all.find((l) => !l.synced);
-        setLyrics(synced ?? unsynced ?? null);
+        if (!stale) setLyrics(all.find((l) => l.synced) ?? all.find((l) => !l.synced) ?? null);
       })
-      .catch(() => { if (!stale) setLyrics(null); })
-      .finally(() => { if (!stale) setLoading(false); });
+      .catch(() => { if (!stale) setLyrics(null); });
     return () => { stale = true; };
   }, [songId]);
 
-  const activeIndex = lyrics?.synced ? activeLineIndex(lyrics.line, position * 1000) : -1;
-
-  // Active line text (skip empty lines, show next non-empty)
-  let activeLine = "";
-  let nextLine = "";
-  if (lyrics?.synced && activeIndex >= 0) {
-    activeLine = lyrics.line[activeIndex].value.trim();
-    // If current line is empty (instrumental break), skip it
-    if (!activeLine) {
-      for (let i = activeIndex - 1; i >= 0; i--) {
-        const v = lyrics.line[i].value.trim();
-        if (v) { activeLine = v; break; }
-      }
-    }
-    // Find next non-empty line for preview
-    for (let i = activeIndex + 1; i < lyrics.line.length; i++) {
-      const v = lyrics.line[i].value.trim();
-      if (v) { nextLine = v; break; }
-    }
-  }
+  const shown = lyrics?.synced ? lyricWindow(lyrics.line, position * 1000) : null;
 
   return (
-    <div className="flex-1 min-h-0 px-2 py-4 flex flex-col items-center justify-center">
-      {loading && (
+    <div className="flex-1 min-h-0 w-full px-2 py-4 flex flex-col items-center justify-center">
+      {lyrics === undefined && (
         <div className="flex items-center justify-center py-8">
           <div className="size-1 rounded-full bg-foreground/20 animate-pulse" />
         </div>
       )}
-      {!loading && lyrics && lyrics.line.length > 0 && (
-        lyrics.synced ? (
-          <div className="text-center space-y-3">
-            <p
-              key={activeIndex}
-              className="text-sm text-foreground/90 animate-in fade-in duration-150"
-            >
-              {activeLine || "\u00A0"}
-            </p>
-            <p
-              key={`next-${activeIndex}`}
-              className="text-xs text-foreground/30 animate-in fade-in duration-150"
-            >
-              {nextLine || "\u00A0"}
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-y-auto max-h-full space-y-3">
+      {shown ? (
+        <div className="w-full text-center space-y-3 break-words">
+          <p
+            key={shown.index}
+            className="text-sm text-foreground/90 animate-in fade-in duration-150"
+          >
+            {shown.current || "\u00A0"}
+          </p>
+          <p
+            key={`next-${shown.index}`}
+            className="text-xs text-foreground/30 animate-in fade-in duration-150"
+          >
+            {shown.next || "\u00A0"}
+          </p>
+        </div>
+      ) : (
+        lyrics && (
+          <div ref={keepTouches} className="w-full min-h-0 overflow-y-auto overscroll-contain space-y-3 break-words">
             {lyrics.line.map((line, i) => {
               if (!line.value.trim()) return <div key={i} className="h-4" />;
               return (

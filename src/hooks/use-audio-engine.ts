@@ -86,6 +86,8 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   const albumIndexRef = useRef(0);
   const modeRef = useRef<"clip" | "album" | "idle">("idle");
   const loadGenRef = useRef(0);
+  /** Generation whose audio is still being fetched, or -1. */
+  const loadingRef = useRef(-1);
   const loadErrorsRef = useRef(0);
   const prebufferRef = useRef<{ index: number; gainValue: number } | null>(null);
   const prebufferGenRef = useRef(0);
@@ -305,6 +307,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       if (normGainNode) normGainNode.gain.value = 1;
 
       setIsBuffering(true);
+      loadingRef.current = gen;
 
       let blobUrl: string;
       try {
@@ -321,6 +324,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         setIsBuffering(false);
         setIsNormalizing(false);
         if (loadGenRef.current !== gen) return "stale";
+        loadingRef.current = -1;
         return "error";
       }
 
@@ -329,10 +333,12 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       } catch {
         URL.revokeObjectURL(blobUrl);
         if (loadGenRef.current !== gen) return "stale";
+        loadingRef.current = -1;
         return "error";
       }
       if (loadGenRef.current !== gen) { URL.revokeObjectURL(blobUrl); return "stale"; }
 
+      loadingRef.current = -1;
       loadErrorsRef.current = 0;
       return "ok";
     },
@@ -473,6 +479,11 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       const gen = ++loadGenRef.current;
       ++prebufferGenRef.current; // cancel in-flight prebuffer
 
+      // The old track's position must not be read as the new one's while it loads
+      stopProgressTracking();
+      setProgress(0);
+      setPosition(0);
+
       albumIndexRef.current = index;
       setAlbumTrackIndex(index);
       cbRef.current.onAlbumTrackChange(index);
@@ -499,8 +510,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         setOnEnded(el);
         await el.play();
         setIsPlaying(true);
-        setProgress(0);
-        setPosition(0);
         startProgressTracking();
       } else {
         // Not prebuffered — stop current immediately, load on current element
@@ -520,8 +529,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
         await el.play();
         setIsPlaying(true);
-        setProgress(0);
-        setPosition(0);
         startProgressTracking();
       }
 
@@ -574,7 +581,8 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
   const resume = useCallback(async () => {
     const el = getActive();
-    if (!el) return;
+    // While loading, the element still holds the previous track
+    if (!el || loadingRef.current === loadGenRef.current) return;
     if (audioCtxRef.current?.state === "suspended") {
       await audioCtxRef.current.resume();
     }
