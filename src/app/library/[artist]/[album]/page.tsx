@@ -94,19 +94,14 @@ export default function AlbumPage({
     );
   };
 
+  // An empty box means "leave as is", not "clear on every track"
   const applyToAllTracks = (genre: string, year: string) => {
+    const fill = { ...(genre && { genre }), ...(year && { year: Number(year) }) };
+    if (Object.keys(fill).length === 0) return;
     setTracks((prev) =>
-      prev.map((t) => ({
-        ...t,
-        edits: {
-          ...t.edits,
-          genre,
-          year: year ? Number(year) : null,
-        },
-        dirty: true,
-      }))
+      prev.map((t) => ({ ...t, edits: { ...t.edits, ...fill }, dirty: true }))
     );
-    toast.success("Applied genre & year to all tracks");
+    toast.success("Applied to all tracks");
   };
 
   const saveTrack = async (idx: number) => {
@@ -181,6 +176,11 @@ export default function AlbumPage({
 
   const changeArtist = async () => {
     const trimmed = newArtistName.trim();
+    // Checked up front so an album is never left half retagged
+    if (tracks.some((t) => !t.entry.name.toLowerCase().endsWith(".mp3"))) {
+      toast.error("Renaming needs an all-MP3 album");
+      return;
+    }
     setChangingArtist(true);
     try {
       for (const track of tracks) {
