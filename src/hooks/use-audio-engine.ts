@@ -5,6 +5,7 @@ import type { Clip } from "@/app/reverb/reducer";
 import type { SongID3 } from "@/types/api";
 import { reverbApi } from "@/lib/reverb-api";
 import { useSettingsStore } from "@/stores/settings-store";
+import { releaseBlobSrc } from "@/lib/blob-src";
 import { computeGainFromBuffer, fetchAudioBuffer, normCacheKey } from "@/lib/normalize";
 
 export interface AudioEngineCallbacks {
@@ -18,10 +19,13 @@ const TAPER_MS = 400;
 const CROSSFADE_S = 2;
 
 const LOAD_TIMEOUT_MS = 8_000;
+/** Stop skipping ahead after this many tracks in a row fail to load. */
+const MAX_LOAD_ERRORS = 3;
 
 /** Wait for audio element to load metadata, with timeout and error handling. */
 function waitForLoad(el: HTMLAudioElement, url: string, timeoutMs = LOAD_TIMEOUT_MS): Promise<void> {
   el.pause();
+  releaseBlobSrc(el);
   el.removeAttribute("src");
   el.load();
 
@@ -80,6 +84,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   const albumIndexRef = useRef(0);
   const modeRef = useRef<"clip" | "album" | "idle">("idle");
   const loadGenRef = useRef(0);
+  const loadErrorsRef = useRef(0);
   const prebufferRef = useRef<{ index: number; gainValue: number } | null>(null);
   const prebufferGenRef = useRef(0);
 
@@ -137,6 +142,8 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     return () => {
       a.pause();
       b.pause();
+      releaseBlobSrc(a);
+      releaseBlobSrc(b);
       a.src = "";
       b.src = "";
       if (clipTimerRef.current) clearTimeout(clipTimerRef.current);
@@ -324,6 +331,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       }
       if (loadGenRef.current !== gen) { URL.revokeObjectURL(blobUrl); return "stale"; }
 
+      loadErrorsRef.current = 0;
       return "ok";
     },
     [getActiveNormGain, applyNormGain],
@@ -378,7 +386,11 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       const isClip = streamUrl.includes("startTime");
       const result = await loadTrack(el, streamUrl, normCacheKey(clip.song.id, isClip), gen);
       if (result === "stale") return;
-      if (result === "error") { cbRef.current.onClipEnd(); return; }
+      if (result === "error") {
+        if (++loadErrorsRef.current < MAX_LOAD_ERRORS) cbRef.current.onClipEnd();
+        else setIsPlaying(false);
+        return;
+      }
 
       // Taper in
       if (inGain) {
@@ -496,7 +508,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         const result = await loadTrack(el, reverbApi.streamUrl(song.id), normCacheKey(song.id, false), gen);
         if (result === "stale") return;
         if (result === "error") {
-          playAlbumTrack(index + 1);
+          if (++loadErrorsRef.current < MAX_LOAD_ERRORS) playAlbumTrack(index + 1);
           return;
         }
 
@@ -566,6 +578,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   }, [getActive, startProgressTracking]);
 
   const stop = useCallback(() => {
+    loadErrorsRef.current = 0;
     const a = audioA.current;
     const b = audioB.current;
     a?.pause();

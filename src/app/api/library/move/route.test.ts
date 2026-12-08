@@ -41,13 +41,16 @@ function req(body: object): Request {
   });
 }
 
+const missing = Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+
 describe("POST /api/library/move", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAccess.mockReset(); // clearing alone keeps unconsumed "once" results
   });
 
   it("moves a file and returns ok", async () => {
-    mockAccess.mockResolvedValue(undefined);
+    mockAccess.mockResolvedValueOnce(undefined).mockRejectedValueOnce(missing);
     mockMkdir.mockResolvedValue(undefined);
     mockRename.mockResolvedValue(undefined);
     mockReaddir.mockResolvedValue(["other.mp3"]); // parent not empty, skip rmdir
@@ -58,6 +61,15 @@ describe("POST /api/library/move", () => {
     expect(res.status).toBe(200);
     expect(body.ok).toBe(true);
     expect(mockRename).toHaveBeenCalledWith("/music/A/track.mp3", "/music/B/track.mp3");
+  });
+
+  it("refuses to overwrite an existing destination", async () => {
+    mockAccess.mockResolvedValue(undefined);
+
+    const res = await POST(req({ from: "A/track.mp3", to: "B/track.mp3" }) as never);
+
+    expect(res.status).toBe(409);
+    expect(mockRename).not.toHaveBeenCalled();
   });
 
   it("rejects missing from/to", async () => {
@@ -86,7 +98,7 @@ describe("POST /api/library/move", () => {
   });
 
   it("cleans up empty parent directories after move", async () => {
-    mockAccess.mockResolvedValue(undefined);
+    mockAccess.mockResolvedValueOnce(undefined).mockRejectedValueOnce(missing);
     mockMkdir.mockResolvedValue(undefined);
     mockRename.mockResolvedValue(undefined);
     // First readdir: empty parent → rmdir, then readdir grandparent: has entries → stop

@@ -92,3 +92,24 @@ describe("searchLibrary", () => {
     expect(url).toContain("query=AC");
   });
 });
+
+describe("entryExists", () => {
+  const status = (code: number) =>
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: code })));
+
+  it("is false only when the path is not found", async () => {
+    const { entryExists } = await import("./library-api");
+    status(404);
+    expect(await entryExists("A/B")).toBe(false);
+    status(200);
+    expect(await entryExists("A/B")).toBe(true);
+    status(400); // exists, but is a file
+    expect(await entryExists("A/B")).toBe(true);
+  });
+
+  it("throws when it cannot tell", async () => {
+    const { entryExists } = await import("./library-api");
+    status(500);
+    await expect(entryExists("A/B")).rejects.toThrow("500");
+  });
+});

@@ -1,5 +1,10 @@
-const AUDIO_CACHE = "reverb-audio-v1";
+const AUDIO_CACHE = "reverb-audio-v2"; // must match src/lib/normalize.ts
 const META_CACHE = "reverb-meta-v1";
+
+// Bounds on the audio cache: size on the device, and how long a replaced file can linger.
+const MAX_AUDIO_ENTRIES = 100;
+const MAX_AUDIO_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const CACHED_AT = "x-cached-at";
 
 // Endpoints that serve binary audio data — cache-first strategy.
 const AUDIO_PATHS = ["/api/reverb/stream"];
@@ -58,7 +63,7 @@ async function audioCacheFirst(request) {
   const cacheKey = new Request(request.url, { method: "GET", headers: {} });
   const cached = await cache.match(cacheKey);
 
-  if (cached) {
+  if (cached && Date.now() - Number(cached.headers.get(CACHED_AT)) <= MAX_AUDIO_AGE_MS) {
     const rangeHeader = request.headers.get("Range");
     if (rangeHeader) {
       return serveRangeFromCache(cached, rangeHeader);
@@ -69,14 +74,29 @@ async function audioCacheFirst(request) {
   // Not cached — fetch from network.
   try {
     const response = await fetch(request);
-    if (response.ok && isAudioResponse(response)) {
-      // Store the full response (clone before consuming).
-      const cloned = response.clone();
-      cache.put(cacheKey, cloned);
+    // Only full responses: Cache.put rejects 206.
+    if (response.status === 200 && isAudioResponse(response)) {
+      await storeAudio(cache, cacheKey, response.clone());
     }
     return response;
   } catch {
     return new Response("Offline", { status: 503 });
+  }
+}
+
+/** Store a timestamped copy, then drop the oldest entries beyond the limit. */
+async function storeAudio(cache, key, response) {
+  const headers = new Headers(response.headers);
+  headers.set(CACHED_AT, String(Date.now()));
+  try {
+    // Delete first so a refreshed entry moves to the back of keys()
+    await cache.delete(key);
+    await cache.put(key, new Response(await response.arrayBuffer(), { headers }));
+    const keys = await cache.keys();
+    await Promise.all(keys.slice(0, -MAX_AUDIO_ENTRIES).map((k) => cache.delete(k)));
+  } catch (err) {
+    // Playback must not fail because the cache is full
+    console.warn("audio cache write failed", err);
   }
 }
 

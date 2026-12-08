@@ -1,6 +1,8 @@
 const DB_NAME = "reverb-meta";
 const STORE_NAME = "normalization";
 const DB_VERSION = 1;
+/** Must match AUDIO_CACHE in public/sw.js */
+const AUDIO_CACHE = "reverb-audio-v2";
 
 /** Target RMS in linear amplitude (~-18 dBFS) */
 const TARGET_RMS = 0.125;
@@ -94,7 +96,7 @@ export async function computeGainFromBuffer(
     await storeGain(cacheKey, gain);
     return gain;
   } catch {
-    await storeGain(cacheKey, 1);
+    // Not stored: a failed decode should be retried next time
     return 1;
   }
 }
@@ -109,25 +111,16 @@ export function normCacheKey(songId: string, isClip: boolean): string {
  * (for normalization) and a blob URL (for the <audio> element).
  */
 export async function fetchAudioBuffer(url: string): Promise<{ buffer: ArrayBuffer; blobUrl: string }> {
-  let buffer: ArrayBuffer;
-  let contentType = "audio/mpeg"; // fallback
-  if ("caches" in window) {
-    const cache = await caches.open("reverb-audio-v1");
-    const cached = await cache.match(url);
-    if (cached) {
-      contentType = cached.headers.get("content-type") ?? contentType;
-      buffer = await cached.clone().arrayBuffer();
-    } else {
-      const res = await fetch(url);
-      contentType = res.headers.get("content-type") ?? contentType;
-      buffer = await res.arrayBuffer();
-    }
-  } else {
-    const res = await fetch(url);
-    contentType = res.headers.get("content-type") ?? contentType;
-    buffer = await res.arrayBuffer();
+  const cached = "caches" in window
+    ? await (await caches.open(AUDIO_CACHE)).match(url)
+    : undefined;
+  const res = cached ?? await fetch(url);
+  const contentType = res.headers.get("content-type") ?? "audio/mpeg";
+  // preamp sends errors with status 200, so the type has to be checked too
+  if (!res.ok || !/^audio\/|octet-stream/.test(contentType)) {
+    throw new Error(`Audio fetch failed: ${res.status} ${contentType}`);
   }
-  const blob = new Blob([buffer], { type: contentType });
-  const blobUrl = URL.createObjectURL(blob);
+  const buffer = await res.arrayBuffer();
+  const blobUrl = URL.createObjectURL(new Blob([buffer], { type: contentType }));
   return { buffer, blobUrl };
 }

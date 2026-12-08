@@ -236,4 +236,47 @@ describe("Reverb proxy route", () => {
     expect(mintCall[0]).toBe("http://preamp-admin:4534/admin/credentials");
     expect(mintCall[1].method).toBe("POST");
   });
+
+  /** A preamp stand-in that rejects any key but the most recently minted one. */
+  function fakePreamp() {
+    const state = { minted: 0, valid: "" };
+    const fetch = vi.fn(async (input: string, init?: RequestInit) => {
+      if (input.startsWith("http://preamp-admin")) {
+        if (init?.method !== "POST") return emptyCredsResponse();
+        state.valid = `key-${++state.minted}`;
+        return Response.json({ secret: state.valid });
+      }
+      const ok = new URL(input).searchParams.get("apiKey") === state.valid;
+      return Response.json({
+        "subsonic-response": ok
+          ? { status: "ok" }
+          : { status: "failed", error: { code: 40, message: "wrong username or password" } },
+      });
+    });
+    vi.stubGlobal("fetch", fetch);
+    return state;
+  }
+
+  const ping = async (route: Awaited<ReturnType<typeof loadRoute>>) => {
+    const res = await route.GET(nextRequest("http://localhost/api/reverb/ping"), {
+      params: Promise.resolve({ path: ["ping"] }),
+    });
+    return (await res.json())["subsonic-response"].status;
+  };
+
+  it("mints once for concurrent first requests", async () => {
+    const preamp = fakePreamp();
+    const route = await loadRoute();
+    expect(await Promise.all([ping(route), ping(route)])).toEqual(["ok", "ok"]);
+    expect(preamp.minted).toBe(1);
+  });
+
+  it("mints a new key when preamp rejects the cached one", async () => {
+    const preamp = fakePreamp();
+    const route = await loadRoute();
+    await ping(route);
+    preamp.valid = "revoked";
+    expect(await ping(route)).toBe("ok");
+    expect(preamp.minted).toBe(2);
+  });
 });

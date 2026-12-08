@@ -1,6 +1,8 @@
 import { PREAMP_ADMIN_URL, PREAMP_URL } from "@/lib/env";
 
-let cachedApiKey: string | null = null;
+// The promise is cached, not the key, so concurrent first requests share one mint.
+// A second mint would delete the first one's credential.
+let apiKeyPromise: Promise<string> | null = null;
 
 async function cleanupStaleCredentials(): Promise<void> {
   const res = await fetch(`${PREAMP_ADMIN_URL}/admin/credentials`, {
@@ -22,8 +24,6 @@ async function cleanupStaleCredentials(): Promise<void> {
 }
 
 async function mintApiKey(): Promise<string> {
-  if (cachedApiKey) return cachedApiKey;
-
   try {
     await cleanupStaleCredentials();
   } catch {
@@ -48,25 +48,26 @@ async function mintApiKey(): Promise<string> {
   }
 
   const cred = (await res.json()) as { secret: string };
-  cachedApiKey = cred.secret;
-  return cachedApiKey;
+  return cred.secret;
+}
+
+function apiKey(): Promise<string> {
+  apiKeyPromise ??= mintApiKey().catch((e) => {
+    apiKeyPromise = null;
+    throw e;
+  });
+  return apiKeyPromise;
+}
+
+/** preamp reports a bad key as HTTP 200 with a Subsonic error body, in JSON or XML. */
+async function isKeyRejected(res: Response): Promise<boolean> {
+  if (!/json|xml/.test(res.headers.get("content-type") ?? "")) return false;
+  return (await res.clone().text()).includes("wrong username or password");
 }
 
 async function proxy(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params;
   const url = new URL(request.url);
-
-  let apiKey: string;
-  try {
-    apiKey = await mintApiKey();
-  } catch (e) {
-    return new Response(
-      JSON.stringify({ error: e instanceof Error ? e.message : "Credential mint failed" }),
-      { status: 502, headers: { "content-type": "application/json" } },
-    );
-  }
-
-  url.searchParams.set("apiKey", apiKey);
 
   // Only set f=json for metadata endpoints — stream/getCoverArt return binary
   const endpoint = path[0];
@@ -75,8 +76,6 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
     url.searchParams.set("f", "json");
   }
 
-  const target = `${PREAMP_URL}/rest/${path.join("/")}?${url.searchParams.toString()}`;
-
   const upstreamHeaders = new Headers();
   const ct = request.headers.get("content-type");
   if (ct) upstreamHeaders.set("content-type", ct);
@@ -84,11 +83,29 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
   const range = request.headers.get("range");
   if (range) upstreamHeaders.set("range", range);
 
-  const upstream = await fetch(target, {
-    method: request.method,
-    headers: upstreamHeaders,
-    body: request.method !== "GET" && request.method !== "HEAD" ? await request.arrayBuffer() : undefined,
-  });
+  const body = request.method !== "GET" && request.method !== "HEAD" ? await request.arrayBuffer() : undefined;
+
+  const send = (key: string) => {
+    url.searchParams.set("apiKey", key);
+    const target = `${PREAMP_URL}/rest/${path.join("/")}?${url.searchParams.toString()}`;
+    return fetch(target, { method: request.method, headers: upstreamHeaders, body });
+  };
+
+  let upstream: Response;
+  try {
+    const used = apiKey();
+    upstream = await send(await used);
+    if (await isKeyRejected(upstream)) {
+      // Another request may already have replaced it
+      if (apiKeyPromise === used) apiKeyPromise = null;
+      upstream = await send(await apiKey());
+    }
+  } catch (e) {
+    return new Response(
+      JSON.stringify({ error: e instanceof Error ? e.message : "Reverb proxy failed" }),
+      { status: 502, headers: { "content-type": "application/json" } },
+    );
+  }
 
   const headers = new Headers();
   for (const name of ["content-type", "content-length", "content-range", "accept-ranges"]) {

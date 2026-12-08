@@ -28,6 +28,14 @@ export async function browse(
   return json(`/browse?path=${encodeURIComponent(path)}`);
 }
 
+export async function entryExists(path: string): Promise<boolean> {
+  const res = await fetch(`${API}/browse?path=${encodeURIComponent(path)}`);
+  if (res.status === 404) return false;
+  // 400 means the path is there but is not a directory
+  if (res.ok || res.status === 400) return true;
+  throw new Error(`${res.status} ${await res.text()}`);
+}
+
 export async function readTags(file: string): Promise<TagData> {
   return json(`/tags?file=${encodeURIComponent(file)}`);
 }

@@ -183,10 +183,13 @@ export default function AlbumPage({
     }
     setChangingArtist(true);
     try {
+      const safeName = safePathSegment(trimmed);
+      if (await libraryApi.entryExists(`${safeName}/${albumName}`)) {
+        throw new Error(`"${trimmed}" already has an album called "${albumName}"`);
+      }
       for (const track of tracks) {
         await libraryApi.writeTags(track.entry.path, { artist: trimmed });
       }
-      const safeName = safePathSegment(trimmed);
       await libraryApi.moveEntry(basePath, `${safeName}/${albumName}`);
       toast.success(`Moved album to "${trimmed}"`);
       router.replace(

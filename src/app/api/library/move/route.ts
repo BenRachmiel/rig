@@ -22,6 +22,18 @@ export async function POST(request: NextRequest) {
     // Ensure source exists
     await fs.access(resolvedFrom);
 
+    // rename() silently replaces an existing file
+    const taken = await fs.access(resolvedTo).then(
+      () => true,
+      (e: NodeJS.ErrnoException) => {
+        if (e.code === "ENOENT") return false;
+        throw e;
+      },
+    );
+    if (taken) {
+      return Response.json({ error: "Destination already exists" }, { status: 409 });
+    }
+
     // Create target parent directory
     await fs.mkdir(path.dirname(resolvedTo), { recursive: true });
 
