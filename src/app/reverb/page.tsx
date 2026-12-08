@@ -195,7 +195,7 @@ function ReverbPageInner() {
       className="relative bg-background text-foreground/90 overflow-hidden h-[100dvh]"
     >
       {/* Content */}
-      <div className="flex flex-col items-center justify-center h-full px-6 max-w-sm md:max-w-md lg:max-w-lg mx-auto">
+      <div className="flex flex-col items-center justify-center h-full px-6 max-w-sm md:max-w-2xl lg:max-w-4xl xl:max-w-6xl mx-auto">
         {/* Idle */}
         {state.phase === "idle" && !state.error && (
           <div className="flex flex-col items-center gap-4 animate-in fade-in duration-500">

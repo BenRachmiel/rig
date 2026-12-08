@@ -271,7 +271,7 @@ export function AlbumUI({
 
       {/* Lyrics (always rendered when expanded for stable layout) */}
       {expanded && (
-        <div className="w-full max-h-[40dvh] animate-in fade-in duration-300">
+        <div className="w-full max-w-lg max-h-[40dvh] animate-in fade-in duration-300">
           {songId && (
             <SyncedLyrics
               songId={songId}
