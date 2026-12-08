@@ -6,10 +6,10 @@ appVersion: "0.1.52"
 type: application
 dependencies:
   - name: preamp
-    version: "0.2.9"
+    version: "0.2.10"
     repository: "oci://ghcr.io/benrachmiel/preamp/charts"
     condition: preamp.enabled
   - name: gain-downloader
-    version: "0.2.4"
+    version: "0.2.5"
     repository: "oci://ghcr.io/benrachmiel/gain/charts"
     condition: gain-downloader.enabled
