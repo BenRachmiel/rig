@@ -83,7 +83,7 @@ spec:
             - --redirect-url={{ required "oauthProxy.redirectURL is required" .Values.oauthProxy.redirectURL }}
             - --cookie-name={{ .Values.oauthProxy.cookieName }}
             - --cookie-secure=true
-            - --reverse-proxy=true
+            # No --reverse-proxy: it trusts a client's X-Forwarded-Uri, which can match the /rest/ skip-auth routes
             - --pass-user-headers=true
             - --email-domain=*
             - --skip-auth-route=GET=^/rest/
