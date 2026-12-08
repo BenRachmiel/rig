@@ -192,20 +192,20 @@ function ReverbPageInner() {
   return (
     <div
       ref={reactivityRef}
-      className="relative bg-background text-foreground/90 overflow-hidden h-[100dvh] md:h-[calc(100dvh-3.5rem)]"
+      className="relative bg-background text-foreground/90 overflow-hidden h-[100dvh]"
     >
       {/* Content */}
       <div className="flex flex-col items-center justify-center h-full px-6 max-w-sm md:max-w-md lg:max-w-lg mx-auto">
         {/* Idle */}
         {state.phase === "idle" && !state.error && (
           <div className="flex flex-col items-center gap-4 animate-in fade-in duration-500">
-            <span className="text-sm font-light tracking-[0.3em] uppercase opacity-40">
+            <span className="text-sm font-light tracking-[0.3em] uppercase opacity-70">
               reverb
             </span>
             <div className="w-12 h-px bg-foreground/20" />
             <button
               onClick={handleStart}
-              className="text-xs tracking-[0.2em] uppercase opacity-30 hover:opacity-60 transition-opacity"
+              className="px-6 py-3 text-xs tracking-[0.2em] uppercase opacity-60 hover:opacity-100 transition-opacity"
             >
               begin
             </button>
@@ -220,7 +220,7 @@ function ReverbPageInner() {
               <div className="size-1 rounded-full bg-foreground/30 animate-pulse" style={{ animationDelay: "150ms" }} />
               <div className="size-1 rounded-full bg-foreground/30 animate-pulse" style={{ animationDelay: "300ms" }} />
             </div>
-            <span className="text-[10px] tracking-[0.2em] uppercase opacity-20">
+            <span className="text-[10px] tracking-[0.2em] uppercase opacity-50">
               fetching clips
             </span>
           </div>
@@ -279,7 +279,7 @@ function ReverbPageInner() {
         {/* Low pool indicator */}
         {state.phase === "clip" && state.needsRefill && fetchingRef.current && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
-            <span className="text-[10px] tracking-widest uppercase opacity-20 animate-pulse">
+            <span className="text-[10px] tracking-widest uppercase opacity-50 animate-pulse">
               loading more...
             </span>
           </div>
@@ -291,7 +291,7 @@ function ReverbPageInner() {
             <p className="text-sm text-red-400/80">{state.error}</p>
             <button
               onClick={handleStart}
-              className="text-xs tracking-[0.2em] uppercase opacity-40 hover:opacity-60 transition-opacity"
+              className="text-xs tracking-[0.2em] uppercase opacity-70 hover:opacity-100 transition-opacity"
             >
               retry
             </button>

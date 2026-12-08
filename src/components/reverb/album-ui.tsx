@@ -186,7 +186,7 @@ export function AlbumUI({
       {expanded && onAbandon && (
         <button
           onClick={handleAbandon}
-          className="absolute top-2 left-2 z-20 text-[10px] tracking-wider uppercase opacity-30 hover:opacity-60 transition-opacity flex items-center gap-1"
+          className="absolute top-2 left-2 z-20 text-[10px] tracking-wider uppercase opacity-60 hover:opacity-100 transition-opacity flex items-center gap-1 min-h-11 px-2"
         >
           {abandonConfirm ? "tap again to confirm" : "back to rediscover"}
         </button>
@@ -208,7 +208,7 @@ export function AlbumUI({
       {/* Controls */}
       <div className="flex flex-col items-center gap-3 pt-3 shrink-0">
         <div className="text-center space-y-1">
-          <span className="text-[10px] tabular-nums tracking-wider opacity-40">
+          <span className="text-[10px] tabular-nums tracking-wider opacity-60">
             {currentTrackIndex + 1} / {album.songCount}
           </span>
           {currentSong && (
@@ -217,12 +217,12 @@ export function AlbumUI({
         </div>
 
         {currentSong && (
-          <span className="text-xs tabular-nums tracking-wider opacity-30">
+          <span className="text-xs tabular-nums tracking-wider opacity-55">
             {formatTime(progress * currentSong.duration)} / {formatTime(currentSong.duration)}
           </span>
         )}
 
-        <p className="text-xs tracking-wider opacity-40 text-center">
+        <p className="text-xs tracking-wider opacity-60 text-center">
           {album.artist} — {album.name}
         </p>
 
@@ -248,11 +248,11 @@ export function AlbumUI({
         >
           <button
             onClick={handleToggleStar}
-            className="p-1 transition-colors"
+            className="size-11 flex items-center justify-center transition-colors"
           >
             <Heart
               className={`size-5 ${
-                isStarred ? "fill-foreground/80 text-foreground/80" : "text-foreground/30"
+                isStarred ? "fill-foreground/80 text-foreground/80" : "text-foreground/50"
               }`}
             />
           </button>
@@ -260,10 +260,10 @@ export function AlbumUI({
           {onNormalizationToggle && (
             <button
               onClick={onNormalizationToggle}
-              className="p-1 transition-opacity"
+              className="size-11 flex items-center justify-center transition-opacity"
               title={normalizationEnabled ? "Volume normalization on" : "Volume normalization off"}
             >
-              <AudioLines className={`size-5 ${normalizationEnabled ? "opacity-60" : "opacity-20"}`} />
+              <AudioLines className={`size-5 ${normalizationEnabled ? "opacity-80" : "opacity-35"}`} />
             </button>
           )}
         </div>
@@ -284,7 +284,8 @@ export function AlbumUI({
       {/* Drawer expand/collapse hint */}
       <button
         onClick={() => setExpanded(!expanded)}
-        className="py-2 opacity-20 hover:opacity-40 transition-opacity"
+        className="px-8 py-3 opacity-50 hover:opacity-100 transition-opacity"
+        aria-label={expanded ? "Hide track details" : "Show track details"}
       >
         {expanded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
       </button>

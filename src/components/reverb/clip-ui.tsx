@@ -149,14 +149,20 @@ export function ClipUI({
       {/* First-visit gesture hints */}
       {showHints && (
         <div
-          className="absolute inset-0 z-10 flex items-center justify-center bg-background/60 animate-in fade-in duration-500"
+          className="absolute inset-0 z-10 flex items-center justify-center bg-background/90 animate-in fade-in duration-500"
           onClick={dismissHints}
         >
-          <div className="text-center space-y-3 text-foreground/50 text-xs tracking-wider">
-            <p><kbd className="opacity-70">arrow</kbd> / <span className="opacity-70">swipe</span> to skip</p>
-            <p><kbd className="opacity-70">up</kbd> / <span className="opacity-70">swipe up</span> to commit</p>
-            <p><kbd className="opacity-70">space</kbd> to pause</p>
-            <p className="pt-2 text-[10px] opacity-30">tap to dismiss</p>
+          <div className="text-center space-y-3 text-foreground/80 text-xs tracking-wider">
+            <div className="space-y-3 pointer-coarse:hidden">
+              <p><kbd>← →</kbd> to skip</p>
+              <p><kbd>↑</kbd> to commit</p>
+              <p><kbd>space</kbd> to pause</p>
+            </div>
+            <div className="hidden space-y-3 pointer-coarse:block">
+              <p>swipe left or right to skip</p>
+              <p>swipe up to commit</p>
+            </div>
+            <p className="pt-2 text-[10px] opacity-60">tap to dismiss</p>
           </div>
         </div>
       )}
@@ -185,7 +191,7 @@ export function ClipUI({
 
       {/* Controls */}
       <div className="flex flex-col items-center gap-6 pt-6 shrink-0">
-        <span className={`text-xs tabular-nums tracking-wider opacity-30${isBuffering || isNormalizing ? " animate-pulse" : ""}`}>
+        <span className={`text-xs tabular-nums tracking-wider opacity-60${isBuffering || isNormalizing ? " animate-pulse" : ""}`}>
           {isBuffering ? "buffering" : isNormalizing ? "normalizing" : `${formatTime(elapsed)} / ${formatTime(CLIP_DURATION)}`}
         </span>
 
@@ -206,17 +212,23 @@ export function ClipUI({
         </button>
 
         <div className="flex items-center gap-4">
-          <div className="flex flex-col items-center gap-1">
-            <ChevronUp className="size-4 opacity-20" />
-            <span className="text-[10px] tracking-[0.2em] uppercase opacity-20">swipe up</span>
-          </div>
+          <button
+            onClick={handleCommit}
+            className="flex flex-col items-center gap-1 px-4 py-1.5 opacity-50 hover:opacity-100 transition-opacity"
+          >
+            <ChevronUp className="size-4" />
+            <span className="text-[10px] tracking-[0.2em] uppercase">
+              <span className="pointer-coarse:hidden">play album</span>
+              <span className="hidden pointer-coarse:inline">swipe up</span>
+            </span>
+          </button>
           {onNormalizationToggle && (
             <button
               onClick={onNormalizationToggle}
-              className="p-1.5 transition-opacity"
+              className="size-11 flex items-center justify-center transition-opacity"
               title={normalizationEnabled ? "Volume normalization on" : "Volume normalization off"}
             >
-              <AudioLines className={`size-4 ${normalizationEnabled ? "opacity-60" : "opacity-20"}`} />
+              <AudioLines className={`size-4 ${normalizationEnabled ? "opacity-80" : "opacity-35"}`} />
             </button>
           )}
         </div>
