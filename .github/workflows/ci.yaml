@@ -124,18 +124,19 @@ jobs:
             sed -i "/name: gain-downloader/{n;s/version: .*/version: \"$VERSION\"/}" chart/rig/Chart.yaml
           fi
 
+      # Committed, so a later dispatch run packages the last built image rather than latest
+      - name: Bake image tag into chart defaults
+        if: github.event_name == 'push'
+        run: |
+          sed -i "0,/^  tag: .*/s//  tag: sha-${GITHUB_SHA::7}/" chart/rig/values.yaml
+
       - name: Commit and push chart changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add chart/rig/Chart.yaml
+          git add chart/rig/Chart.yaml chart/rig/values.yaml
           git diff --cached --quiet || git commit -m "chart: bump to $CHART_VERSION"
           git push
-
-      - name: Bake image tag into chart defaults
-        if: github.event_name == 'push'
-        run: |
-          sed -i "s/tag: latest/tag: sha-${GITHUB_SHA::7}/" chart/rig/values.yaml
 
       - name: Helm dependency update
         run: helm dependency update chart/rig
