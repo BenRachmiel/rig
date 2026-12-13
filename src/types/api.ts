@@ -135,6 +135,15 @@ export interface SongID3 {
   path?: string;
   starred?: string;
   userRating?: number;
+  replayGain?: ReplayGain;
+}
+
+/** OpenSubsonic replayGain: gains in dB, peaks as linear amplitude. */
+export interface ReplayGain {
+  trackGain?: number;
+  albumGain?: number;
+  trackPeak?: number;
+  albumPeak?: number;
 }
 
 export interface StructuredLyric {

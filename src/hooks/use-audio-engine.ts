@@ -7,7 +7,7 @@ import type { SongID3 } from "@/types/api";
 import { reverbApi } from "@/lib/reverb-api";
 import { useSettingsStore } from "@/stores/settings-store";
 import { releaseBlobSrc } from "@/lib/blob-src";
-import { computeGainFromBuffer, fetchAudioBuffer, normCacheKey } from "@/lib/normalize";
+import { computeGainFromBuffer, fetchAudioBuffer, gainFromReplayGain, getStoredGain, measureGain, normCacheKey } from "@/lib/normalize";
 
 export interface AudioEngineCallbacks {
   onClipEnd: () => void;
@@ -18,6 +18,8 @@ export interface AudioEngineCallbacks {
 
 const TAPER_MS = 400;
 const CROSSFADE_S = 2;
+/** Time constant for easing into a gain measured after playback started. */
+const LATE_GAIN_TC_S = 0.5;
 
 const LOAD_TIMEOUT_MS = 8_000;
 /** Stop skipping ahead after this many tracks in a row fail to load. */
@@ -89,7 +91,8 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   /** Generation whose audio is still being fetched, or -1. */
   const loadingRef = useRef(-1);
   const loadErrorsRef = useRef(0);
-  const prebufferRef = useRef<{ index: number; gainValue: number } | null>(null);
+  /** gainValue is null when the next track's gain is still unknown. */
+  const prebufferRef = useRef<{ index: number; gainValue: number | null } | null>(null);
   const prebufferGenRef = useRef(0);
 
   const [isPlaying, setIsPlaying] = useState(false);
@@ -138,8 +141,9 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   useEffect(() => {
     const a = new Audio();
     const b = new Audio();
-    a.preload = "none";
-    b.preload = "none";
+    // Streamed straight from the server, so let the browser buffer ahead
+    a.preload = "auto";
+    b.preload = "auto";
     audioA.current = a;
     audioB.current = b;
 
@@ -296,53 +300,93 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     }
   }, []);
 
+  /** Normalization gain known without downloading the track, or null. 1 when normalization is off. */
+  const knownGain = useCallback(async (song: SongID3, normKey: string): Promise<number | null> => {
+    if (!normalizationRef.current) return 1;
+    return gainFromReplayGain(song.replayGain) ?? getStoredGain(normKey);
+  }, []);
+
   /**
-   * Shared fetch → normalize → load pipeline.
+   * Measure a track that is already playing and ease into its gain, if it is still the current one.
+   * Only for tracks with no ReplayGain and nothing stored: it costs a second, full download.
+   */
+  const measureInBackground = useCallback(
+    (el: HTMLAudioElement, normKey: string, streamUrl: string, gen: number) => {
+      measureGain(normKey, streamUrl).then((gain) => {
+        const ctx = audioCtxRef.current;
+        const node = el === audioA.current ? normGainARef.current : normGainBRef.current;
+        if (!ctx || !node || loadGenRef.current !== gen || !normalizationRef.current) return;
+        node.gain.setTargetAtTime(gain, ctx.currentTime, LATE_GAIN_TC_S);
+      }).catch(() => {
+        // Plays at unity gain; the next play measures again
+      });
+    },
+    [],
+  );
+
+  /**
+   * Shared normalize → load pipeline.
+   * Full tracks stream straight into the element. A clip whose gain is unknown is
+   * downloaded and measured first, so it does not jump in level after it starts.
    * Returns "ok" if the element is ready to play, "stale" if superseded by
    * a newer load, or "error" if fetch/decode/load failed.
    */
   const loadTrack = useCallback(
-    async (el: HTMLAudioElement, streamUrl: string, normKey: string, gen: number): Promise<LoadResult> => {
+    async (el: HTMLAudioElement, song: SongID3, streamUrl: string, isClip: boolean, gen: number): Promise<LoadResult> => {
+      const normKey = normCacheKey(song.id, isClip);
       const normGainNode = getActiveNormGain();
       if (normGainNode) normGainNode.gain.value = 1;
 
       setIsBuffering(true);
       loadingRef.current = gen;
 
-      let blobUrl: string;
-      try {
-        const { buffer, blobUrl: url } = await fetchAudioBuffer(streamUrl);
-        blobUrl = url;
-        if (loadGenRef.current !== gen) { URL.revokeObjectURL(url); return "stale"; }
-        setIsBuffering(false);
-
-        setIsNormalizing(true);
-        await applyNormGain(normKey, buffer);
-        setIsNormalizing(false);
-        if (loadGenRef.current !== gen) { URL.revokeObjectURL(blobUrl); return "stale"; }
-      } catch {
+      const fail = (): LoadResult => {
         setIsBuffering(false);
         setIsNormalizing(false);
         if (loadGenRef.current !== gen) return "stale";
         loadingRef.current = -1;
         return "error";
+      };
+
+      let src = streamUrl;
+      let measureLater = false;
+      try {
+        const gain = await knownGain(song, normKey);
+        if (loadGenRef.current !== gen) return "stale";
+
+        if (gain === null && isClip) {
+          const { buffer, blobUrl } = await fetchAudioBuffer(streamUrl);
+          src = blobUrl;
+          if (loadGenRef.current !== gen) { URL.revokeObjectURL(blobUrl); return "stale"; }
+          setIsBuffering(false);
+
+          setIsNormalizing(true);
+          await applyNormGain(normKey, buffer);
+          setIsNormalizing(false);
+          if (loadGenRef.current !== gen) { URL.revokeObjectURL(blobUrl); return "stale"; }
+        } else {
+          if (normGainNode) normGainNode.gain.value = gain ?? 1;
+          measureLater = gain === null;
+        }
+      } catch {
+        return fail();
       }
 
       try {
-        await waitForLoad(el, blobUrl);
+        await waitForLoad(el, src);
       } catch {
-        URL.revokeObjectURL(blobUrl);
-        if (loadGenRef.current !== gen) return "stale";
-        loadingRef.current = -1;
-        return "error";
+        releaseBlobSrc({ src });
+        return fail();
       }
-      if (loadGenRef.current !== gen) { URL.revokeObjectURL(blobUrl); return "stale"; }
+      setIsBuffering(false);
+      if (loadGenRef.current !== gen) { releaseBlobSrc({ src }); return "stale"; }
 
+      if (measureLater) measureInBackground(el, normKey, streamUrl, gen);
       loadingRef.current = -1;
       loadErrorsRef.current = 0;
       return "ok";
     },
-    [getActiveNormGain, applyNormGain],
+    [getActiveNormGain, applyNormGain, knownGain, measureInBackground],
   );
 
   const playClip = useCallback(
@@ -392,7 +436,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       const inGain = getActiveGain();
 
       const isClip = streamUrl.includes("startTime");
-      const result = await loadTrack(el, streamUrl, normCacheKey(clip.song.id, isClip), gen);
+      const result = await loadTrack(el, clip.song, streamUrl, isClip, gen);
       if (result === "stale") return;
       if (result === "error") {
         if (++loadErrorsRef.current < MAX_LOAD_ERRORS) cbRef.current.onClipEnd();
@@ -449,22 +493,17 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     const el = getInactive()!;
 
     try {
-      const { buffer, blobUrl } = await fetchAudioBuffer(reverbApi.streamUrl(song.id));
-      if (prebufferGenRef.current !== gen) { URL.revokeObjectURL(blobUrl); return; }
+      const gainValue = await knownGain(song, normCacheKey(song.id, false));
+      if (prebufferGenRef.current !== gen) return;
 
-      const gainValue = normalizationRef.current
-        ? await computeGainFromBuffer(normCacheKey(song.id, false), buffer)
-        : 1;
-      if (prebufferGenRef.current !== gen) { URL.revokeObjectURL(blobUrl); return; }
-
-      await waitForLoad(el, blobUrl);
+      await waitForLoad(el, reverbApi.streamUrl(song.id));
       if (prebufferGenRef.current !== gen) return;
 
       prebufferRef.current = { index: nextIdx, gainValue };
     } catch {
       // Prebuffer failed — will load on demand when track is requested
     }
-  }, [getInactive]);
+  }, [getInactive, knownGain]);
 
   const playAlbumTrack = useCallback(
     async (index: number) => {
@@ -505,7 +544,10 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
         const el = getActive()!;
         const normGain = getActiveNormGain();
-        if (normGain) normGain.gain.value = normalizationRef.current ? prebuffered.gainValue : 1;
+        if (normGain) normGain.gain.value = normalizationRef.current ? prebuffered.gainValue ?? 1 : 1;
+        if (normalizationRef.current && prebuffered.gainValue === null) {
+          measureInBackground(el, normCacheKey(song.id, false), reverbApi.streamUrl(song.id), gen);
+        }
 
         setOnEnded(el);
         await el.play();
@@ -519,7 +561,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
         setOnEnded(el);
 
-        const result = await loadTrack(el, reverbApi.streamUrl(song.id), normCacheKey(song.id, false), gen);
+        const result = await loadTrack(el, song, reverbApi.streamUrl(song.id), false, gen);
         if (result === "stale") return;
         if (result === "error") {
           if (++loadErrorsRef.current < MAX_LOAD_ERRORS) playAlbumTrack(index + 1);
@@ -550,7 +592,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
       prebufferNext();
     },
-    [getActive, getActiveNormGain, resetGains, loadTrack, startProgressTracking, stopProgressTracking, prebufferNext],
+    [getActive, getActiveNormGain, resetGains, loadTrack, measureInBackground, startProgressTracking, stopProgressTracking, prebufferNext],
   );
 
   const playAlbum = useCallback(

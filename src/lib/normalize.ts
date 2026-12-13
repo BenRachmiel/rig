@@ -1,3 +1,5 @@
+import type { ReplayGain } from "@/types/api";
+
 const DB_NAME = "reverb-meta";
 const STORE_NAME = "normalization";
 const DB_VERSION = 1;
@@ -6,6 +8,7 @@ const DB_VERSION = 1;
 const TARGET_RMS = 0.125;
 const GAIN_MIN = 0.25;
 const GAIN_MAX = 4.0;
+const clampGain = (g: number) => Math.min(GAIN_MAX, Math.max(GAIN_MIN, g));
 
 interface NormEntry {
   songId: string;
@@ -90,13 +93,31 @@ export async function computeGainFromBuffer(
       return 1;
     }
 
-    const gain = Math.min(GAIN_MAX, Math.max(GAIN_MIN, TARGET_RMS / rms));
+    const gain = clampGain(TARGET_RMS / rms);
     await storeGain(cacheKey, gain);
     return gain;
   } catch {
     // Not stored: a failed decode should be retried next time
     return 1;
   }
+}
+
+/**
+ * Linear gain from a song's ReplayGain track values, or null when it has none.
+ * Limited by the peak so normalization never pushes the track into clipping.
+ */
+export function gainFromReplayGain(rg: ReplayGain | undefined): number | null {
+  if (rg?.trackGain === undefined) return null;
+  const gain = 10 ** (rg.trackGain / 20);
+  const ceiling = rg.trackPeak ? 1 / rg.trackPeak : Infinity;
+  return clampGain(Math.min(gain, ceiling));
+}
+
+/** Download a whole track and measure its gain; for tracks with no ReplayGain and no stored value. */
+export async function measureGain(cacheKey: string, url: string): Promise<number> {
+  const { buffer, blobUrl } = await fetchAudioBuffer(url);
+  URL.revokeObjectURL(blobUrl);
+  return computeGainFromBuffer(cacheKey, buffer);
 }
 
 /** Cache key for normalization: clip segments get a separate key from full songs. */
