@@ -1,12 +1,12 @@
 apiVersion: v2
 name: rig
 description: Music library management UI with integrated backends
-version: 0.1.54
-appVersion: "0.1.54"
+version: 0.1.55
+appVersion: "0.1.55"
 type: application
 dependencies:
   - name: preamp
-    version: "0.2.10"
+    version: "0.2.11"
     repository: "oci://ghcr.io/benrachmiel/preamp/charts"
     condition: preamp.enabled
   - name: gain-downloader
