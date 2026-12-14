@@ -39,7 +39,9 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   const path = url.pathname;
 
-  if (AUDIO_PATHS.some((p) => path.startsWith(p))) {
+  // Range requests are the <audio> element streaming; the browser handles those natively.
+  // A synthesized 206 from the cache breaks Firefox media loads, and 206s are never cached anyway.
+  if (AUDIO_PATHS.some((p) => path.startsWith(p)) && !e.request.headers.has("Range")) {
     e.respondWith(audioCacheFirst(e.request));
     return;
   }
@@ -52,22 +54,14 @@ self.addEventListener("fetch", (e) => {
   // All other requests — pass through.
 });
 
-/**
- * Cache-first for audio streams.
- * Handles Range requests from cache by slicing the cached ArrayBuffer.
- */
+/** Cache-first for whole-file audio fetches (clips and loudness measurement). */
 async function audioCacheFirst(request) {
   const cache = await caches.open(AUDIO_CACHE);
 
-  // Use a cache key without Range header (store full response).
   const cacheKey = new Request(request.url, { method: "GET", headers: {} });
   const cached = await cache.match(cacheKey);
 
   if (cached && Date.now() - Number(cached.headers.get(CACHED_AT)) <= MAX_AUDIO_AGE_MS) {
-    const rangeHeader = request.headers.get("Range");
-    if (rangeHeader) {
-      return serveRangeFromCache(cached, rangeHeader);
-    }
     return cached;
   }
 
@@ -98,44 +92,6 @@ async function storeAudio(cache, key, response) {
     // Playback must not fail because the cache is full
     console.warn("audio cache write failed", err);
   }
-}
-
-/**
- * Serve a Range request from a cached full response.
- */
-async function serveRangeFromCache(cached, rangeHeader) {
-  const buffer = await cached.arrayBuffer();
-  const total = buffer.byteLength;
-  const match = rangeHeader.match(/bytes=(\d+)-(\d*)/);
-
-  if (!match) {
-    return new Response(buffer, {
-      status: 200,
-      headers: cached.headers,
-    });
-  }
-
-  const start = parseInt(match[1], 10);
-  const end = match[2] ? parseInt(match[2], 10) : total - 1;
-  const clampedEnd = Math.min(end, total - 1);
-
-  if (start > clampedEnd || start >= total) {
-    return new Response(null, {
-      status: 416,
-      headers: { "Content-Range": `bytes */${total}` },
-    });
-  }
-
-  const slice = buffer.slice(start, clampedEnd + 1);
-  return new Response(slice, {
-    status: 206,
-    headers: {
-      "Content-Type": cached.headers.get("Content-Type") || "audio/mpeg",
-      "Content-Length": String(slice.byteLength),
-      "Content-Range": `bytes ${start}-${clampedEnd}/${total}`,
-      "Accept-Ranges": "bytes",
-    },
-  });
 }
 
 /**

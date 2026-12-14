@@ -192,3 +192,20 @@ describe("useAudioEngine streaming", () => {
     expect(play).toHaveBeenCalled();
   });
 });
+
+describe("useAudioEngine when play() is rejected", () => {
+  it("treats an AbortError (a newer load replaced the source) as superseded", async () => {
+    play.mockRejectedValueOnce(new DOMException("aborted", "AbortError"));
+    await act(async () => { engine.playAlbum(songs, 0); });
+    await finishLoading();
+    expect(engine.isPlaying).toBe(false);
+  });
+
+  it("still surfaces any other rejection", async () => {
+    play.mockRejectedValueOnce(new DOMException("blocked", "NotAllowedError"));
+    let result: Promise<void> | undefined;
+    await act(async () => { result = engine.playAlbum(songs, 0); });
+    await finishLoading();
+    await expect(result).rejects.toThrow("blocked");
+  });
+});

@@ -58,6 +58,20 @@ function waitForLoad(el: HTMLAudioElement, url: string, timeoutMs = LOAD_TIMEOUT
     }));
 }
 
+/**
+ * Start playback; false if a newer load replaced the source first. That rejection (AbortError)
+ * is routine while skipping, now that play() waits on the network.
+ */
+async function startPlaying(el: HTMLAudioElement): Promise<boolean> {
+  try {
+    await el.play();
+    return true;
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") return false;
+    throw e;
+  }
+}
+
 /** Result of loadTrack: "ok" to proceed, "stale" if superseded, "error" on failure. */
 type LoadResult = "ok" | "stale" | "error";
 
@@ -455,7 +469,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         inGain.gain.exponentialRampToValueAtTime(1, now + taperMs / 1000);
       }
 
-      await el.play();
+      if (!(await startPlaying(el))) return;
       setIsPlaying(true);
       setProgress(0);
       startProgressTracking();
@@ -550,7 +564,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         }
 
         setOnEnded(el);
-        await el.play();
+        if (!(await startPlaying(el))) return;
         setIsPlaying(true);
         startProgressTracking();
       } else {
@@ -569,7 +583,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
           return;
         }
 
-        await el.play();
+        if (!(await startPlaying(el))) return;
         setIsPlaying(true);
         startProgressTracking();
       }
@@ -628,7 +642,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     if (audioCtxRef.current?.state === "suspended") {
       await audioCtxRef.current.resume();
     }
-    await el.play();
+    if (!(await startPlaying(el))) return;
     setIsPlaying(true);
     startProgressTracking();
   }, [getActive, startProgressTracking]);
