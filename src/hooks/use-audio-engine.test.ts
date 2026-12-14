@@ -203,9 +203,10 @@ describe("useAudioEngine when play() is rejected", () => {
 
   it("still surfaces any other rejection", async () => {
     play.mockRejectedValueOnce(new DOMException("blocked", "NotAllowedError"));
-    let result: Promise<void> | undefined;
-    await act(async () => { result = engine.playAlbum(songs, 0); });
+    // Caught as soon as it is created, so the rejection is never unhandled
+    let error: unknown;
+    await act(async () => { engine.playAlbum(songs, 0).catch((e) => { error = e; }); });
     await finishLoading();
-    await expect(result).rejects.toThrow("blocked");
+    expect(error).toMatchObject({ name: "NotAllowedError" });
   });
 });
