@@ -1,0 +1,93 @@
+"use client";
+
+import { AnimatePresence, motion } from "motion/react";
+import { AudioWaveform, Disc3, Layers } from "lucide-react";
+import { Oscilloscope } from "./waveform";
+import { reverbApi } from "@/lib/reverb-api";
+import { REVERB_VIEWS, useSettingsStore, type ReverbView } from "@/stores/settings-store";
+
+const ART_SIZE = 768;
+const VIEW_ICONS = { scope: AudioWaveform, art: Disc3, both: Layers } as const;
+
+interface StageProps {
+  analyserNode: AnalyserNode | null;
+  isPlaying: boolean;
+  generation?: number;
+  coverArt?: string;
+}
+
+function Art({ coverArt }: { coverArt: string }) {
+  return (
+    <div
+      className="h-full max-w-full flex items-center justify-center"
+      style={{ transform: "scale(calc(1 + var(--rv-energy) * 0.02))" }}
+    >
+    <AnimatePresence mode="popLayout">
+      <motion.img
+        key={coverArt}
+        src={reverbApi.coverArtUrl(coverArt, ART_SIZE)}
+        alt=""
+        draggable={false}
+        initial={{ opacity: 0, scale: 0.96, filter: "blur(8px)" }}
+        animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+        exit={{ opacity: 0, scale: 1.02, filter: "blur(8px)" }}
+        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+        className="aspect-square max-h-full max-w-full rounded-lg object-cover border border-foreground/10"
+        // Audio-reactive lift driven by the --rv-energy var from useAudioReactivity
+        style={{
+          boxShadow: "0 24px 80px -24px oklch(var(--rv-fg-oklch) / calc(0.04 + var(--rv-energy) * 0.25))",
+        }}
+      />
+    </AnimatePresence>
+    </div>
+  );
+}
+
+/** Reverb's visual: the oscilloscope, the cover art, or both, per the persisted setting. */
+export function ReverbStage({ analyserNode, isPlaying, generation, coverArt }: StageProps) {
+  const view = useSettingsStore((s) => s.reverbView);
+  // Without art there is nothing to show but the scope
+  const effective: ReverbView = coverArt ? view : "scope";
+  const scope = (
+    <Oscilloscope analyserNode={analyserNode} isPlaying={isPlaying} generation={generation} />
+  );
+
+  return (
+    <div className="relative size-full flex flex-col items-center">
+      {effective === "scope" && <motion.div key="scope" className="size-full" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>{scope}</motion.div>}
+      {effective === "art" && coverArt && (
+        <motion.div key="art" className="size-full flex items-center justify-center py-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <Art coverArt={coverArt} />
+        </motion.div>
+      )}
+      {effective === "both" && coverArt && (
+        <motion.div key="both" className="size-full flex flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <div className="flex-[3] min-h-0 flex items-center justify-center pt-2">
+            <Art coverArt={coverArt} />
+          </div>
+          <div className="flex-[2] min-h-0">{scope}</div>
+        </motion.div>
+      )}
+    </div>
+  );
+}
+
+/** Cycles scope → art → both. Sits top-left so it never collides with the mobile nav reveal. */
+export function ViewToggle() {
+  const view = useSettingsStore((s) => s.reverbView);
+  const set = useSettingsStore((s) => s.set);
+  const Icon = VIEW_ICONS[view];
+  const next = REVERB_VIEWS[(REVERB_VIEWS.indexOf(view) + 1) % REVERB_VIEWS.length];
+
+  return (
+    <motion.button
+      onClick={() => set("reverbView", next)}
+      whileTap={{ scale: 0.88 }}
+      className="absolute top-1 left-1 z-30 size-11 flex items-center justify-center opacity-40 hover:opacity-90 transition-opacity"
+      aria-label={`Display: ${view}. Switch to ${next}`}
+      title={`Display: ${view}`}
+    >
+      <Icon className="size-4" />
+    </motion.button>
+  );
+}

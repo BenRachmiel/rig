@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, Download, Library, Headphones, KeyRound, Menu, Settings } from "lucide-react";
+import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useNavStore } from "@/stores/nav-store";
@@ -107,13 +108,20 @@ export function Sidebar() {
             href={href}
             title={label}
             className={cn(
-              "w-9 h-9 rounded-md flex items-center justify-center transition-colors",
+              "relative w-9 h-9 rounded-md flex items-center justify-center transition-colors",
               active
-                ? "bg-primary text-primary-foreground"
+                ? "text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground hover:bg-accent",
             )}
           >
-            <Icon className="w-4 h-4" />
+            {active && (
+              <motion.span
+                layoutId="nav-pill"
+                className="absolute inset-0 rounded-md bg-primary"
+                transition={{ type: "spring", stiffness: 500, damping: 38 }}
+              />
+            )}
+            <Icon className="relative w-4 h-4" />
           </Link>
         );
       })}

@@ -9,6 +9,7 @@ import { useAudioReactivity } from "@/hooks/use-audio-reactivity";
 import { reverbApi } from "@/lib/reverb-api";
 import { ClipUI } from "@/components/reverb/clip-ui";
 import { AlbumUI } from "@/components/reverb/album-ui";
+import { ViewToggle } from "@/components/reverb/stage";
 
 export default function ReverbPage() {
   return (
@@ -194,6 +195,7 @@ function ReverbPageInner() {
       ref={reactivityRef}
       className="relative bg-background text-foreground/90 overflow-hidden h-[100dvh]"
     >
+      <ViewToggle />
       {/* Content */}
       <div className="flex flex-col items-center justify-center h-full px-6 max-w-sm md:max-w-2xl lg:max-w-4xl mx-auto">
         {/* Idle */}
@@ -250,6 +252,7 @@ function ReverbPageInner() {
               onPauseToggle={handlePauseToggle}
               analyserNode={engine.analyserNode}
               clipGeneration={state.poolIndex}
+              coverArt={state.currentClip?.song.coverArt}
               normalizationEnabled={engine.normalizationEnabled}
               onNormalizationToggle={() => engine.setNormalizationEnabled(!engine.normalizationEnabled)}
             />

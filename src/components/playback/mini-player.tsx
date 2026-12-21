@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { AnimatePresence, motion } from "motion/react";
 import { Play, Pause, X } from "lucide-react";
 import { usePlaybackStore } from "@/stores/playback-store";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -16,7 +17,7 @@ export function MiniPlayer() {
   const visible = usePlaybackStore((s) => s.miniPlayerVisible);
   const analyserNode = usePlaybackStore((s) => s.analyserNode);
 
-  if (pathname.startsWith("/reverb") || !visible || !track) return null;
+  const show = !pathname.startsWith("/reverb") && visible && !!track;
 
   const handlePlayPause = () => {
     const { controls } = usePlaybackStore.getState();
@@ -31,7 +32,13 @@ export function MiniPlayer() {
   };
 
   return (
-    <div
+    <AnimatePresence>
+      {show && track && (
+    <motion.div
+      initial={{ opacity: 0, y: 24 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 24 }}
+      transition={{ type: "spring", stiffness: 380, damping: 34 }}
       className={
         isMobile
           ? "fixed bottom-14 left-0 right-0 z-35 border-t border-border bg-card"
@@ -73,6 +80,8 @@ export function MiniPlayer() {
           </button>
         </div>
       </div>
-    </div>
+    </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

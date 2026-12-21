@@ -9,12 +9,28 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { useSettingsStore, type Settings } from "@/stores/settings-store";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { DESKTOP_QUERY } from "@/components/reverb/synced-lyrics";
 import { useNavStore } from "@/stores/nav-store";
 
 const themes: { value: Settings["theme"]; label: string }[] = [
   { value: "dark", label: "Dark" },
   { value: "light", label: "Light" },
   { value: "system", label: "System" },
+];
+
+const reverbViews: { value: Settings["reverbView"]; label: string }[] = [
+  { value: "scope", label: "Scope" },
+  { value: "art", label: "Art" },
+  { value: "both", label: "Both" },
+];
+
+const lyricsViews: { value: Settings["lyricsView"]; label: string }[] = [
+  { value: "lines", label: "Lines" },
+  { value: "scroll", label: "Scroll" },
+  { value: "focus", label: "Focus" },
+  { value: "side", label: "Side" },
+  { value: "off", label: "Off" },
 ];
 
 function ToggleGroup<T extends string>({
@@ -75,6 +91,7 @@ export function SettingsSheet() {
   const close = useNavStore((s) => s.closeSettings);
   const settings = useSettingsStore();
   const set = settings.set;
+  const desktop = useMediaQuery(DESKTOP_QUERY);
 
   return (
     <Sheet open={open} onOpenChange={(v) => !v && close()}>
@@ -113,6 +130,22 @@ export function SettingsSheet() {
               <Toggle
                 checked={settings.normalizationEnabled}
                 onChange={(v) => set("normalizationEnabled", v)}
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm">Reverb display</span>
+              <ToggleGroup
+                options={reverbViews}
+                value={settings.reverbView}
+                onChange={(v) => set("reverbView", v)}
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm">Lyrics display</span>
+              <ToggleGroup
+                options={lyricsViews.filter((o) => desktop || o.value !== "side")}
+                value={settings.lyricsView}
+                onChange={(v) => set("lyricsView", v)}
               />
             </div>
           </section>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { motion } from "motion/react";
 import { Disc3 } from "lucide-react";
 import { reverbApi } from "@/lib/reverb-api";
 import type { AlbumSummary } from "@/types/api";
@@ -10,7 +11,12 @@ export const ALBUM_GRID = "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:gri
 export function AlbumTile({ album }: { album: AlbumSummary }) {
   return (
     <Link href={`/library-album/${encodeURIComponent(album.id)}`} className="group flex flex-col gap-1.5 min-w-0">
-      <div className="relative aspect-square rounded-lg overflow-hidden border bg-muted transition-opacity group-hover:opacity-80 group-active:opacity-60">
+      <motion.div
+        whileHover={{ y: -3 }}
+        whileTap={{ scale: 0.97 }}
+        transition={{ type: "spring", stiffness: 400, damping: 28 }}
+        className="relative aspect-square rounded-lg overflow-hidden border bg-muted group-hover:shadow-[0_12px_32px_-12px_rgba(255,255,255,0.15)]"
+      >
         <Disc3 className="absolute inset-0 m-auto size-8 text-muted-foreground/50" />
         {album.coverArt && (
           <img
@@ -21,7 +27,7 @@ export function AlbumTile({ album }: { album: AlbumSummary }) {
             onError={(e) => (e.currentTarget.style.display = "none")}
           />
         )}
-      </div>
+      </motion.div>
       <div className="min-w-0">
         <p className="text-sm truncate" title={album.name}>{album.name}</p>
         <p className="text-xs text-muted-foreground truncate">{album.artist}</p>

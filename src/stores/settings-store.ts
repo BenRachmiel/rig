@@ -1,9 +1,19 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+export type ReverbView = "scope" | "art" | "both";
+
+export type LyricsView = "lines" | "scroll" | "focus" | "side" | "off";
+
+export const LYRICS_VIEWS: LyricsView[] = ["lines", "scroll", "focus", "side", "off"];
+
+export const REVERB_VIEWS: ReverbView[] = ["scope", "art", "both"];
+
 export interface Settings {
   theme: "dark" | "light" | "system";
   normalizationEnabled: boolean;
+  reverbView: ReverbView;
+  lyricsView: LyricsView;
 }
 
 interface SettingsStore extends Settings {
@@ -15,6 +25,8 @@ export const useSettingsStore = create<SettingsStore>()(
     (set) => ({
       theme: "dark",
       normalizationEnabled: true,
+      reverbView: "scope",
+      lyricsView: "lines",
       set: (key, value) => set({ [key]: value }),
     }),
     {

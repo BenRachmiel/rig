@@ -1,14 +1,16 @@
 "use client";
 
 import { useRef, useEffect, useCallback, useState } from "react";
-import { Play, Pause, SkipBack, SkipForward, ChevronsLeft, ChevronsRight, Heart, ChevronUp, ChevronDown, AudioLines } from "lucide-react";
+import { Play, Pause, SkipBack, SkipForward, ChevronsLeft, ChevronsRight, Heart, ChevronUp, ChevronDown, AudioLines, Captions } from "lucide-react";
 import { useSwipeable } from "react-swipeable";
-import { Oscilloscope } from "./waveform";
-import { SyncedLyrics } from "./synced-lyrics";
+import { ReverbStage } from "./stage";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { DESKTOP_QUERY, SyncedLyrics, useLyricsView } from "./synced-lyrics";
 import { StarRating } from "./star-rating";
 import { formatTime } from "@/lib/utils";
 import { reverbApi } from "@/lib/reverb-api";
 import { useNavStore } from "@/stores/nav-store";
+import { LYRICS_VIEWS, useSettingsStore } from "@/stores/settings-store";
 import type { AlbumWithSongsID3 } from "@/types/api";
 
 interface AlbumUIProps {
@@ -148,6 +150,15 @@ export function AlbumUI({
     [songId, ratings],
   );
 
+  const lyricsView = useLyricsView();
+  const side = lyricsView === "side";
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const cycleLyrics = () => {
+    // "side" doesn't exist on phones, so the cycle skips it there
+    const views = LYRICS_VIEWS.filter((v) => desktop || v !== "side");
+    useSettingsStore.getState().set("lyricsView", views[(views.indexOf(lyricsView) + 1) % views.length]);
+  };
+
   const handleAbandon = useCallback(() => {
     if (!onAbandon) return;
     if (!abandonConfirm) {
@@ -196,15 +207,18 @@ export function AlbumUI({
         </button>
       )}
 
+      <div className={side ? "flex items-center gap-10 w-full" : "contents"}>
+      <div className={side ? "flex flex-col items-center w-1/2 min-w-0 shrink-0" : "contents"}>
       {/* Oscilloscope — transitions between heights */}
       <div
         className="w-full shrink-0 transition-[height] duration-300 ease-in-out"
-        style={{ height: expanded ? "25dvh" : "50dvh" }}
+        style={{ height: expanded && !side ? "25dvh" : "50dvh" }}
       >
-        <Oscilloscope
+        <ReverbStage
           analyserNode={analyserNode}
           isPlaying={isPlaying}
           generation={currentTrackIndex}
+          coverArt={currentSong?.coverArt || album.coverArt}
         />
       </div>
 
@@ -260,6 +274,14 @@ export function AlbumUI({
             />
           </button>
           <StarRating rating={currentRating} onChange={handleSetRating} />
+          <button
+            onClick={cycleLyrics}
+            className="size-11 flex items-center justify-center transition-opacity"
+            title={`Lyrics: ${lyricsView}`}
+            aria-label={`Lyrics: ${lyricsView}. Switch display`}
+          >
+            <Captions className={`size-5 ${lyricsView === "off" ? "opacity-35" : "opacity-80"}`} />
+          </button>
           {onNormalizationToggle && (
             <button
               onClick={onNormalizationToggle}
@@ -272,8 +294,18 @@ export function AlbumUI({
         </div>
       </div>
 
+      </div>
+
+      {/* Side-by-side lyrics, desktop only */}
+      {side && (
+        <div className="w-1/2 h-[60dvh] min-w-0 flex flex-col animate-in fade-in duration-300">
+          {songId && <SyncedLyrics key={songId} songId={songId} position={position} />}
+        </div>
+      )}
+      </div>
+
       {/* Lyrics (always rendered when expanded for stable layout) */}
-      {expanded && (
+      {expanded && !side && (
         <div className="w-full max-w-lg min-h-0 max-h-[40dvh] flex flex-col animate-in fade-in duration-300">
           {songId && (
             <SyncedLyrics

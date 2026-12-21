@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { lyricWindow } from "@/lib/lyrics";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { activeLineIndex, lyricWindow } from "@/lib/lyrics";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { useSettingsStore, type LyricsView } from "@/stores/settings-store";
 import { reverbApi } from "@/lib/reverb-api";
 import type { StructuredLyric } from "@/types/api";
 
@@ -21,6 +24,15 @@ function keepTouches(el: HTMLElement | null) {
   return () => TOUCH_EVENTS.forEach((type) => el?.removeEventListener(type, stop));
 }
 
+/** Side-by-side needs room; phones get the scrolling drawer instead. */
+export const DESKTOP_QUERY = "(min-width: 861px)";
+
+export function useLyricsView(): LyricsView {
+  const view = useSettingsStore((s) => s.lyricsView);
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  return view === "side" && !desktop ? "scroll" : view;
+}
+
 /** Mount with `key={songId}`, so one song's lyrics never render against another's position. */
 export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
   // undefined while loading, null when there are none
@@ -37,7 +49,10 @@ export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
     return () => { stale = true; };
   }, [songId]);
 
+  const view = useLyricsView();
   const shown = lyrics?.synced ? lyricWindow(lyrics.line, position * 1000) : null;
+
+  if (view === "off") return null;
 
   return (
     <div className="flex-1 min-h-0 w-full px-2 py-4 flex flex-col items-center justify-center">
@@ -46,7 +61,26 @@ export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
           <div className="size-1 rounded-full bg-foreground/20 animate-pulse" />
         </div>
       )}
-      {shown ? (
+      {shown && lyrics && (view === "scroll" || view === "side") ? (
+        <ScrollLyrics
+          lines={lyrics.line}
+          active={activeLineIndex(lyrics.line, position * 1000)}
+          large={view === "side"}
+        />
+      ) : shown && view === "focus" ? (
+        <AnimatePresence mode="wait">
+          <motion.p
+            key={shown.index}
+            initial={{ opacity: 0, y: 8, filter: "blur(6px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            exit={{ opacity: 0, y: -8, filter: "blur(6px)" }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            className="text-xl sm:text-2xl font-light text-center text-foreground/90 break-words px-4"
+          >
+            {shown.current || "\u00A0"}
+          </motion.p>
+        </AnimatePresence>
+      ) : shown ? (
         <div className="w-full text-center space-y-3 break-words">
           <p
             key={shown.index}
@@ -75,6 +109,49 @@ export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
           </div>
         )
       )}
+    </div>
+  );
+}
+
+/** Every line in view, the sung one lit and centred, the rest receding by distance. */
+function ScrollLyrics({ lines, active, large }: { lines: StructuredLyric["line"]; active: number; large?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const activeEl = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = activeEl.current;
+    box.current?.scrollTo({
+      top: el ? el.offsetTop - box.current.clientHeight / 2 + el.clientHeight / 2 : 0,
+      behavior: "smooth",
+    });
+  }, [active]);
+
+  return (
+    <div
+      ref={(el) => { box.current = el; return keepTouches(el); }}
+      className="relative w-full flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none py-[20%] [mask-image:linear-gradient(to_bottom,transparent,black_20%,black_80%,transparent)]"
+    >
+      <div className={large ? "space-y-6 text-left break-words px-2" : "space-y-4 text-center break-words px-2"}>
+        {lines.map((line, i) =>
+          line.value.trim() ? (
+            <motion.div
+              key={i}
+              ref={i === active ? activeEl : undefined}
+              animate={{
+                opacity: i === active ? 1 : Math.max(0.15, 0.5 - Math.abs(i - active) * 0.1),
+                scale: i === active ? (large ? 1.04 : 1.06) : 1,
+              }}
+              style={{ transformOrigin: large ? "left center" : "center" }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+              className={large ? "text-2xl font-semibold text-foreground" : "text-sm text-foreground"}
+            >
+              {line.value}
+            </motion.div>
+          ) : (
+            <div key={i} className="h-3" />
+          ),
+        )}
+      </div>
     </div>
   );
 }

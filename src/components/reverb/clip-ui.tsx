@@ -3,7 +3,7 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { Play, Pause, ChevronUp, SkipBack, SkipForward, ChevronsLeft, ChevronsRight, AudioLines } from "lucide-react";
 import { useSwipeable } from "react-swipeable";
-import { Oscilloscope } from "./waveform";
+import { ReverbStage } from "./stage";
 import { CLIP_DURATION } from "@/app/reverb/reducer";
 import { formatTime } from "@/lib/utils";
 
@@ -18,6 +18,7 @@ interface ClipUIProps {
   onPauseToggle: () => void;
   analyserNode: AnalyserNode | null;
   clipGeneration?: number;
+  coverArt?: string;
   normalizationEnabled?: boolean;
   onNormalizationToggle?: () => void;
 }
@@ -40,6 +41,7 @@ export function ClipUI({
   onPauseToggle,
   analyserNode,
   clipGeneration,
+  coverArt,
   normalizationEnabled,
   onNormalizationToggle,
 }: ClipUIProps) {
@@ -186,7 +188,7 @@ export function ClipUI({
         className="w-full h-[50dvh] shrink-0 transition-opacity duration-150"
         style={{ opacity: scopeDip ? 0.4 : 1 }}
       >
-        <Oscilloscope analyserNode={analyserNode} isPlaying={isPlaying} generation={clipGeneration} />
+        <ReverbStage analyserNode={analyserNode} isPlaying={isPlaying} generation={clipGeneration} coverArt={coverArt} />
       </div>
 
       {/* Controls */}
