@@ -45,6 +45,7 @@ export function AlbumUI({
   const [skipFlash, setSkipFlash] = useState<"prev" | "next" | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [starredSet, setStarredSet] = useState<Set<string>>(new Set());
+  // Ratings set this session; anything else falls back to the song's own userRating
   const [ratings, setRatings] = useState<Map<string, number>>(new Map());
   const [abandonConfirm, setAbandonConfirm] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -78,15 +79,6 @@ export function AlbumUI({
     }).catch(() => {});
   }, [album]);
 
-  // Initialize ratings from song data
-  useEffect(() => {
-    const r = new Map<string, number>();
-    for (const song of album.song) {
-      if (song.userRating) r.set(song.id, song.userRating);
-    }
-    setRatings(r);
-  }, [album]);
-
   const swipeHandlers = useSwipeable({
     onSwipedLeft: () => { flashSkip("next"); onNextTrack(); },
     onSwipedRight: () => { flashSkip("prev"); onPrevTrack(); },
@@ -114,7 +106,7 @@ export function AlbumUI({
   const currentSong = album.song[currentTrackIndex];
   const songId = currentSong?.id;
   const isStarred = songId ? starredSet.has(songId) : false;
-  const currentRating = songId ? (ratings.get(songId) ?? 0) : 0;
+  const currentRating = songId ? (ratings.get(songId) ?? currentSong?.userRating ?? 0) : 0;
 
   const handleToggleStar = useCallback(() => {
     if (!songId) return;
@@ -141,13 +133,13 @@ export function AlbumUI({
   const handleSetRating = useCallback(
     (rating: number) => {
       if (!songId) return;
-      const prevRating = ratings.get(songId) ?? 0;
+      const prevRating = ratings.get(songId) ?? currentSong?.userRating ?? 0;
       setRatings((prev) => new Map(prev).set(songId, rating));
       reverbApi.setRating(songId, rating).catch(() => {
         setRatings((prev) => new Map(prev).set(songId, prevRating));
       });
     },
-    [songId, ratings],
+    [songId, ratings, currentSong],
   );
 
   const lyricsView = useLyricsView();
