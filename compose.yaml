@@ -1,16 +1,4 @@
 services:
-  gain-backend:
-    build: ../gain/backend/
-    environment:
-      SOURCE_API: ${SOURCE_API:?SOURCE_API must be set}
-      SOURCE_MIRRORS: ${SOURCE_MIRRORS:-${SOURCE_API}}
-      MUSIC_DIR: /music
-      MAX_CONCURRENT: "4"
-      BIND_ADDR: "0.0.0.0:3000"
-      PREAMP_SCAN_URL: http://preamp:4534/admin/scan
-    volumes:
-      - music:/music
-
   preamp:
     build: ../preamp/
     environment:
@@ -27,7 +15,6 @@ services:
   rig:
     build: .
     environment:
-      GAIN_URL: http://gain-backend:3000
       PREAMP_ADMIN_URL: http://preamp:4534
       MUSIC_DIR: /music
     ports:
@@ -35,7 +22,6 @@ services:
     volumes:
       - music:/music
     depends_on:
-      - gain-backend
       - preamp
 
 volumes:

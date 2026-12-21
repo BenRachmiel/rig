@@ -47,7 +47,4 @@ secrets:
 preamp:
   enabled: true
 
-gain-downloader:
-  enabled: true
-
 extraObjects: []

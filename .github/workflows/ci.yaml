@@ -120,8 +120,6 @@ jobs:
           VERSION="${{ github.event.client_payload.chartVersion }}"
           if [ "$SOURCE" = "preamp" ]; then
             sed -i "/name: preamp/{n;s/version: .*/version: \"$VERSION\"/}" chart/rig/Chart.yaml
-          elif [ "$SOURCE" = "gain" ]; then
-            sed -i "/name: gain-downloader/{n;s/version: .*/version: \"$VERSION\"/}" chart/rig/Chart.yaml
           fi
 
       # Committed, so a later dispatch run packages the last built image rather than latest
