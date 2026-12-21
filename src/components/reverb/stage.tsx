@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { AudioWaveform, Disc3, Layers } from "lucide-react";
 import { Oscilloscope } from "./waveform";
+import { FadeImage } from "@/components/ui/fade-image";
 import { reverbApi } from "@/lib/reverb-api";
 import { REVERB_VIEWS, useSettingsStore, type ReverbView } from "@/stores/settings-store";
 
@@ -23,21 +24,18 @@ function Art({ coverArt }: { coverArt: string }) {
       style={{ transform: "scale(calc(1 + var(--rv-energy) * 0.02))" }}
     >
     <AnimatePresence mode="popLayout">
-      <motion.img
+      <motion.div
         key={coverArt}
-        src={reverbApi.coverArtUrl(coverArt, ART_SIZE)}
-        alt=""
-        draggable={false}
-        initial={{ opacity: 0, scale: 0.96, filter: "blur(8px)" }}
-        animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-        exit={{ opacity: 0, scale: 1.02, filter: "blur(8px)" }}
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 1.02 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="aspect-square max-h-full max-w-full rounded-lg object-cover border border-foreground/10"
-        // Audio-reactive lift driven by the --rv-energy var from useAudioReactivity
-        style={{
-          boxShadow: "0 24px 80px -24px oklch(var(--rv-fg-oklch) / calc(0.04 + var(--rv-energy) * 0.25))",
-        }}
-      />
+        className="relative aspect-square h-full max-w-full overflow-hidden rounded-lg border border-foreground/10"
+        // Audio-reactive glow driven by the --rv-energy var from useAudioReactivity
+        style={{ boxShadow: "0 24px 80px -24px oklch(var(--rv-fg-oklch) / calc(0.04 + var(--rv-energy) * 0.25))" }}
+      >
+        <FadeImage src={reverbApi.coverArtUrl(coverArt, ART_SIZE)} draggable={false} />
+      </motion.div>
     </AnimatePresence>
     </div>
   );

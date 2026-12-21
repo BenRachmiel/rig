@@ -26,6 +26,15 @@ const LOAD_TIMEOUT_MS = 8_000;
 const MAX_LOAD_ERRORS = 3;
 const LOAD_ERRORS_MESSAGE = "Playback stopped: audio failed to load";
 
+/** Seconds of the element buffered contiguously from its playhead. */
+function bufferedEnd(el: HTMLAudioElement): number {
+  const { buffered, currentTime } = el;
+  for (let i = 0; i < buffered.length; i++) {
+    if (buffered.start(i) <= currentTime + 0.5 && buffered.end(i) >= currentTime) return buffered.end(i);
+  }
+  return 0;
+}
+
 /** Wait for audio element to load metadata, with timeout and error handling. */
 function waitForLoad(el: HTMLAudioElement, url: string, timeoutMs = LOAD_TIMEOUT_MS): Promise<void> {
   el.pause();
@@ -116,6 +125,12 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   const [analyserNode, setAnalyserNode] = useState<AnalyserNode | null>(null);
   const [isBuffering, setIsBuffering] = useState(false);
   const [isNormalizing, setIsNormalizing] = useState(false);
+  /** Playback ran dry mid-track and is waiting on the network. */
+  const [isStalled, setIsStalled] = useState(false);
+  /** Fraction (0–1) of the current track or clip downloaded from the start of the playhead's range. */
+  const [buffered, setBuffered] = useState(0);
+  /** The next album track is loaded and will start without a wait. */
+  const [nextReady, setNextReady] = useState(false);
   const normalizationEnabled = useSettingsStore((s) => s.normalizationEnabled);
   const normalizationRef = useRef(normalizationEnabled);
   normalizationRef.current = normalizationEnabled;
@@ -161,7 +176,33 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     audioA.current = a;
     audioB.current = b;
 
+    // Only the active element's buffering is of interest
+    const isActive = (el: HTMLAudioElement) => (activeRef.current === "a" ? a : b) === el;
+    const cleanups = [a, b].map((el) => {
+      const onProgress = () => {
+        if (!isActive(el)) return;
+        const total = modeRef.current === "clip" && clipRef.current ? clipRef.current.duration : el.duration;
+        if (!total || !isFinite(total)) return;
+        const next = Math.min(1, bufferedEnd(el) / total);
+        // Skip sub-percent changes: progress events fire often on a slow link
+        setBuffered((prev) => (Math.abs(prev - next) < 0.01 && next < 1 ? prev : next));
+      };
+      const onWaiting = () => { if (isActive(el) && !el.paused) setIsStalled(true); };
+      const onResume = () => { if (isActive(el)) setIsStalled(false); };
+      el.addEventListener("progress", onProgress);
+      el.addEventListener("timeupdate", onProgress);
+      el.addEventListener("waiting", onWaiting);
+      for (const ev of ["playing", "canplay", "pause", "emptied"]) el.addEventListener(ev, onResume);
+      return () => {
+        el.removeEventListener("progress", onProgress);
+        el.removeEventListener("timeupdate", onProgress);
+        el.removeEventListener("waiting", onWaiting);
+        for (const ev of ["playing", "canplay", "pause", "emptied"]) el.removeEventListener(ev, onResume);
+      };
+    });
+
     return () => {
+      cleanups.forEach((c) => c());
       a.pause();
       b.pause();
       releaseBlobSrc(a);
@@ -352,6 +393,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       if (normGainNode) normGainNode.gain.value = 1;
 
       setIsBuffering(true);
+      setBuffered(0);
       loadingRef.current = gen;
 
       const fail = (): LoadResult => {
@@ -439,6 +481,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
       modeRef.current = "clip";
       prebufferRef.current = null;
+      setNextReady(false);
       ++prebufferGenRef.current;
       clipRef.current = clip;
       crossfadeFiredRef.current = false;
@@ -514,6 +557,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       if (prebufferGenRef.current !== gen) return;
 
       prebufferRef.current = { index: nextIdx, gainValue };
+      setNextReady(true);
     } catch {
       // Prebuffer failed — will load on demand when track is requested
     }
@@ -544,6 +588,8 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       const song = albumSongsRef.current[index];
       const prebuffered = prebufferRef.current;
       prebufferRef.current = null;
+      setNextReady(false);
+      setBuffered(0);
 
       const setOnEnded = (el: HTMLAudioElement) => {
         el.onended = () => playAlbumTrack(albumIndexRef.current + 1);
@@ -662,6 +708,9 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     resetGains();
     crossfadingRef.current = false;
     prebufferRef.current = null;
+    setNextReady(false);
+    setIsStalled(false);
+    setBuffered(0);
     ++prebufferGenRef.current;
     modeRef.current = "idle";
     setIsPlaying(false);
@@ -679,6 +728,9 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     isPlaying,
     isBuffering,
     isNormalizing,
+    isStalled,
+    buffered,
+    nextReady,
     progress,
     position,
     albumTrackIndex,

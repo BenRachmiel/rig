@@ -4,6 +4,7 @@ import { useRef, useEffect, useCallback, useState } from "react";
 import { Play, Pause, SkipBack, SkipForward, ChevronsLeft, ChevronsRight, Heart, ChevronUp, ChevronDown, AudioLines, Captions } from "lucide-react";
 import { useSwipeable } from "react-swipeable";
 import { ReverbStage } from "./stage";
+import { BufferBar } from "./buffer-bar";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { DESKTOP_QUERY, SyncedLyrics, useLyricsView } from "./synced-lyrics";
 import { StarRating } from "./star-rating";
@@ -19,6 +20,9 @@ interface AlbumUIProps {
   progress: number;
   position: number;
   isPlaying: boolean;
+  isLoading?: boolean;
+  buffered?: number;
+  nextReady?: boolean;
   onPauseToggle: () => void;
   onNextTrack: () => void;
   onPrevTrack: () => void;
@@ -34,6 +38,9 @@ export function AlbumUI({
   progress,
   position,
   isPlaying,
+  isLoading,
+  buffered = 0,
+  nextReady,
   onPauseToggle,
   onNextTrack,
   onPrevTrack,
@@ -226,9 +233,12 @@ export function AlbumUI({
         </div>
 
         {currentSong && (
-          <span className="text-xs tabular-nums tracking-wider opacity-55">
-            {formatTime(progress * currentSong.duration)} / {formatTime(currentSong.duration)}
-          </span>
+          <div className="flex flex-col items-center gap-2">
+            <span className="text-xs tabular-nums tracking-wider opacity-55">
+              {formatTime(progress * currentSong.duration)} / {formatTime(currentSong.duration)}
+            </span>
+            <BufferBar progress={progress} buffered={buffered} loading={!!isLoading} nextReady={nextReady} />
+          </div>
         )}
 
         <p className="text-xs tracking-wider opacity-60 text-center">

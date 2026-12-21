@@ -2,6 +2,8 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { toast } from "sonner";
+import { NetBar } from "@/components/layout/net-bar";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { PlaybackProvider } from "@/contexts/playback-context";
@@ -16,6 +18,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js");
     }
+  }, []);
+
+  // Say so when the connection goes: what is cached still plays, nothing new loads
+  useEffect(() => {
+    const id = "network";
+    const offline = () => toast.warning("You're offline. Only cached audio will play.", { id, duration: Infinity });
+    const online = () => toast.success("Back online", { id, duration: 2000 });
+    if (!navigator.onLine) offline();
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
+    return () => {
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", online);
+    };
   }, []);
 
   // Keep page content clear of the mobile bottom bar and mini player
@@ -64,6 +80,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <PlaybackProvider>
+      <NetBar />
       <Sidebar />
       <main
         className={cn(

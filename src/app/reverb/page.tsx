@@ -245,6 +245,8 @@ function ReverbPageInner() {
               isPlaying={engine.isPlaying}
               isBuffering={engine.isBuffering}
               isNormalizing={engine.isNormalizing}
+              isStalled={engine.isStalled}
+              buffered={engine.buffered}
               progress={engine.progress}
               onSkip={handleSkip}
               onBack={handleBack}
@@ -268,6 +270,9 @@ function ReverbPageInner() {
               progress={engine.progress}
               position={engine.position}
               isPlaying={engine.isPlaying}
+              isLoading={engine.isBuffering || engine.isStalled}
+              buffered={engine.buffered}
+              nextReady={engine.nextReady}
               onPauseToggle={handlePauseToggle}
               onNextTrack={() => engine.playAlbumTrack(engine.albumTrackIndex + 1)}
               onPrevTrack={() => engine.playAlbumTrack(Math.max(0, engine.albumTrackIndex - 1))}

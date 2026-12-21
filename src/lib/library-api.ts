@@ -14,10 +14,12 @@ export interface SearchResult {
   songs: SongID3[];
 }
 
+import { trackRequest } from "@/stores/net-store";
+
 const API = "/api/library";
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, init);
+  const res = await trackRequest(fetch(`${API}${path}`, init));
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   return res.json();
 }

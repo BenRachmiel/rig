@@ -210,3 +210,40 @@ describe("useAudioEngine when play() is rejected", () => {
     expect(error).toMatchObject({ name: "NotAllowedError" });
   });
 });
+
+describe("useAudioEngine network state", () => {
+  const startPlaying = async () => {
+    await act(async () => { engine.playAlbum(songs, 0); });
+    await finishLoading();
+    const el = play.mock.contexts[0] as unknown as HTMLAudioElement;
+    Object.defineProperty(el, "paused", { value: false, configurable: true });
+    return el;
+  };
+
+  it("flags a stall when playback runs dry, and clears it on resume", async () => {
+    const el = await startPlaying();
+    act(() => { el.dispatchEvent(new Event("waiting")); });
+    expect(engine.isStalled).toBe(true);
+    act(() => { el.dispatchEvent(new Event("playing")); });
+    expect(engine.isStalled).toBe(false);
+  });
+
+  it("reports how much of the track is buffered", async () => {
+    const el = await startPlaying();
+    Object.defineProperty(el, "duration", { value: 100, configurable: true });
+    Object.defineProperty(el, "buffered", {
+      value: { length: 1, start: () => 0, end: () => 40 },
+      configurable: true,
+    });
+    act(() => { el.dispatchEvent(new Event("progress")); });
+    expect(engine.buffered).toBeCloseTo(0.4);
+  });
+
+  it("clears the network state on stop", async () => {
+    const el = await startPlaying();
+    act(() => { el.dispatchEvent(new Event("waiting")); });
+    act(() => engine.stop());
+    expect(engine.isStalled).toBe(false);
+    expect(engine.buffered).toBe(0);
+  });
+});

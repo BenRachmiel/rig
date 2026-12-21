@@ -1,9 +1,11 @@
 import type { Credential, Stats, ScanStatus, IssuesResponse } from "@/types/api";
 
+import { trackRequest } from "@/stores/net-store";
+
 const API = "/api/preamp";
 
 async function api<T = unknown>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, init);
+  const res = await trackRequest(fetch(`${API}${path}`, init));
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   if (res.status === 204) return null as T;
   return res.json();

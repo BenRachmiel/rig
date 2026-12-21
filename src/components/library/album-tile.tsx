@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { motion } from "motion/react";
 import { Disc3 } from "lucide-react";
+import { FadeImage } from "@/components/ui/fade-image";
 import { reverbApi } from "@/lib/reverb-api";
 import type { AlbumSummary } from "@/types/api";
 
@@ -19,13 +20,7 @@ export function AlbumTile({ album }: { album: AlbumSummary }) {
       >
         <Disc3 className="absolute inset-0 m-auto size-8 text-muted-foreground/50" />
         {album.coverArt && (
-          <img
-            src={reverbApi.coverArtUrl(album.coverArt, 384)}
-            alt=""
-            loading="lazy"
-            className="relative size-full object-cover"
-            onError={(e) => (e.currentTarget.style.display = "none")}
-          />
+          <FadeImage src={reverbApi.coverArtUrl(album.coverArt, 384)} loading="lazy" />
         )}
       </motion.div>
       <div className="min-w-0">

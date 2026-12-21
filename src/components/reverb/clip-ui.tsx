@@ -4,6 +4,7 @@ import { useRef, useState, useEffect, useCallback } from "react";
 import { Play, Pause, ChevronUp, SkipBack, SkipForward, ChevronsLeft, ChevronsRight, AudioLines } from "lucide-react";
 import { useSwipeable } from "react-swipeable";
 import { ReverbStage } from "./stage";
+import { BufferBar } from "./buffer-bar";
 import { CLIP_DURATION } from "@/app/reverb/reducer";
 import { formatTime } from "@/lib/utils";
 
@@ -11,6 +12,8 @@ interface ClipUIProps {
   isPlaying: boolean;
   isBuffering?: boolean;
   isNormalizing?: boolean;
+  isStalled?: boolean;
+  buffered?: number;
   progress: number;
   onSkip: () => void;
   onBack: () => void;
@@ -34,6 +37,8 @@ export function ClipUI({
   isPlaying,
   isBuffering,
   isNormalizing,
+  isStalled,
+  buffered = 0,
   progress,
   onSkip,
   onBack,
@@ -193,9 +198,12 @@ export function ClipUI({
 
       {/* Controls */}
       <div className="flex flex-col items-center gap-6 pt-6 shrink-0">
-        <span className={`text-xs tabular-nums tracking-wider opacity-60${isBuffering || isNormalizing ? " animate-pulse" : ""}`}>
-          {isBuffering ? "buffering" : isNormalizing ? "normalizing" : `${formatTime(elapsed)} / ${formatTime(CLIP_DURATION)}`}
-        </span>
+        <div className="flex flex-col items-center gap-2">
+          <span className="text-xs tabular-nums tracking-wider opacity-60">
+            {isBuffering ? "buffering" : isNormalizing ? "normalizing" : isStalled ? "waiting for network" : `${formatTime(elapsed)} / ${formatTime(CLIP_DURATION)}`}
+          </span>
+          <BufferBar progress={progress} buffered={buffered} loading={!!(isBuffering || isNormalizing || isStalled)} />
+        </div>
 
         <button
           onClick={onPauseToggle}

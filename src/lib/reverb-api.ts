@@ -1,9 +1,11 @@
 import type { SongID3, AlbumSummary, AlbumWithSongsID3, SubsonicResponse, StructuredLyric } from "@/types/api";
 
+import { trackRequest } from "@/stores/net-store";
+
 const API = "/api/reverb";
 
 async function json<T>(path: string): Promise<T> {
-  const res = await fetch(`${API}${path}`);
+  const res = await trackRequest(fetch(`${API}${path}`));
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   return res.json();
 }

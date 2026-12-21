@@ -23,6 +23,9 @@ export interface PlaybackContextValue {
   isPlaying: boolean;
   isBuffering: boolean;
   isNormalizing: boolean;
+  isStalled: boolean;
+  buffered: number;
+  nextReady: boolean;
   progress: number;
   position: number;
   albumTrackIndex: number;
@@ -100,12 +103,16 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     isPlaying: engine.isPlaying,
     isBuffering: engine.isBuffering,
     isNormalizing: engine.isNormalizing,
+    isStalled: engine.isStalled,
+    buffered: engine.buffered,
+    nextReady: engine.nextReady,
     progress: engine.progress,
     position: engine.position,
     albumTrackIndex: engine.albumTrackIndex,
     analyserNode: engine.analyserNode,
     normalizationEnabled: engine.normalizationEnabled,
   }), [methods, engine.isPlaying, engine.isBuffering, engine.isNormalizing,
+       engine.isStalled, engine.buffered, engine.nextReady,
        engine.progress, engine.position, engine.albumTrackIndex, engine.analyserNode,
        engine.normalizationEnabled]);
 
