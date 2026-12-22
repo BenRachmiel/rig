@@ -4,7 +4,7 @@ export function escapeLucene(s: string): string {
 }
 
 const MB_BASE = "https://musicbrainz.org/ws/2";
-const USER_AGENT = "rig/1.0 (https://github.com/BenRachmiel/rig)";
+export const USER_AGENT = "rig/1.0 (https://github.com/BenRachmiel/rig)";
 
 export function buildReleaseSearchUrl(artist: string, album: string, limit: number): string {
   const query = `release:${escapeLucene(album)} AND artist:${escapeLucene(artist)}`;
