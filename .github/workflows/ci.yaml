@@ -139,11 +139,17 @@ jobs:
       - name: Helm dependency update
         run: helm dependency update chart/rig
 
+      # GHCR sometimes fails the tag step of a push ("failed to perform Tag ... not found"); a retry works
       - name: Package and push chart
         run: |
           helm package chart/rig
           REPO="${{ github.repository }}"
-          helm push rig-*.tgz "oci://ghcr.io/${REPO,,}/charts"
+          for attempt in 1 2 3; do
+            helm push rig-*.tgz "oci://ghcr.io/${REPO,,}/charts" && exit 0
+            echo "helm push failed (attempt $attempt of 3)"
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
+          done
+          exit 1
 
   update-gitops:
     needs: [build, helm]
