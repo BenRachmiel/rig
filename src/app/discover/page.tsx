@@ -109,6 +109,9 @@ export default function DiscoverPage() {
     if (cluster !== WHOLE_LIBRARY && !(cluster in saved)) choose(WHOLE_LIBRARY);
   };
 
+  // The select shows a value's label only when given this mapping; otherwise it shows the raw value.
+  const clusterLabels = { [WHOLE_LIBRARY]: "Whole library", ...Object.fromEntries(Object.keys(clusters).map((n) => [n, n])) };
+
   return (
     <div className="max-w-3xl mx-auto px-4 py-4 md:px-6 md:py-6 flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
@@ -127,7 +130,7 @@ export default function DiscoverPage() {
       </div>
 
       <div className="flex items-center gap-2">
-        <Select value={cluster} onValueChange={choose}>
+        <Select value={cluster} onValueChange={choose} items={clusterLabels}>
           <SelectTrigger className="flex-1">
             <SelectValue />
           </SelectTrigger>
