@@ -36,6 +36,16 @@ docker pull ghcr.io/benrachmiel/rig:latest
 | `PREAMP_URL` | `http://localhost:4533` | Preamp Subsonic API |
 | `MUSIC_DIR` | `/music` | Path to music library |
 
+### Outbound requests
+
+Rig calls MusicBrainz (and, for recommendations, ListenBrainz) from the server. Every such request sends
+
+```
+User-Agent: rig/1.0 (https://github.com/BenRachmiel/rig)
+```
+
+MusicBrainz throttles anonymous or generic User-Agents together in one shared bucket and answers `503`, so keep this string specific to the project and don't put personal contact details in it. MusicBrainz also allows about one request per second.
+
 ## Development
 
 ```bash
