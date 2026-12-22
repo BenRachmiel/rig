@@ -41,6 +41,14 @@ spec:
               value: "http://preamp:4533"
             - name: MUSIC_DIR
               value: /music
+            - name: DATA_DIR
+              value: /data
+            - name: LISTENBRAINZ_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rig.secretName" . }}
+                  key: LISTENBRAINZ_TOKEN
+                  optional: true
           readinessProbe:
             httpGet:
               path: /
@@ -52,6 +60,8 @@ spec:
           volumeMounts:
             - name: music
               mountPath: /music
+            - name: data
+              mountPath: /data
         - name: oauth2-proxy
           image: "{{ .Values.oauthProxy.image.repository }}:{{ .Values.oauthProxy.image.tag }}"
           securityContext:
@@ -107,4 +117,11 @@ spec:
             claimName: {{ .Values.persistence.music.existingClaim }}
             {{- else }}
             claimName: {{ include "rig.fullname" . }}-music
+            {{- end }}
+        - name: data
+          persistentVolumeClaim:
+            {{- if .Values.persistence.data.existingClaim }}
+            claimName: {{ .Values.persistence.data.existingClaim }}
+            {{- else }}
+            claimName: {{ include "rig.fullname" . }}-data
             {{- end }}

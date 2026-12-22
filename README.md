@@ -35,6 +35,8 @@ docker pull ghcr.io/benrachmiel/rig:latest
 | `PREAMP_ADMIN_URL` | `http://localhost:4534` | Preamp admin API |
 | `PREAMP_URL` | `http://localhost:4533` | Preamp Subsonic API |
 | `MUSIC_DIR` | `/music` | Path to music library |
+| `DATA_DIR` | `/data` | Writable state for recommendations (`discover.json`) |
+| `LISTENBRAINZ_TOKEN` | unset | ListenBrainz user token; required to refresh recommendations |
 
 ### Outbound requests
 

@@ -38,11 +38,19 @@ persistence:
     storageClass: cephfs
     size: 250Gi
     accessMode: ReadWriteMany
+  # Small state for the recommender (resolved artist IDs, similarity lists, clusters).
+  data:
+    existingClaim: ""
+    storageClass: ceph-rbd
+    size: 1Gi
+    accessMode: ReadWriteOnce
 
 secrets:
   existingSecret: ""
   oauthClientSecret: ""
   oauthCookieSecret: ""
+  # ListenBrainz user token for recommendations; optional.
+  listenbrainzToken: ""
 
 preamp:
   enabled: true
