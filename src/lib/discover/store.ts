@@ -9,6 +9,12 @@ export interface Resolved {
 }
 
 export interface State {
+  /** Artist folders found in the library at the last refresh. */
+  library: string[];
+  /** Named sets of library artists to take recommendations from. */
+  clusters: Record<string, string[]>;
+  /** MBIDs the user has said no to. */
+  dismissed: string[];
   /** Library artist folder name -> resolution. */
   artists: Record<string, Resolved>;
   /** Hand-set MBIDs for artists the lookup cannot find; they win over `artists`. */
@@ -19,7 +25,15 @@ export interface State {
   fetched: Record<string, number>;
 }
 
-export const emptyState = (): State => ({ artists: {}, overrides: {}, graph: {}, fetched: {} });
+export const emptyState = (): State => ({
+  library: [],
+  clusters: {},
+  dismissed: [],
+  artists: {},
+  overrides: {},
+  graph: {},
+  fetched: {},
+});
 
 /** Load the state file; a missing file is a fresh start, anything else (corrupt JSON, I/O) throws. */
 export async function loadState(file: string): Promise<State> {

@@ -33,6 +33,7 @@ export async function crawl(
   save: (state: State) => Promise<void>,
   now = Date.now(),
 ): Promise<CrawlResult> {
+  state.library = samples.map((s) => s.artist);
   let resolved = 0;
   for (const { artist, title } of samples) {
     if (artist in state.overrides || !title || !isStale(state.artists[artist]?.at, now)) continue;

@@ -53,6 +53,12 @@ describe("crawl", () => {
     expect(result).toEqual({ resolved: 2, fetched: 2, unresolved: [] });
   });
 
+  it("records the library's artist folders, including ones it cannot look up", async () => {
+    const state = emptyState();
+    await crawl([{ artist: "A", title: null }, { artist: "B", title: null }], state, "tok", save, NOW);
+    expect(state.library).toEqual(["A", "B"]);
+  });
+
   it("saves after every network call", async () => {
     lookup.mockResolvedValue(found("m1"));
     similar.mockResolvedValue([]);

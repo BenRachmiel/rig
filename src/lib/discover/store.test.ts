@@ -23,6 +23,9 @@ describe("loadState", () => {
 
   it("round-trips what was saved", async () => {
     const state: State = {
+      library: ["Beach House", "Nobody"],
+      clusters: { dreamy: ["Beach House"] },
+      dismissed: ["z"],
       artists: { "Beach House": { mbid: "m1", at: 5 }, Nobody: { mbid: null, at: 6 } },
       overrides: { Anri: "m2" },
       graph: { m1: [{ artist_mbid: "x", name: "X", score: 3 }] },
@@ -38,6 +41,9 @@ describe("loadState", () => {
     const state = await loadState(file);
     expect(state.artists.A.mbid).toBe("m");
     expect(state.overrides).toEqual({});
+    expect(state.library).toEqual([]);
+    expect(state.clusters).toEqual({});
+    expect(state.dismissed).toEqual([]);
     expect(state.graph).toEqual({});
     expect(state.fetched).toEqual({});
   });
