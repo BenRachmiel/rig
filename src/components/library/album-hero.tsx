@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
-import { Headphones, Image, MoreHorizontal, Pencil, Save, Upload } from "lucide-react";
+import { ExternalLink, Headphones, Image, MoreHorizontal, Pencil, Save, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -12,6 +12,8 @@ import {
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu";
 import * as libraryApi from "@/lib/library-api";
+import { rymSearchUrl } from "@/lib/links";
+import { cn } from "@/lib/utils";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
 
 interface AlbumHeroProps {
@@ -125,6 +127,16 @@ export function AlbumHero({
             <Pencil className="h-3.5 w-3.5 mr-1.5" />
             {editing ? "Done" : "Edit"}
           </Button>
+
+          <a
+            href={rymSearchUrl(artistName, albumName)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
+            RYM
+          </a>
 
           {editing && dirtyCount > 0 && (
             <Button size="sm" onClick={onSaveAll}>
