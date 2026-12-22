@@ -1,0 +1,52 @@
+import { trackRequest } from "@/stores/net-store";
+import type { CrawlResult } from "@/lib/discover/crawl";
+import type { Recommendations } from "@/lib/discover/recommend";
+
+const API = "/api/discover";
+
+export interface RefreshState {
+  running: boolean;
+  result: CrawlResult | null;
+  error: string | null;
+  /** Artist folders in the library, how many have an MBID, how many similar-artist lists are held. */
+  library: number;
+  resolved: number;
+  listsFetched: number;
+}
+
+export type Clusters = Record<string, string[]>;
+
+async function json<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await trackRequest(fetch(`${API}${path}`, init));
+  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+const send = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export const discoverApi = {
+  refreshState: () => json<RefreshState>("/refresh"),
+
+  /** True when a refresh started; false when one was already running. */
+  async startRefresh(): Promise<boolean> {
+    const res = await trackRequest(fetch(`${API}/refresh`, { method: "POST" }));
+    if (res.status === 409) return false;
+    if (!res.ok) throw new Error((await res.json()).error ?? `${res.status}`);
+    return true;
+  },
+
+  recommendations: (cluster: string | null) =>
+    json<Recommendations>(`/recommendations${cluster ? `?cluster=${encodeURIComponent(cluster)}` : ""}`),
+
+  clusters: () => json<{ clusters: Clusters; library: string[] }>("/clusters"),
+
+  saveClusters: (clusters: Clusters) => json<{ clusters: Clusters }>("/clusters", send("PUT", { clusters })),
+
+  dismiss: (mbid: string) => json<unknown>("/dismiss", send("POST", { mbid })),
+
+  undismiss: (mbid: string) => json<unknown>("/dismiss", send("DELETE", { mbid })),
+};
