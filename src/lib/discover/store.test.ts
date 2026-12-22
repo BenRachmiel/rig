@@ -1,0 +1,68 @@
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { emptyState, loadState, saveState, type State } from "./store";
+
+let dir: string;
+let file: string;
+
+beforeEach(async () => {
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), "discover-store-"));
+  file = path.join(dir, "data", "discover.json");
+});
+
+afterEach(async () => {
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+describe("loadState", () => {
+  it("starts empty when the file does not exist", async () => {
+    expect(await loadState(file)).toEqual(emptyState());
+  });
+
+  it("round-trips what was saved", async () => {
+    const state: State = {
+      artists: { "Beach House": { mbid: "m1", at: 5 }, Nobody: { mbid: null, at: 6 } },
+      overrides: { Anri: "m2" },
+      graph: { m1: [{ artist_mbid: "x", name: "X", score: 3 }] },
+      fetched: { m1: 7 },
+    };
+    await saveState(file, state);
+    expect(await loadState(file)).toEqual(state);
+  });
+
+  it("fills in sections missing from an older file", async () => {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify({ artists: { A: { mbid: "m", at: 1 } } }));
+    const state = await loadState(file);
+    expect(state.artists.A.mbid).toBe("m");
+    expect(state.overrides).toEqual({});
+    expect(state.graph).toEqual({});
+    expect(state.fetched).toEqual({});
+  });
+
+  it("throws on a corrupt file instead of starting over", async () => {
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, "{not json");
+    await expect(loadState(file)).rejects.toThrow(SyntaxError);
+  });
+
+  it("throws on read errors other than a missing file", async () => {
+    await fs.mkdir(file, { recursive: true });
+    await expect(loadState(file)).rejects.toThrow();
+  });
+});
+
+describe("saveState", () => {
+  it("creates the parent directory and leaves no temp file behind", async () => {
+    await saveState(file, emptyState());
+    expect(await fs.readdir(path.dirname(file))).toEqual(["discover.json"]);
+  });
+
+  it("replaces an earlier save", async () => {
+    await saveState(file, emptyState());
+    await saveState(file, { ...emptyState(), overrides: { A: "m" } });
+    expect((await loadState(file)).overrides).toEqual({ A: "m" });
+  });
+});

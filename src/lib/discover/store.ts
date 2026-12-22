@@ -1,0 +1,42 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import type { Graph } from "./rank";
+
+export interface Resolved {
+  /** null records a miss, so it is not looked up again until it goes stale. */
+  mbid: string | null;
+  at: number;
+}
+
+export interface State {
+  /** Library artist folder name -> resolution. */
+  artists: Record<string, Resolved>;
+  /** Hand-set MBIDs for artists the lookup cannot find; they win over `artists`. */
+  overrides: Record<string, string>;
+  /** Artist MBID -> its similar artists. */
+  graph: Graph;
+  /** Artist MBID -> when its list was fetched (ms). */
+  fetched: Record<string, number>;
+}
+
+export const emptyState = (): State => ({ artists: {}, overrides: {}, graph: {}, fetched: {} });
+
+/** Load the state file; a missing file is a fresh start, anything else (corrupt JSON, I/O) throws. */
+export async function loadState(file: string): Promise<State> {
+  let text: string;
+  try {
+    text = await fs.readFile(file, "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return emptyState();
+    throw e;
+  }
+  return { ...emptyState(), ...JSON.parse(text) };
+}
+
+/** Write via a temp file and rename, so a crash never leaves a half-written state. */
+export async function saveState(file: string, state: State): Promise<void> {
+  const tmp = `${file}.tmp`;
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(tmp, JSON.stringify(state));
+  await fs.rename(tmp, file);
+}
