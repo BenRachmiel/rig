@@ -36,7 +36,7 @@ persistence:
   music:
     existingClaim: ""
     storageClass: cephfs
-    size: 50Gi
+    size: 250Gi
     accessMode: ReadWriteMany
 
 secrets:
