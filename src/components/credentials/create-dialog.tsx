@@ -24,6 +24,15 @@ import {
 import { preampApi } from "@/lib/preamp-api";
 import type { Credential } from "@/types/api";
 
+/** Expiry choices: the value sent to the API and the label shown. */
+const TTLS = [
+  ["1h", "1 hour"],
+  ["24h", "24 hours"],
+  ["168h", "7 days"],
+  ["720h", "30 days"],
+  ["0", "Never"],
+] as const;
+
 interface Props {
   onCreated: () => void;
 }
@@ -160,16 +169,16 @@ export function CreateCredentialDialog({ onCreated }: Props) {
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="ttl">Expires After</Label>
-              <Select value={ttl} onValueChange={(v) => v && setTtl(v)}>
+              <Select value={ttl} onValueChange={(v) => v && setTtl(v)} items={Object.fromEntries(TTLS)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="1h">1 hour</SelectItem>
-                  <SelectItem value="24h">24 hours</SelectItem>
-                  <SelectItem value="168h">7 days</SelectItem>
-                  <SelectItem value="720h">30 days</SelectItem>
-                  <SelectItem value="0">Never</SelectItem>
+                  {TTLS.map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
