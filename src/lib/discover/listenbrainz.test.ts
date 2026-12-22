@@ -1,14 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { lookupArtist, sameArtist, similarArtists } from "./listenbrainz";
+import { lookupArtist, RateLimited, sameArtist, similarArtists, topAlbums } from "./listenbrainz";
 import { USER_AGENT } from "@/lib/musicbrainz";
 
 const fetchMock = vi.fn();
 
 function respond(body: unknown, init: ResponseInit = {}) {
   fetchMock.mockResolvedValueOnce(
-    new Response(body === null ? "" : JSON.stringify(body), { status: 200, ...init }),
+    new Response(body === null ? "" : JSON.stringify(body), {
+      status: 200,
+      ...init,
+      headers: { "Content-Type": "application/json", ...(init.headers as Record<string, string>) },
+    }),
   );
 }
+
+const CHALLENGE = "<!DOCTYPE html><title>Verifying your browser</title>";
+const challenge = () =>
+  fetchMock.mockResolvedValueOnce(new Response(CHALLENGE, { status: 200, headers: { "Content-Type": "text/html" } }));
 
 beforeEach(() => {
   fetchMock.mockReset();
@@ -71,9 +79,26 @@ describe("similarArtists", () => {
     await expect(similarArtists("abc")).rejects.toThrow("ListenBrainz returned 503");
   });
 
-  it("throws on a body that is not JSON", async () => {
-    fetchMock.mockResolvedValueOnce(new Response("<html>", { status: 200 }));
-    await expect(similarArtists("abc")).rejects.toThrow(SyntaxError);
+  it("backs off and retries when answered with a browser check, then succeeds", async () => {
+    vi.useFakeTimers();
+    challenge();
+    respond([{ artist_mbid: "x", name: "X", score: 1 }]);
+    const pending = similarArtists("abc");
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await pending).toEqual([{ artist_mbid: "x", name: "X", score: 1 }]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up with RateLimited after waiting 30s, 60s and 90s", async () => {
+    vi.useFakeTimers();
+    for (let i = 0; i < 4; i++) challenge();
+    const pending = similarArtists("abc");
+    const outcome = expect(pending).rejects.toBeInstanceOf(RateLimited);
+    await vi.advanceTimersByTimeAsync(30_000 + 60_000 + 90_000);
+    await outcome;
+    expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
   it("waits for the rate-limit window to reset when the quota is spent", async () => {
@@ -127,5 +152,58 @@ describe("lookupArtist", () => {
   it("throws when the token is rejected", async () => {
     fetchMock.mockResolvedValueOnce(new Response("{}", { status: 401 }));
     await expect(lookupArtist("bad", "Beach House", "Space Song")).rejects.toThrow("401");
+  });
+});
+
+describe("topAlbums", () => {
+  const rg = (id: string, name: string, listens: number, type = "Album", date = "2000-01-02") => ({
+    release_group_mbid: id,
+    total_listen_count: listens,
+    release_group: { name, type, date },
+    artist: { huge: "metadata that is dropped" },
+  });
+
+  it("sends the token to the popularity endpoint for that artist", async () => {
+    respond([]);
+    await topAlbums("tok", "artist-mbid");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://api.listenbrainz.org/1/popularity/top-release-groups-for-artist/artist-mbid");
+    expect(init.headers.Authorization).toBe("Token tok");
+  });
+
+  it("keeps albums only, most listened first, and trims each to a few fields", async () => {
+    respond([rg("s", "A Single", 900, "Single"), rg("b", "Second", 50), rg("a", "First", 100, "Album", "1997-05-21")]);
+    expect(await topAlbums("tok", "x")).toEqual([
+      { mbid: "a", name: "First", year: "1997", listens: 100 },
+      { mbid: "b", name: "Second", year: "2000", listens: 50 },
+    ]);
+  });
+
+  it("limits the result", async () => {
+    respond(Array.from({ length: 9 }, (_, i) => rg(`m${i}`, `Album ${i}`, 100 - i)));
+    expect(await topAlbums("tok", "x")).toHaveLength(5);
+    respond(Array.from({ length: 9 }, (_, i) => rg(`m${i}`, `Album ${i}`, 100 - i)));
+    expect(await topAlbums("tok", "x", 2)).toHaveLength(2);
+  });
+
+  it("copes with a missing date", async () => {
+    respond([{ release_group_mbid: "a", total_listen_count: 1, release_group: { name: "Undated", type: "Album" } }]);
+    expect((await topAlbums("tok", "x"))[0].year).toBe("");
+  });
+
+  it("returns an empty list for an empty body", async () => {
+    respond(null);
+    expect(await topAlbums("tok", "x")).toEqual([]);
+  });
+
+  it("fails at once with RateLimited on a browser check, without waiting or retrying", async () => {
+    challenge();
+    await expect(topAlbums("tok", "x")).rejects.toBeInstanceOf(RateLimited);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws when the token is rejected", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 401 }));
+    await expect(topAlbums("bad", "x")).rejects.toThrow("401");
   });
 });

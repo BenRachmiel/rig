@@ -30,6 +30,7 @@ describe("loadState", () => {
       overrides: { Anri: "m2" },
       graph: { m1: [{ artist_mbid: "x", name: "X", score: 3 }] },
       fetched: { m1: 7 },
+      albums: { m1: { at: 8, items: [{ mbid: "g", name: "Bloom", year: "2012", listens: 9 }] } },
     };
     await saveState(file, state);
     expect(await loadState(file)).toEqual(state);
@@ -46,6 +47,7 @@ describe("loadState", () => {
     expect(state.dismissed).toEqual([]);
     expect(state.graph).toEqual({});
     expect(state.fetched).toEqual({});
+    expect(state.albums).toEqual({});
   });
 
   it("throws on a corrupt file instead of starting over", async () => {

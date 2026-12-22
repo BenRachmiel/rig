@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { TopAlbum } from "./listenbrainz";
 import type { Graph } from "./rank";
 
 export interface Resolved {
@@ -23,6 +24,8 @@ export interface State {
   graph: Graph;
   /** Artist MBID -> when its list was fetched (ms). */
   fetched: Record<string, number>;
+  /** Artist MBID -> its top albums, fetched when someone opens that artist. */
+  albums: Record<string, { at: number; items: TopAlbum[] }>;
 }
 
 export const emptyState = (): State => ({
@@ -33,6 +36,7 @@ export const emptyState = (): State => ({
   overrides: {},
   graph: {},
   fetched: {},
+  albums: {},
 });
 
 /** Load the state file; a missing file is a fresh start, anything else (corrupt JSON, I/O) throws. */

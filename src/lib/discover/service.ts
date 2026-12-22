@@ -1,6 +1,7 @@
 import path from "node:path";
 import { DATA_DIR, LISTENBRAINZ_TOKEN, MUSIC_DIR } from "@/lib/env";
-import { crawl, type CrawlResult } from "./crawl";
+import { crawl, REFRESH_MS, type CrawlResult } from "./crawl";
+import { topAlbums, type TopAlbum } from "./listenbrainz";
 import { sampleLibrary } from "./library";
 import { loadState, saveState, type State } from "./store";
 
@@ -62,4 +63,17 @@ export function startRefresh(): "started" | "busy" {
     (e) => (s.status = { running: false, result: null, error: e instanceof Error ? e.message : String(e) }),
   );
   return "started";
+}
+
+/** An artist's top albums, from the cache while it is fresh. */
+export async function albumsFor(mbid: string): Promise<TopAlbum[]> {
+  if (!LISTENBRAINZ_TOKEN) throw new Error("LISTENBRAINZ_TOKEN is not set");
+  const state = await getState();
+  const hit = state.albums[mbid];
+  if (hit && Date.now() - hit.at <= REFRESH_MS) return hit.items;
+
+  const items = await topAlbums(LISTENBRAINZ_TOKEN, mbid);
+  state.albums[mbid] = { at: Date.now(), items };
+  await persist();
+  return items;
 }

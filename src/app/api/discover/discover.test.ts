@@ -3,18 +3,25 @@ import fs from "node:fs";
 import { nextRequest } from "@/test-helpers";
 
 vi.mock("@/lib/env", async () => (await import("@/lib/discover/test-env")).env);
-vi.mock("@/lib/discover/listenbrainz", () => ({ lookupArtist: vi.fn(), similarArtists: vi.fn() }));
+vi.mock("@/lib/discover/listenbrainz", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/discover/listenbrainz")>()),
+  lookupArtist: vi.fn(),
+  similarArtists: vi.fn(),
+  topAlbums: vi.fn(),
+}));
 
-import { lookupArtist, similarArtists } from "@/lib/discover/listenbrainz";
+import { lookupArtist, RateLimited, similarArtists, topAlbums } from "@/lib/discover/listenbrainz";
 import { addTrack, resetService, stateFile } from "@/lib/discover/test-env";
 import { emptyState, saveState, type State } from "@/lib/discover/store";
 import * as refresh from "./refresh/route";
 import * as recommendations from "./recommendations/route";
 import * as clusters from "./clusters/route";
 import * as dismiss from "./dismiss/route";
+import * as albums from "./albums/route";
 
 const lookup = vi.mocked(lookupArtist);
 const similar = vi.mocked(similarArtists);
+const top = vi.mocked(topAlbums);
 const row = (id: string, score = 100) => ({ artist_mbid: id, name: id, score });
 const json = (method: string, body: unknown) =>
   new Request("http://localhost/api", { method, body: JSON.stringify(body) });
@@ -206,5 +213,68 @@ describe("/api/discover/dismiss", () => {
       Array.from({ length: 20 }, (_, i) => dismiss.POST(json("POST", { mbid: `m${i}` }))),
     );
     expect(saved().dismissed).toHaveLength(20);
+  });
+});
+
+describe("GET /api/discover/albums", () => {
+  const MBID = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+  const url = (mbid = MBID) => nextRequest(`http://localhost/api/discover/albums?mbid=${mbid}`) as never;
+  const album = { mbid: "g1", name: "OK Computer", year: "1997", listens: 5 };
+
+  beforeEach(() => seed({}));
+
+  it("returns the artist's top albums and remembers them on disk", async () => {
+    top.mockResolvedValue([album]);
+    const res = await albums.GET(url());
+    expect(await res.json()).toEqual({ albums: [album] });
+    expect(top).toHaveBeenCalledWith("tok", MBID);
+    expect(saved().albums[MBID].items).toEqual([album]);
+  });
+
+  it("serves a fresh cached answer without asking ListenBrainz again", async () => {
+    top.mockResolvedValue([album]);
+    await albums.GET(url());
+    await albums.GET(url());
+    expect(top).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again once the cached answer has gone stale", async () => {
+    await seed({ albums: { [MBID]: { at: Date.now() - 31 * 24 * 3600 * 1000, items: [] } } });
+    top.mockResolvedValue([album]);
+    expect((await (await albums.GET(url())).json()).albums).toEqual([album]);
+    expect(top).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["", "nope", "a74b1b7f-71a5-4011-9441-d0b5e412271", `${MBID}/../x`])("rejects mbid %j", async (mbid) => {
+    expect((await albums.GET(url(mbid))).status).toBe(400);
+    expect(top).not.toHaveBeenCalled();
+  });
+
+  it("answers 502 with the reason when ListenBrainz fails, and caches nothing", async () => {
+    top.mockRejectedValue(new Error("ListenBrainz returned 503"));
+    const res = await albums.GET(url());
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toBe("ListenBrainz returned 503");
+    expect(saved().albums).toEqual({});
+  });
+
+  it("answers 429 with Retry-After when ListenBrainz is throttling, and caches nothing", async () => {
+    top.mockRejectedValue(new RateLimited());
+    const res = await albums.GET(url());
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("60");
+    expect((await res.json()).error).toContain("rate limiting");
+    expect(saved().albums).toEqual({});
+  });
+
+  it("answers 503 when there is no token", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/env", async () => ({
+      ...(await import("@/lib/discover/test-env")).env,
+      LISTENBRAINZ_TOKEN: undefined,
+    }));
+    const { GET } = await import("./albums/route");
+    expect((await GET(url())).status).toBe(503);
+    vi.doUnmock("@/lib/env");
   });
 });

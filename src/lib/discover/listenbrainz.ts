@@ -12,23 +12,42 @@ const DEFAULT_RESET_SECONDS = 10;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** GET JSON, pausing when the rate limit is nearly spent. An empty body (no match) gives null. */
-async function get(url: string, token?: string): Promise<unknown> {
-  const res = await fetch(url, {
-    headers: {
-      "User-Agent": USER_AGENT,
-      Accept: "application/json",
-      ...(token && { Authorization: `Token ${token}` }),
-    },
-  });
-  if (!res.ok) throw new Error(`ListenBrainz returned ${res.status}`);
-  const remaining = Number(res.headers.get("X-RateLimit-Remaining") ?? Infinity);
-  if (remaining <= RATE_LIMIT_FLOOR) {
-    const reset = Number(res.headers.get("X-RateLimit-Reset-In") ?? DEFAULT_RESET_SECONDS);
-    await sleep((reset + 1) * 1000);
+/** Thrown when ListenBrainz answers with a browser check instead of data, which is how it throttles. */
+export class RateLimited extends Error {
+  constructor() {
+    super("ListenBrainz is rate limiting requests (it answered with a browser check); try again in a minute");
   }
-  const text = await res.text();
-  return text.trim() ? JSON.parse(text) : null;
+}
+
+/** Waits before retrying a throttled request, per attempt: 30s, 60s, 90s. */
+const THROTTLE_BACKOFF_MS = 30_000;
+const DEFAULT_RETRIES = 3;
+
+/**
+ * GET JSON, pausing when the rate limit is nearly spent. An empty body (no match) gives null. A
+ * non-JSON reply means throttling: wait and try again up to `retries` times, then throw RateLimited.
+ */
+async function get(url: string, token?: string, retries = DEFAULT_RETRIES): Promise<unknown> {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": USER_AGENT,
+        Accept: "application/json",
+        ...(token && { Authorization: `Token ${token}` }),
+      },
+    });
+    if (!res.ok) throw new Error(`ListenBrainz returned ${res.status}`);
+    const remaining = Number(res.headers.get("X-RateLimit-Remaining") ?? Infinity);
+    if (remaining <= RATE_LIMIT_FLOOR) {
+      const reset = Number(res.headers.get("X-RateLimit-Reset-In") ?? DEFAULT_RESET_SECONDS);
+      await sleep((reset + 1) * 1000);
+    }
+    const text = await res.text();
+    if (!text.trim()) return null;
+    if (res.headers.get("Content-Type")?.includes("json")) return JSON.parse(text);
+    if (attempt >= retries) throw new RateLimited();
+    await sleep(THROTTLE_BACKOFF_MS * (attempt + 1));
+  }
 }
 
 export async function similarArtists(mbid: string): Promise<Similar[]> {
@@ -69,4 +88,40 @@ export async function lookupArtist(
   const mbid = body?.artist_mbids?.[0];
   const credit = body?.artist_credit_name ?? "";
   return mbid && sameArtist(credit, artist) ? { mbid, credit } : null;
+}
+
+export interface TopAlbum {
+  /** MusicBrainz release-group ID. */
+  mbid: string;
+  name: string;
+  year: string;
+  listens: number;
+}
+
+interface RawReleaseGroup {
+  release_group_mbid: string;
+  total_listen_count: number;
+  release_group: { name: string; type?: string; date?: string };
+}
+
+/**
+ * An artist's most-listened albums, most first. Singles, EPs and the like are dropped. The
+ * response carries every release group with a lot of metadata (over 1 MB for a big artist), so
+ * only these few fields are kept. Someone is waiting on this, so a throttled request fails at
+ * once with RateLimited instead of retrying.
+ */
+export async function topAlbums(token: string, artistMbid: string, limit = 5): Promise<TopAlbum[]> {
+  const body = (await get(`${API_URL}/popularity/top-release-groups-for-artist/${artistMbid}`, token, 0)) as
+    | RawReleaseGroup[]
+    | null;
+  return (body ?? [])
+    .filter((e) => e.release_group.type === "Album")
+    .sort((a, b) => b.total_listen_count - a.total_listen_count)
+    .slice(0, limit)
+    .map((e) => ({
+      mbid: e.release_group_mbid,
+      name: e.release_group.name,
+      year: (e.release_group.date ?? "").slice(0, 4),
+      listens: e.total_listen_count,
+    }));
 }

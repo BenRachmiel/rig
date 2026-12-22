@@ -1,5 +1,6 @@
 import { trackRequest } from "@/stores/net-store";
 import type { CrawlResult } from "@/lib/discover/crawl";
+import type { TopAlbum } from "@/lib/discover/listenbrainz";
 import type { Recommendations } from "@/lib/discover/recommend";
 
 const API = "/api/discover";
@@ -45,6 +46,8 @@ export const discoverApi = {
   clusters: () => json<{ clusters: Clusters; library: string[] }>("/clusters"),
 
   saveClusters: (clusters: Clusters) => json<{ clusters: Clusters }>("/clusters", send("PUT", { clusters })),
+
+  albums: (mbid: string) => json<{ albums: TopAlbum[] }>(`/albums?mbid=${encodeURIComponent(mbid)}`).then((r) => r.albums),
 
   dismiss: (mbid: string) => json<unknown>("/dismiss", send("POST", { mbid })),
 
