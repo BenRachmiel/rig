@@ -74,11 +74,9 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
 
   // Here rather than on the Reverb page, which is unmounted while the mini player shows
   useEffect(() => {
-    const now = engine.nowPlaying;
-    const track = !now ? null
-      : now.kind === "clip" ? { title: "Discovering...", artist: "Reverb", album: "" }
-      : { title: now.song.title, artist: now.song.artist, album: now.song.album };
-    usePlaybackStore.getState().setTrack(track);
+    // Clips stop on leaving Reverb, so only albums reach the mini player
+    const song = engine.nowPlaying?.kind === "track" ? engine.nowPlaying.song : null;
+    usePlaybackStore.getState().setTrack(song && { title: song.title, artist: song.artist, album: song.album });
   }, [engine.nowPlaying]);
 
   // Throttle progress sync — mini-player progress bar uses CSS transition anyway

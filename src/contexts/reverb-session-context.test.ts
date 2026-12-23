@@ -44,13 +44,23 @@ afterEach(() => {
 });
 
 describe("ReverbSessionProvider", () => {
-  it("moves on to the next clip after the user leaves Reverb", async () => {
+  it("stops clips when the user leaves Reverb", async () => {
     await act(async () => session.dispatch({ type: "RESTART" }));
+    engine.stop.mockClear();
     path = "/library";
     render();
-    act(() => callbacks.onClipEnd());
-    expect(engine.playClip).toHaveBeenCalledTimes(2);
-    expect(session.state.currentClip!.song.id).toBe("2");
+    expect(engine.stop).toHaveBeenCalled();
+    expect(session.state.phase).toBe("idle");
+  });
+
+  it("keeps a chosen album when the user leaves Reverb", async () => {
+    vi.spyOn(reverbApi, "searchAlbum").mockResolvedValue({ song: songs } as never);
+    await act(async () => session.loadAlbum("A", "X", 0));
+    engine.stop.mockClear();
+    path = "/library";
+    render();
+    expect(engine.stop).not.toHaveBeenCalled();
+    expect(session.state.phase).toBe("album");
   });
 
   it("ends the session, without starting clips, when an album finishes elsewhere", async () => {

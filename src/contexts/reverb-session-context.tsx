@@ -21,7 +21,7 @@ const ReverbSessionContext = createContext<ReverbSession | null>(null);
 
 const message = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
-/** The clip queue and album choice. Above the pages, so playback carries on as the user moves about. */
+/** The clip queue and album choice. Above the pages, so an album carries on as the user moves about. */
 export function ReverbSessionProvider({ children }: { children: React.ReactNode }) {
   const engine = usePlayback();
   const [state, dispatch] = useReducer(reverbReducer, initialState);
@@ -29,9 +29,9 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
   /** Bumped when the session is replaced, so that late responses are dropped. */
   const sessionRef = useRef(0);
   const directLoadRef = useRef(false);
-  const onReverbRef = useRef(false);
-  const pathname = usePathname();
-  useEffect(() => { onReverbRef.current = pathname.startsWith("/reverb"); }, [pathname]);
+  const onReverb = usePathname().startsWith("/reverb");
+  const onReverbRef = useRef(onReverb);
+  useEffect(() => { onReverbRef.current = onReverb; }, [onReverb]);
 
   const { setCallbacks, clearCallbacks, stop } = engine;
 
@@ -40,6 +40,11 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
     stop();
     dispatch({ type: "RESET" });
   }, [stop]);
+
+  // Clips are auditions, heard on the Reverb screen only. An album that was chosen carries on.
+  useEffect(() => {
+    if (!onReverb && (state.phase === "clip" || state.phase === "loading")) end();
+  }, [onReverb, state.phase, end]);
 
   useEffect(() => {
     setCallbacks({
