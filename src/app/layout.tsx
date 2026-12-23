@@ -16,7 +16,6 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Rig",
   description: "Music library management",
-  manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
@@ -43,6 +42,9 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        {/* Fetched with cookies: without them oauth2-proxy answers with a login redirect.
+            Next's metadata.manifest can't ask for that. */}
+        <link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" />
         {/* Synchronous theme script — runs before first paint to prevent FOUC */}
         <script
           dangerouslySetInnerHTML={{

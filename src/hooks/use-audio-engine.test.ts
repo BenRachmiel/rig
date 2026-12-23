@@ -46,13 +46,15 @@ let gains: FakeNode[];
 /** Elements waiting for the browser to report they can play. */
 let loading: HTMLMediaElement[];
 
+const callbacks = {
+  onClipEnd: vi.fn(),
+  onCrossfadeStart: vi.fn(),
+  onAlbumTrackChange: vi.fn(),
+  onAlbumEnd: vi.fn(),
+};
+
 function Harness() {
-  engine = useAudioEngine({
-    onClipEnd: vi.fn(),
-    onCrossfadeStart: vi.fn(),
-    onAlbumTrackChange: vi.fn(),
-    onAlbumEnd: vi.fn(),
-  });
+  engine = useAudioEngine(callbacks);
   return null;
 }
 
@@ -245,5 +247,187 @@ describe("useAudioEngine network state", () => {
     act(() => engine.stop());
     expect(engine.isStalled).toBe(false);
     expect(engine.buffered).toBe(0);
+  });
+});
+
+describe("useAudioEngine media controls", () => {
+  const tracks = [
+    { id: "1", title: "One", artist: "A", album: "X", coverArt: "al-1" },
+    { id: "2", title: "Two", artist: "A", album: "X", coverArt: "al-1" },
+  ] as SongID3[];
+  const clip = { song: tracks[0], seekOffset: 30, duration: 20 } as Clip;
+
+  // jsdom has no Media Session API
+  let session: {
+    metadata: MediaMetadataInit | null;
+    playbackState: MediaSessionPlaybackState;
+    setActionHandler: (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => void;
+    setPositionState: ReturnType<typeof vi.fn>;
+  };
+  let handlers: Partial<Record<MediaSessionAction, MediaSessionActionHandler | null>>;
+
+  beforeEach(() => {
+    handlers = {};
+    session = {
+      metadata: null,
+      playbackState: "none",
+      setActionHandler: (action, handler) => { handlers[action] = handler; },
+      setPositionState: vi.fn(),
+    };
+    Object.defineProperty(navigator, "mediaSession", { value: session, configurable: true });
+    vi.stubGlobal("MediaMetadata", class {
+      constructor(init: MediaMetadataInit) { Object.assign(this, init); }
+    });
+    callbacks.onClipEnd.mockClear();
+  });
+
+  afterEach(() => {
+    act(() => engine.stop());
+    delete (navigator as { mediaSession?: unknown }).mediaSession;
+  });
+
+  const run = (action: MediaSessionAction, details: Partial<MediaSessionActionDetails> = {}) =>
+    act(async () => { handlers[action]!({ action, ...details }); });
+
+  const start = async (load: () => Promise<void>) => {
+    await act(async () => { load(); });
+    await finishLoading();
+    const el = play.mock.contexts.at(-1) as unknown as HTMLAudioElement;
+    Object.defineProperty(el, "duration", { value: 100, configurable: true });
+    return el;
+  };
+
+  it("publishes the track with artwork and album controls", async () => {
+    await start(() => engine.playAlbum(tracks, 0));
+    expect(session.metadata).toMatchObject({ title: "One", artist: "A", album: "X" });
+    expect(session.metadata!.artwork).toContainEqual({ src: "/api/reverb/getCoverArt?id=al-1&size=512", sizes: "512x512" });
+    expect(session.playbackState).toBe("playing");
+    for (const action of ["play", "pause", "nexttrack", "previoustrack", "seekto"] as const) {
+      expect(handlers[action]).toBeTypeOf("function");
+    }
+  });
+
+  it("keeps clips anonymous and offers no seeking", async () => {
+    await start(() => engine.playClip(clip));
+    expect(session.metadata).toMatchObject({ title: "Discovering...", artist: "Reverb" });
+    expect(JSON.stringify(session.metadata)).not.toContain("al-1");
+    expect(handlers.seekto).toBeNull();
+    expect(handlers.previoustrack).toBeNull();
+    await run("nexttrack");
+    expect(callbacks.onClipEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("advances to the next track when one ends, with no frame loop to help", async () => {
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    const el = await start(() => engine.playAlbum(tracks, 0));
+    await finishLoading(); // the prebuffered next track
+    await act(async () => { el.onended!(new Event("ended")); });
+    await settle();
+    expect(session.metadata).toMatchObject({ title: "Two" });
+    expect(engine.isPlaying).toBe(true);
+  });
+
+  it("ends a clip once when the frame loop and then the element both notice", async () => {
+    let frame: FrameRequestCallback = () => {};
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => { frame = f; return 1; });
+    const el = await start(() => engine.playClip(clip));
+    el.currentTime = clip.duration;
+    act(() => frame(0));
+    act(() => { el.onended?.(new Event("ended")); });
+    expect(callbacks.onClipEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts the crossfade from timeupdate when there are no frames", async () => {
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    callbacks.onCrossfadeStart.mockClear();
+    const el = await start(() => engine.playClip(clip));
+    Object.defineProperty(el, "paused", { value: false, configurable: true });
+    el.currentTime = clip.duration - 1;
+    act(() => { el.dispatchEvent(new Event("timeupdate")); });
+    act(() => { el.dispatchEvent(new Event("timeupdate")); });
+    expect(callbacks.onCrossfadeStart).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not skip a paused clip", async () => {
+    // Installed before the clip starts, so a wall-clock timer set then would be caught
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await start(() => engine.playClip(clip));
+    await run("pause");
+    act(() => { vi.advanceTimersByTime(clip.duration * 2000); });
+    vi.useRealTimers();
+    expect(callbacks.onClipEnd).not.toHaveBeenCalled();
+    expect(session.playbackState).toBe("paused");
+  });
+
+  it.each([
+    ["clip", () => engine.playClip(clip)],
+    ["album track", () => engine.playAlbum(tracks, 0)],
+  ])("stays paused when paused while the %s loads, until resumed", async (_, load) => {
+    await act(async () => { load(); });
+    await run("pause");
+    expect(session.playbackState).toBe("paused");
+    await finishLoading();
+    expect(play).not.toHaveBeenCalled();
+    await act(() => engine.resume());
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows a pause and resume the system made on its own", async () => {
+    const el = await start(() => engine.playAlbum(tracks, 0));
+    // A stale pause event from an element that is already playing again is ignored
+    Object.defineProperty(el, "paused", { value: false, configurable: true });
+    act(() => { el.dispatchEvent(new Event("pause")); });
+    expect(engine.isPlaying).toBe(true);
+    Object.defineProperty(el, "paused", { value: true, configurable: true });
+    act(() => { el.dispatchEvent(new Event("pause")); });
+    expect(session.playbackState).toBe("paused");
+    act(() => { el.dispatchEvent(new Event("playing")); });
+    expect(session.playbackState).toBe("playing");
+  });
+
+  it("stops the audio on next from the last track", async () => {
+    await start(() => engine.playAlbum(tracks, 1));
+    const pause = vi.mocked(window.HTMLMediaElement.prototype.pause);
+    pause.mockClear();
+    await run("nexttrack");
+    expect(pause).toHaveBeenCalled();
+    expect(callbacks.onAlbumEnd).toHaveBeenCalled();
+  });
+
+  it("does not play a track prebuffered for another album", async () => {
+    await start(() => engine.playAlbum(tracks, 0));
+    await finishLoading(); // prebuffers "Two"
+    const other = [tracks[0], { ...tracks[1], id: "9", title: "Other two" }];
+    await act(async () => { engine.playAlbum(other, 1); });
+    await settle();
+    expect(loading.at(-1)!.getAttribute("src")).toBe("/api/reverb/stream?id=9");
+  });
+
+  it("seeks within the track, clamped to its length, and reports the position", async () => {
+    const el = await start(() => engine.playAlbum(tracks, 0));
+    await run("seekto", { seekTime: 40 });
+    expect(el.currentTime).toBe(40);
+    expect(engine.progress).toBeCloseTo(0.4);
+    await run("seekbackward");
+    expect(el.currentTime).toBe(30);
+    await run("seekforward", { seekOffset: 500 });
+    expect(el.currentTime).toBe(100);
+    act(() => { el.dispatchEvent(new Event("seeked")); });
+    expect(session.setPositionState).toHaveBeenLastCalledWith({ duration: 100, position: 100, playbackRate: 1 });
+  });
+
+  it("steps back a track", async () => {
+    await start(() => engine.playAlbum(tracks, 1));
+    await run("previoustrack");
+    await finishLoading();
+    expect(session.metadata).toMatchObject({ title: "One" });
+  });
+
+  it("clears the session on stop", async () => {
+    await start(() => engine.playAlbum(tracks, 0));
+    act(() => engine.stop());
+    expect(session.metadata).toBeNull();
+    expect(session.playbackState).toBe("none");
+    expect(handlers.play).toBeNull();
   });
 });
