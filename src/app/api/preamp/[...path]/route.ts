@@ -2,7 +2,7 @@ import { PREAMP_ADMIN_URL } from "@/lib/env";
 import { headers as getHeaders } from "next/headers";
 import { fetchUpstream, readLimited, upstreamPath } from "@/lib/upstream";
 
-const RESOURCES = new Set(["whoami", "credentials", "stats", "scan", "issues"]);
+const RESOURCES = new Set(["whoami", "credentials", "stats", "listening", "scan", "issues"]);
 
 async function proxy(
   request: Request,
