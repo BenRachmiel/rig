@@ -1,8 +1,13 @@
+import { dismissedItems } from "@/lib/discover/overview";
 import { getState, persist } from "@/lib/discover/service";
 
 async function mbidFrom(request: Request): Promise<string | null> {
   const body = (await request.json().catch(() => null)) as { mbid?: unknown } | null;
   return typeof body?.mbid === "string" && body.mbid ? body.mbid : null;
+}
+
+export async function GET() {
+  return Response.json({ dismissed: dismissedItems(await getState()) });
 }
 
 export async function POST(request: Request) {

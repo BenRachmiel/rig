@@ -18,6 +18,7 @@ import * as recommendations from "./recommendations/route";
 import * as clusters from "./clusters/route";
 import * as dismiss from "./dismiss/route";
 import * as albums from "./albums/route";
+import * as suggestions from "./suggestions/route";
 
 const lookup = vi.mocked(lookupArtist);
 const similar = vi.mocked(similarArtists);
@@ -276,5 +277,59 @@ describe("GET /api/discover/albums", () => {
     const { GET } = await import("./albums/route");
     expect((await GET(url())).status).toBe(503);
     vi.doUnmock("@/lib/env");
+  });
+});
+
+describe("GET /api/discover/suggestions", () => {
+  it("returns clusters found among the library's artists", async () => {
+    const list = (...ids: string[]) => ids.map((id) => row(id));
+    const artists: State["artists"] = {};
+    const graph: State["graph"] = {};
+    const library: string[] = [];
+    for (const [scene, shared] of [["a", ["x1", "x2", "x3"]], ["b", ["y1", "y2", "y3"]]] as const) {
+      for (let i = 0; i < 3; i++) {
+        const name = `${scene}${i}`;
+        library.push(name);
+        artists[name] = { mbid: `m-${name}`, at: 1 };
+        graph[`m-${name}`] = [...list(...shared), row(`own-${name}`, 10)];
+      }
+    }
+    await seed({ library, artists, graph });
+
+    const body = await (await suggestions.GET()).json();
+    expect(body.suggestions.map((s: { members: string[] }) => [...s.members].sort())).toEqual([
+      ["a0", "a1", "a2"],
+      ["b0", "b1", "b2"],
+    ]);
+  });
+
+  it("returns an empty list before anything has been fetched", async () => {
+    await seed({ library: ["A"] });
+    expect(await (await suggestions.GET()).json()).toEqual({ suggestions: [] });
+  });
+});
+
+describe("GET /api/discover/dismissed and unmatched artists", () => {
+  it("lists dismissed artists by name, and a restore removes one", async () => {
+    await seed({
+      dismissed: ["m1", "m2"],
+      graph: { s: [{ artist_mbid: "m1", name: "Nirvana", score: 1 }, { artist_mbid: "m2", name: "Queen", score: 1 }] },
+    });
+    expect((await (await dismiss.GET()).json()).dismissed).toEqual([
+      { mbid: "m1", name: "Nirvana" },
+      { mbid: "m2", name: "Queen" },
+    ]);
+    await dismiss.DELETE(json("DELETE", { mbid: "m1" }));
+    expect((await (await dismiss.GET()).json()).dismissed).toEqual([{ mbid: "m2", name: "Queen" }]);
+  });
+
+  it("reports library artists without a match alongside the refresh state", async () => {
+    await seed({
+      library: ["Beach House", "Anri"],
+      artists: { "Beach House": { mbid: "m1", at: 1 }, Anri: { mbid: null, at: 1 } },
+    });
+    const body = await (await refresh.GET()).json();
+    expect(body.unmatched).toEqual(["Anri"]);
+    expect(body.resolved).toBe(1);
   });
 });
