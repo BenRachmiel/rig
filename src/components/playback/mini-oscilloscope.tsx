@@ -19,8 +19,10 @@ export function MiniOscilloscope({ analyserNode, isPlaying }: MiniOscilloscopePr
   const analyserRef = useRef(analyserNode);
   const playingRef = useRef(isPlaying);
 
-  analyserRef.current = analyserNode;
-  playingRef.current = isPlaying;
+  useEffect(() => {
+    analyserRef.current = analyserNode;
+    playingRef.current = isPlaying;
+  });
 
   useEffect(() => {
     const canvas = canvasRef.current;

@@ -97,10 +97,13 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
   // Theme-aware colors (rebuilt on theme change)
   const colorsRef = useRef<ThemeColors | null>(null);
 
-  analyserRef.current = analyserNode;
-  isPlayingRef.current = isPlaying;
-  progressRef.current = progress;
-  generationRef.current = generation;
+  // The frame loop reads these; restarting it on every change would lose the trace
+  useEffect(() => {
+    analyserRef.current = analyserNode;
+    isPlayingRef.current = isPlaying;
+    progressRef.current = progress;
+    generationRef.current = generation;
+  });
 
   useEffect(() => {
     const canvas = canvasRef.current;

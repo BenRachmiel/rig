@@ -20,7 +20,7 @@ export default function ReverbPage() {
 function ReverbPageInner() {
   const searchParams = useSearchParams();
   const engine = usePlayback();
-  const { state, dispatch, commit, loadAlbum, end } = useReverbSession();
+  const { state, dispatch, commit, loadAlbum } = useReverbSession();
   const reactivityRef = useAudioReactivity(engine.analyserNode);
   const lastDirectParamsRef = useRef<string>("");
 

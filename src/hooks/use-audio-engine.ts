@@ -88,7 +88,7 @@ type LoadResult = "ok" | "stale" | "error";
 
 export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   const cbRef = useRef(callbacks);
-  cbRef.current = callbacks;
+  useEffect(() => { cbRef.current = callbacks; });
 
   const audioA = useRef<HTMLAudioElement | null>(null);
   const audioB = useRef<HTMLAudioElement | null>(null);
@@ -147,7 +147,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   const [nextReady, setNextReady] = useState(false);
   const normalizationEnabled = useSettingsStore((s) => s.normalizationEnabled);
   const normalizationRef = useRef(normalizationEnabled);
-  normalizationRef.current = normalizationEnabled;
+  useEffect(() => { normalizationRef.current = normalizationEnabled; }, [normalizationEnabled]);
 
   const setNormalizationEnabled = useCallback((enabled: boolean) => {
     useSettingsStore.getState().set("normalizationEnabled", enabled);
@@ -604,6 +604,9 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     }
   }, [getInactive, knownGain]);
 
+  /** For playAlbumTrack to call itself from handlers that outlive the render. */
+  const playTrackRef = useRef<(index: number) => Promise<void>>(async () => {});
+
   const playAlbumTrack = useCallback(
     async (index: number) => {
       if (modeRef.current !== "album") return;
@@ -639,7 +642,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       setBuffered(0);
 
       const setOnEnded = (el: HTMLAudioElement) => {
-        el.onended = () => playAlbumTrack(albumIndexRef.current + 1);
+        el.onended = () => playTrackRef.current(albumIndexRef.current + 1);
       };
 
       if (prebuffered && prebuffered.index === index) {
@@ -672,7 +675,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         const result = await loadTrack(el, song, reverbApi.streamUrl(song.id), false, gen);
         if (result === "stale") return;
         if (result === "error") {
-          if (++loadErrorsRef.current < MAX_LOAD_ERRORS) playAlbumTrack(index + 1);
+          if (++loadErrorsRef.current < MAX_LOAD_ERRORS) playTrackRef.current(index + 1);
           else toast.error(LOAD_ERRORS_MESSAGE);
           return;
         }
@@ -690,6 +693,8 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     },
     [getActive, getActiveNormGain, resetGains, loadTrack, measureInBackground, startProgressTracking, stopProgressTracking, prebufferNext, requestPause],
   );
+
+  useEffect(() => { playTrackRef.current = playAlbumTrack; }, [playAlbumTrack]);
 
   const playAlbum = useCallback(
     async (songs: SongID3[], startIndex: number) => {

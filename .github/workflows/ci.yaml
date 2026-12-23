@@ -39,7 +39,7 @@ jobs:
           cache: npm
 
       - name: Test
-        run: npm ci && npm test
+        run: npm ci && npm run lint && npx tsc --noEmit && npm test
 
       - name: Build check
         if: github.event_name == 'pull_request'
