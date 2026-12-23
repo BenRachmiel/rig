@@ -67,10 +67,7 @@ function textFrame(id: string, value: string, major: number): Frame {
     major === 4
       ? Buffer.concat([Buffer.from([3]), Buffer.from(value, "utf8")])
       : Buffer.concat([Buffer.from([1, 0xff, 0xfe]), Buffer.from(value, "utf16le")]);
-  const size = Buffer.alloc(4);
-  size.writeUInt32BE(data.length);
-  const header = [Buffer.from(id), major === 4 ? syncsafe(data.length) : size, Buffer.alloc(2)];
-  return { id, bytes: Buffer.concat([...header, data]) };
+  return makeFrame(id, data, major);
 }
 
 function frameText({ bytes }: Frame): string {
@@ -78,6 +75,38 @@ function frameText({ bytes }: Frame): string {
   const data = bytes.subarray(HEADER_SIZE + 1);
   const label = ["latin1", "utf-16", "utf-16be", "utf-8"][encoding] ?? "latin1";
   return new TextDecoder(label).decode(data).replace(/\0+$/, "");
+}
+
+const PICTURE_FRAME = "APIC";
+/** APIC picture types that stand for the cover: "front cover" and "other". */
+const COVER_TYPES = [3, 0];
+
+/** The picture type follows the encoding byte, the MIME type and its terminator. */
+function pictureType({ bytes }: Frame): number {
+  return bytes[bytes.indexOf(0, HEADER_SIZE + 1) + 1];
+}
+
+function makeFrame(id: string, data: Buffer, major: number): Frame {
+  const size = Buffer.alloc(4);
+  size.writeUInt32BE(data.length);
+  const header = [Buffer.from(id), major === 4 ? syncsafe(data.length) : size, Buffer.alloc(2)];
+  return { id, bytes: Buffer.concat([...header, data]) };
+}
+
+function buildTag(frames: Frame[], major: number): Buffer {
+  const body = Buffer.concat(frames.sort((a, b) => rank(a.id) - rank(b.id)).map((f) => f.bytes));
+  const header = [Buffer.from("ID3"), Buffer.from([major, 0, 0]), syncsafe(body.length)];
+  return Buffer.concat([...header, body]);
+}
+
+/** Make `image` the tag's cover, keeping any other pictures (back, booklet) after it. */
+export function setCover(tag: Buffer, image: Buffer, mime: string): Buffer {
+  const major = tag.length ? tag[3] : 3;
+  const frames = tag.length ? parseFrames(tag, major) : [];
+  // encoding 0 (Latin-1), MIME, type 3 (front cover), empty description
+  const data = Buffer.concat([Buffer.from([0]), Buffer.from(`${mime}\0`), Buffer.from([3, 0]), image]);
+  const kept = frames.filter((f) => f.id !== PICTURE_FRAME || !COVER_TYPES.includes(pictureType(f)));
+  return buildTag([makeFrame(PICTURE_FRAME, data, major), ...kept], major);
 }
 
 /**
@@ -104,7 +133,5 @@ export function editTag(tag: Buffer, changes: TagChanges): Buffer {
     if (text) frames.push(textFrame(id, text, major));
   }
 
-  const body = Buffer.concat(frames.sort((a, b) => rank(a.id) - rank(b.id)).map((f) => f.bytes));
-  const header = [Buffer.from("ID3"), Buffer.from([major, 0, 0]), syncsafe(body.length)];
-  return Buffer.concat([...header, body]);
+  return buildTag(frames, major);
 }

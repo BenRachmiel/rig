@@ -273,9 +273,10 @@ export function IssueWizard({
         return;
       }
       const albumPath = await albumCoverDir(currentAlbum.artist, currentAlbum.name);
-      await libraryApi.uploadCover(albumPath, file);
+      const unchanged = await libraryApi.uploadCover(albumPath, file);
       touched.current = true;
-      toast.success(`Cover added to "${currentAlbum.name}"`);
+      if (unchanged.length) toast.warning(libraryApi.oldArtWarning(unchanged));
+      else toast.success(`Cover added to "${currentAlbum.name}"`);
       setResolved((r) => r + 1);
       advance();
     } catch (err) {

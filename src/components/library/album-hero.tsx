@@ -75,8 +75,9 @@ export function AlbumHero({
       if (!file) return;
       setUploading(true);
       try {
-        await libraryApi.uploadCover(basePath, file);
-        toast.success("Cover uploaded");
+        const unchanged = await libraryApi.uploadCover(basePath, file);
+        if (unchanged.length) toast.warning(libraryApi.oldArtWarning(unchanged));
+        else toast.success("Cover uploaded");
         setCoverKey((k) => k + 1);
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Upload failed");

@@ -1,15 +1,9 @@
 import { NextRequest } from "next/server";
 import { resolveSafe } from "@/lib/safe-path";
 import { triggerRescan } from "@/lib/server-helpers";
-import { editTag, tagLength, HEADER_SIZE, type TagChanges } from "@/lib/id3";
-import { createReadStream, createWriteStream } from "node:fs";
-import { chmod, open, rename, unlink, stat } from "node:fs/promises";
-import { pipeline } from "node:stream/promises";
-import { dirname, extname, join } from "node:path";
-import { randomBytes } from "node:crypto";
-
-/** Larger than any real tag with artwork; the size is whatever the file claims. */
-const MAX_TAG_BYTES = 32 * 1024 * 1024;
+import type { TagChanges } from "@/lib/id3";
+import { writeTags } from "@/lib/tag-file";
+import { extname } from "node:path";
 
 export async function GET(request: NextRequest) {
   const file = request.nextUrl.searchParams.get("file");
@@ -45,40 +39,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** The file's ID3v2 tag, or an empty buffer if it has none. */
-async function readTag(filePath: string): Promise<Buffer> {
-  const fh = await open(filePath, "r");
-  try {
-    const header = Buffer.alloc(HEADER_SIZE);
-    const { bytesRead } = await fh.read(header, 0, HEADER_SIZE, 0);
-    const length = tagLength(header.subarray(0, bytesRead));
-    if (length > MAX_TAG_BYTES) throw new Error("ID3v2 tag is implausibly large");
-    const tag = Buffer.alloc(length);
-    if ((await fh.read(tag, 0, tag.length, 0)).bytesRead < tag.length) {
-      throw new Error("Truncated ID3v2 tag");
-    }
-    return tag;
-  } finally {
-    await fh.close();
-  }
-}
-
-/** What a file without an ID3v2 tag already says (e.g. ID3v1), so a new tag keeps it. */
-async function untaggedMetadata(filePath: string): Promise<TagChanges> {
-  const mm = await import("music-metadata");
-  const { common } = await mm.parseFile(filePath);
-  return {
-    title: common.title,
-    artist: common.artist,
-    album: common.album,
-    albumArtist: common.albumartist,
-    genre: common.genre?.[0],
-    year: common.year,
-    track: common.track?.no ?? undefined,
-    disc: common.disk?.no ?? undefined,
-  };
-}
-
 /** Null or "" removes the frame; anything else has to be a year, or the old one is lost for junk. */
 function isYearValue(year: unknown): boolean {
   if (year === undefined || year === null || year === "") return true;
@@ -105,30 +65,8 @@ export async function PATCH(request: NextRequest) {
     return Response.json({ error: "Only MP3 tags can be edited" }, { status: 415 });
   }
 
-  let tmpPath: string | null = null;
   try {
-    const oldTag = await readTag(resolved);
-    const changes = oldTag.length ? tags : { ...(await untaggedMetadata(resolved)), ...tags };
-    const tagBuffer = editTag(oldTag, changes);
-
-    // Stream: new tags + audio data → temp file, then atomic rename
-    // Temp file must be on the same filesystem as the target for rename() to work
-    tmpPath = join(dirname(resolved), `.rig-tag-${randomBytes(8).toString("hex")}.tmp`);
-    const fileStat = await stat(resolved);
-
-    // One pipeline, so a write error at any point is caught here
-    const rs = createReadStream(resolved, { start: oldTag.length });
-    await pipeline(async function* () {
-      yield tagBuffer;
-      yield* rs;
-    }, createWriteStream(tmpPath));
-
-    // Preserve original file permissions
-    await chmod(tmpPath, fileStat.mode & 0o7777);
-
-    // Atomic rename
-    await rename(tmpPath, resolved);
-    tmpPath = null; // prevent cleanup
+    await writeTags(resolved, tags);
 
     // Trigger Preamp rescan
     triggerRescan();
@@ -139,10 +77,5 @@ export async function PATCH(request: NextRequest) {
       { error: e instanceof Error ? e.message : "Failed to write tags" },
       { status: 500 }
     );
-  } finally {
-    // Clean up temp file on failure
-    if (tmpPath) {
-      await unlink(tmpPath).catch(() => {});
-    }
   }
 }

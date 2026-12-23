@@ -101,13 +101,18 @@ export function coverDirUrl(dir: string): string {
   return `${API}/cover?dir=${encodeURIComponent(dir)}`;
 }
 
-export async function uploadCover(dir: string, file: File): Promise<void> {
+/** Returns the tracks whose embedded art could not be replaced. */
+export async function uploadCover(dir: string, file: File): Promise<string[]> {
   const form = new FormData();
   form.set("dir", dir);
   form.set("image", file);
   const res = await fetch(`${API}/cover`, { method: "POST", body: form });
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  return (await res.json()).unchanged;
 }
+
+export const oldArtWarning = (tracks: string[]) =>
+  `${tracks.length} track${tracks.length === 1 ? "" : "s"} kept the old embedded art: ${tracks.join(", ")}`;
 
 export async function scanStatus(): Promise<ScanStatus> {
   return json("/scan");
