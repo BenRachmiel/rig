@@ -228,6 +228,14 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       const onPosition = () => {
         if (isActive(el)) updatePositionState(el, modeRef.current === "clip" ? clipRef.current?.duration : undefined);
       };
+      // Load failures are handled where the load is awaited; this is a stream dying part way
+      const onError = () => {
+        if (!isActive(el) || modeRef.current === "idle" || loadingRef.current === loadGenRef.current) return;
+        setIsPlaying(false);
+        setIsStalled(false);
+        toast.error("Playback interrupted. Press play to retry.", { id: "playback" });
+      };
+      el.addEventListener("error", onError);
       const positionEvents = ["durationchange", "playing", "pause", "seeked", "ratechange"];
       el.addEventListener("pause", onPause);
       el.addEventListener("playing", onPlaying);
@@ -241,6 +249,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         el.removeEventListener("timeupdate", onProgress);
         el.removeEventListener("waiting", onWaiting);
         el.removeEventListener("pause", onPause);
+        el.removeEventListener("error", onError);
         el.removeEventListener("playing", onPlaying);
         for (const ev of positionEvents) el.removeEventListener(ev, onPosition);
         for (const ev of ["playing", "canplay", "pause", "emptied"]) el.removeEventListener(ev, onResume);
@@ -720,6 +729,12 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     if (!el || loadingRef.current === loadGenRef.current) return;
     if (audioCtxRef.current?.state === "suspended") {
       await audioCtxRef.current.resume();
+    }
+    // A failed element stays dead until reloaded
+    if (el.error) {
+      const at = el.currentTime;
+      el.load();
+      el.currentTime = at;
     }
     if (!(await startPlaying(el))) return;
     setIsPlaying(true);

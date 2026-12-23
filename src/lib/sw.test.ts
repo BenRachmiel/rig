@@ -34,7 +34,8 @@ function load() {
     listeners.fetch({ request: new Request("http://rig/api/reverb/stream?id=1", init), respondWith });
     return respondWith.mock.calls.length > 0;
   };
-  return { get, store, fetch, clock, limit, intercepts };
+  const getMeta = () => context.networkFirstMeta(new Request("http://rig/api/reverb/getAlbum?id=1"));
+  return { get, getMeta, store, fetch, clock, limit, intercepts };
 }
 
 describe("service worker audio cache", () => {
@@ -59,6 +60,23 @@ describe("service worker audio cache", () => {
     sw.clock.now = sw.limit("MAX_AUDIO_AGE_MS") + 1;
     await sw.get(1);
     expect(sw.fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("service worker metadata cache", () => {
+  const answer = (status: string) => Response.json({ "subsonic-response": { status } });
+
+  it("keeps the last good answer when a later one is an error or a login page", async () => {
+    const sw = load();
+    sw.fetch.mockResolvedValueOnce(answer("ok"));
+    await sw.getMeta();
+    sw.fetch.mockResolvedValueOnce(answer("failed"));
+    await sw.getMeta();
+    sw.fetch.mockResolvedValueOnce(new Response("<html>sign in</html>"));
+    await sw.getMeta();
+    sw.fetch.mockRejectedValueOnce(new TypeError("offline"));
+    const cached = await sw.getMeta();
+    expect((await cached.json())["subsonic-response"].status).toBe("ok");
   });
 });
 

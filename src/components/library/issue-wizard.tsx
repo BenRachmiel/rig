@@ -22,7 +22,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import * as libraryApi from "@/lib/library-api";
 import { preampApi } from "@/lib/preamp-api";
-import { safePathSegment } from "@/lib/safe-path";
+import { safePathSegment } from "@/lib/path-segment";
+import { fetchAllIssues } from "@/lib/fetch-all-issues";
+import { reportError } from "@/lib/report-error";
 import type { SongIssue, AlbumIssue } from "@/types/api";
 
 type IssueKey =
@@ -97,8 +99,8 @@ export function IssueWizard({
 
   // Data
   const [items, setItems] = useState<(AlbumIssue | SongIssue)[]>([]);
-  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   // Navigation
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -140,37 +142,31 @@ export function IssueWizard({
     ? (items as AlbumIssue[])[currentIndex]
     : undefined;
 
-  const fetchItems = useCallback(
-    async (offset: number) => {
-      setLoading(true);
-      try {
-        const data = await preampApi.issues(issueType, 50, offset);
-        if (offset > 0) {
-          setItems((prev) => [
-            ...prev,
-            ...data.items,
-          ] as (AlbumIssue | SongIssue)[]);
-        } else {
-          setItems(data.items as (AlbumIssue | SongIssue)[]);
-        }
-        setTotal(data.total);
-      } finally {
-        setLoading(false);
-      }
-    },
-    [issueType],
-  );
-
-  // Initial fetch
+  // Everything up front: paging by offset skips entries as fixed ones drop off the list
   useEffect(() => {
-    if (open) {
-      setCurrentIndex(0);
-      setResolved(0);
-      setItems([]);
-      resetFields();
-      fetchItems(0);
-    }
-  }, [open, fetchItems]);
+    if (!open) return;
+    let current = true;
+    setCurrentIndex(0);
+    setResolved(0);
+    setItems([]);
+    setLoadFailed(false);
+    resetFields();
+    setLoading(true);
+    fetchAllIssues(issueType)
+      .then((all) => { if (current) setItems(all); })
+      .catch((e) => {
+        if (!current) return;
+        setLoadFailed(true);
+        reportError("Could not load issues")(e);
+      })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [open, issueType]);
+
+  // Release the previous preview's object URL
+  useEffect(() => () => { if (coverPreview) URL.revokeObjectURL(coverPreview); }, [coverPreview]);
+
+  const itemKey = currentGroup?.key ?? (currentAlbum && `${currentAlbum.artist}/${currentAlbum.name}`);
 
   // Init fields when current item changes
   useEffect(() => {
@@ -191,7 +187,7 @@ export function IssueWizard({
       setArtist("");
       setArtistQuery("");
     }
-  }, [currentIndex, variant, stepCount]);
+  }, [itemKey, variant]);
 
   function resetFields() {
     setGenre("");
@@ -206,23 +202,12 @@ export function IssueWizard({
   }
 
   const advance = () => {
-    const nextIdx = currentIndex + 1;
-    if (nextIdx >= stepCount) {
-      // Check if we need more data
-      if (items.length < total) {
-        fetchItems(items.length);
-      }
+    if (currentIndex + 1 >= stepCount) {
       onComplete();
       onOpenChange(false);
       return;
     }
-    // Prefetch next page if nearing end
-    if (isSongType(issueType) && nextIdx >= songGroups.length - 2 && items.length < total) {
-      fetchItems(items.length);
-    } else if (!isSongType(issueType) && nextIdx >= items.length - 2 && items.length < total) {
-      fetchItems(items.length);
-    }
-    setCurrentIndex(nextIdx);
+    setCurrentIndex(currentIndex + 1);
   };
 
   // Save handlers
@@ -444,9 +429,9 @@ export function IssueWizard({
     }
   };
 
-  const progressPct = total > 0 ? Math.round(((currentIndex + resolved) / total) * 100) : 0;
+  const progressPct = stepCount > 0 ? Math.round((currentIndex / stepCount) * 100) : 0;
 
-  if (loading && items.length === 0) {
+  if (loading) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-lg">
@@ -458,7 +443,7 @@ export function IssueWizard({
     );
   }
 
-  if (stepCount === 0 && !loading) {
+  if (stepCount === 0) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-lg">
@@ -466,7 +451,7 @@ export function IssueWizard({
             <DialogTitle>{TITLES[variant]}</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground py-4">
-            No issues to resolve.
+            {loadFailed ? "Could not load issues. Close this and try again." : "No issues to resolve."}
           </p>
         </DialogContent>
       </Dialog>
@@ -482,7 +467,6 @@ export function IssueWizard({
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <span>
               {currentIndex + 1} of {stepCount}
-              {items.length < total ? "+" : ""}
             </span>
             {resolved > 0 && (
               <span className="text-green-600">({resolved} fixed)</span>

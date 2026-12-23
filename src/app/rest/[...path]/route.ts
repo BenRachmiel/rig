@@ -1,5 +1,5 @@
 import { PREAMP_URL } from "@/lib/env";
-import { readLimited, upstreamPath } from "@/lib/upstream";
+import { fetchUpstream, readLimited, upstreamPath } from "@/lib/upstream";
 
 async function proxy(request: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const { path } = await params;
@@ -19,7 +19,7 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
   const body = hasBody ? await readLimited(request) : undefined;
   if (body === null) return new Response("Request body too large", { status: 413 });
 
-  const upstream = await fetch(target, {
+  const upstream = await fetchUpstream(target, {
     method: request.method,
     headers: upstreamHeaders,
     body,

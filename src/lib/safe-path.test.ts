@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/env", () => ({ MUSIC_DIR: "/music" }));
 
-import { resolveSafe, safePathSegment } from "./safe-path";
+import { resolveSafe } from "./safe-path";
+import { safePathSegment } from "./path-segment";
 
 describe("resolveSafe", () => {
   it("resolves a simple relative path", () => {

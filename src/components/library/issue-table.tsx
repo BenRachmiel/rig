@@ -15,7 +15,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import * as libraryApi from "@/lib/library-api";
-import { safePathSegment } from "@/lib/safe-path";
+import { safePathSegment } from "@/lib/path-segment";
 import type { SongIssue, AlbumIssue } from "@/types/api";
 
 type IssueType = string;
@@ -72,31 +72,28 @@ function SongIssueTable({
   onFixAll?: () => void;
 }) {
   const isArtistType = type === "songs_unknown_artist";
-  const [edits, setEdits] = useState<Record<number, Record<string, string>>>(
-    {},
-  );
-  const [saving, setSaving] = useState<Set<number>>(new Set());
+  // Keyed by path, so a refetch cannot move an edit onto another song
+  const [edits, setEdits] = useState<Record<string, Record<string, string>>>({});
+  const [saving, setSaving] = useState<Set<string>>(new Set());
 
-  const setEdit = (idx: number, field: string, value: string) => {
+  const setEdit = (path: string, field: string, value: string) => {
     setEdits((prev) => ({
       ...prev,
-      [idx]: { ...prev[idx], [field]: value },
+      [path]: { ...prev[path], [field]: value },
     }));
   };
 
-  const isDirty = (idx: number) => {
-    const e = edits[idx];
+  const isDirty = (song: SongIssue) => {
+    const e = edits[song.path];
     if (!e) return false;
-    const song = items[idx];
     return Object.entries(e).some(([k, v]) => {
       const orig = String(song[k as keyof SongIssue] ?? "");
       return v !== orig;
     });
   };
 
-  const saveSong = async (idx: number) => {
-    const song = items[idx];
-    const e = edits[idx];
+  const saveSong = async (song: SongIssue) => {
+    const e = edits[song.path];
     if (!e) return;
 
     const tags: Record<string, string | number | null> = {};
@@ -108,7 +105,7 @@ function SongIssueTable({
       }
     }
 
-    setSaving((prev) => new Set(prev).add(idx));
+    setSaving((prev) => new Set(prev).add(song.path));
     try {
       // For artist changes, also move the file
       let target = song.path;
@@ -123,7 +120,7 @@ function SongIssueTable({
       toast.success(`Saved tags for "${song.title}"`);
       setEdits((prev) => {
         const next = { ...prev };
-        delete next[idx];
+        delete next[song.path];
         return next;
       });
       onSaved();
@@ -132,25 +129,18 @@ function SongIssueTable({
     } finally {
       setSaving((prev) => {
         const next = new Set(prev);
-        next.delete(idx);
+        next.delete(song.path);
         return next;
       });
     }
   };
 
-  const saveAll = async () => {
-    const dirtyIdxs = Object.keys(edits)
-      .map(Number)
-      .filter((i) => isDirty(i));
-    if (dirtyIdxs.length === 0) return;
-    for (const idx of dirtyIdxs) {
-      await saveSong(idx);
-    }
-  };
+  const dirty = items.filter(isDirty);
+  const dirtyCount = dirty.length;
 
-  const dirtyCount = Object.keys(edits)
-    .map(Number)
-    .filter((i) => isDirty(i)).length;
+  const saveAll = async () => {
+    for (const song of dirty) await saveSong(song);
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -185,7 +175,7 @@ function SongIssueTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {items.map((song, idx) => (
+          {items.map((song) => (
             <TableRow key={song.path}>
               <TableCell className="font-medium">
                 <Link
@@ -200,7 +190,7 @@ function SongIssueTable({
                   <Input
                     className="h-7 w-32"
                     defaultValue={song.artist}
-                    onChange={(e) => setEdit(idx, "artist", e.target.value)}
+                    onChange={(e) => setEdit(song.path, "artist", e.target.value)}
                   />
                 ) : (
                   <Link
@@ -223,7 +213,7 @@ function SongIssueTable({
                 <Input
                   className="h-7 w-32"
                   defaultValue={song.genre}
-                  onChange={(e) => setEdit(idx, "genre", e.target.value)}
+                  onChange={(e) => setEdit(song.path, "genre", e.target.value)}
                 />
               </TableCell>
               <TableCell>
@@ -231,7 +221,7 @@ function SongIssueTable({
                   className="h-7 w-16"
                   type="number"
                   defaultValue={song.year || ""}
-                  onChange={(e) => setEdit(idx, "year", e.target.value)}
+                  onChange={(e) => setEdit(song.path, "year", e.target.value)}
                 />
               </TableCell>
               <TableCell>
@@ -239,10 +229,10 @@ function SongIssueTable({
                   size="icon"
                   variant="ghost"
                   className="h-7 w-7"
-                  disabled={!isDirty(idx) || saving.has(idx)}
-                  onClick={() => saveSong(idx)}
+                  disabled={!isDirty(song) || saving.has(song.path)}
+                  onClick={() => saveSong(song)}
                 >
-                  {saving.has(idx) ? (
+                  {saving.has(song.path) ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Save className="h-3.5 w-3.5" />

@@ -1,6 +1,6 @@
 import { PREAMP_ADMIN_URL } from "@/lib/env";
 import { headers as getHeaders } from "next/headers";
-import { readLimited, upstreamPath } from "@/lib/upstream";
+import { fetchUpstream, readLimited, upstreamPath } from "@/lib/upstream";
 
 const RESOURCES = new Set(["whoami", "credentials", "stats", "scan", "issues"]);
 
@@ -33,7 +33,7 @@ async function proxy(
     init.body = body;
   }
 
-  const upstream = await fetch(target, init);
+  const upstream = await fetchUpstream(target, init);
 
   return new Response(upstream.body, {
     status: upstream.status,

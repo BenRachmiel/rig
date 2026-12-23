@@ -6,6 +6,7 @@ import { ChevronRight } from "lucide-react";
 import { IssuePanel } from "@/components/library/issue-panel";
 import { Skeleton } from "@/components/ui/skeleton";
 import { preampApi } from "@/lib/preamp-api";
+import { reportError } from "@/lib/report-error";
 import * as libraryApi from "@/lib/library-api";
 import type { Stats, LibraryEntry } from "@/types/api";
 
@@ -14,12 +15,15 @@ export default function MaintenancePage() {
   const [artists, setArtists] = useState<LibraryEntry[]>([]);
 
   const refreshStats = useCallback(() => {
-    preampApi.stats().then(setStats);
+    preampApi.stats().then(setStats, reportError("Could not load library stats"));
   }, []);
 
   useEffect(() => {
     refreshStats();
-    libraryApi.browse("").then((r) => setArtists(r.entries.filter((e) => e.type === "directory")));
+    libraryApi.browse("").then(
+      (r) => setArtists(r.entries.filter((e) => e.type === "directory")),
+      reportError("Could not load artists"),
+    );
   }, [refreshStats]);
 
   return (

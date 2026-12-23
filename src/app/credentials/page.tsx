@@ -7,6 +7,7 @@ import { CreateCredentialDialog } from "@/components/credentials/create-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Credential } from "@/types/api";
+import { reportError } from "@/lib/report-error";
 
 export default function CredentialsPage() {
   const [credentials, setCredentials] = useState<Credential[]>([]);
@@ -16,6 +17,8 @@ export default function CredentialsPage() {
   const fetchCredentials = useCallback(async () => {
     try {
       setCredentials(await preampApi.listCredentials());
+    } catch (e) {
+      reportError("Could not load credentials")(e);
     } finally {
       setLoading(false);
     }
@@ -26,8 +29,7 @@ export default function CredentialsPage() {
   }, [fetchCredentials]);
 
   const handleRenew = async (id: string) => {
-    await preampApi.renewCredential(id);
-    fetchCredentials();
+    await preampApi.renewCredential(id).then(fetchCredentials, reportError("Could not renew"));
   };
 
   const handleRevoke = (id: string) => {
@@ -36,9 +38,8 @@ export default function CredentialsPage() {
 
   const confirmRevoke = async () => {
     if (!revokeId) return;
-    await preampApi.deleteCredential(revokeId);
     setRevokeId(null);
-    fetchCredentials();
+    await preampApi.deleteCredential(revokeId).then(fetchCredentials, reportError("Could not revoke"));
   };
 
   return (

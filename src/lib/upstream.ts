@@ -1,6 +1,16 @@
 /** preamp's own cap on request bodies; rig must not buffer more on its behalf. */
 export const MAX_PROXY_BODY_BYTES = 1024 * 1024;
 
+/** fetch, with an unreachable upstream as a 502 response. */
+export async function fetchUpstream(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch (e) {
+    console.error("upstream unreachable:", e);
+    return Response.json({ error: "preamp is unreachable" }, { status: 502 });
+  }
+}
+
 /** Encode route segments for an upstream URL, or null if they could leave the intended prefix. */
 export function upstreamPath(segments: string[]): string | null {
   const escapes = (s: string) => s === "" || s === "." || s === ".." || /[/\\]/.test(s);

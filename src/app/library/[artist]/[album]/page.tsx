@@ -9,7 +9,8 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import * as libraryApi from "@/lib/library-api";
-import { safePathSegment } from "@/lib/safe-path";
+import { reportError } from "@/lib/report-error";
+import { safePathSegment } from "@/lib/path-segment";
 import { AlbumHero } from "@/components/library/album-hero";
 import { AlbumBulkEditPanel } from "@/components/library/album-bulk-edit";
 import { TrackList } from "@/components/library/track-list";
@@ -75,6 +76,8 @@ export default function AlbumPage({
         setInitialGenre(firstTags.genre ?? "");
         setInitialYear(firstTags.year != null ? String(firstTags.year) : "");
       }
+    } catch (e) {
+      reportError("Could not load the album")(e);
     } finally {
       setLoading(false);
     }

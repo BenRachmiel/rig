@@ -8,6 +8,9 @@ import { pipeline } from "node:stream/promises";
 import { dirname, extname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 
+/** Larger than any real tag with artwork; the size is whatever the file claims. */
+const MAX_TAG_BYTES = 32 * 1024 * 1024;
+
 export async function GET(request: NextRequest) {
   const file = request.nextUrl.searchParams.get("file");
   if (!file) return Response.json({ error: "file param required" }, { status: 400 });
@@ -48,7 +51,9 @@ async function readTag(filePath: string): Promise<Buffer> {
   try {
     const header = Buffer.alloc(HEADER_SIZE);
     const { bytesRead } = await fh.read(header, 0, HEADER_SIZE, 0);
-    const tag = Buffer.alloc(tagLength(header.subarray(0, bytesRead)));
+    const length = tagLength(header.subarray(0, bytesRead));
+    if (length > MAX_TAG_BYTES) throw new Error("ID3v2 tag is implausibly large");
+    const tag = Buffer.alloc(length);
     if ((await fh.read(tag, 0, tag.length, 0)).bytesRead < tag.length) {
       throw new Error("Truncated ID3v2 tag");
     }
@@ -101,16 +106,12 @@ export async function PATCH(request: NextRequest) {
     tmpPath = join(dirname(resolved), `.rig-tag-${randomBytes(8).toString("hex")}.tmp`);
     const fileStat = await stat(resolved);
 
-    const ws = createWriteStream(tmpPath);
-
-    // Write new tag buffer
-    await new Promise<void>((resolve, reject) => {
-      ws.write(tagBuffer, (err) => (err ? reject(err) : resolve()));
-    });
-
-    // Stream audio data from original file (skipping old ID3v2 header)
+    // One pipeline, so a write error at any point is caught here
     const rs = createReadStream(resolved, { start: oldTag.length });
-    await pipeline(rs, ws);
+    await pipeline(async function* () {
+      yield tagBuffer;
+      yield* rs;
+    }, createWriteStream(tmpPath));
 
     // Preserve original file permissions
     await chmod(tmpPath, fileStat.mode & 0o7777);

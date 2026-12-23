@@ -5,6 +5,7 @@ import { use } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import * as libraryApi from "@/lib/library-api";
+import { reportError } from "@/lib/report-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryEntry } from "@/types/api";
 
@@ -22,6 +23,7 @@ export default function ArtistPage({
     libraryApi
       .browse(artistName)
       .then((r) => setAlbums(r.entries.filter((e) => e.type === "directory")))
+      .catch(reportError("Could not load albums"))
       .finally(() => setLoading(false));
   }, [artistName]);
 

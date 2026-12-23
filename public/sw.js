@@ -3,6 +3,8 @@ const META_CACHE = "reverb-meta-v1";
 
 // Bounds on the audio cache: size on the device, and how long a replaced file can linger.
 const MAX_AUDIO_ENTRIES = 100;
+// One per distinct search or album
+const MAX_META_ENTRIES = 200;
 const MAX_AUDIO_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const CACHED_AT = "x-cached-at";
 
@@ -103,7 +105,7 @@ async function networkFirstMeta(request) {
   try {
     const response = await fetch(request);
     if (response.ok) {
-      cache.put(request, response.clone());
+      await storeMeta(cache, request, response.clone());
     }
     return response;
   } catch {
@@ -113,6 +115,19 @@ async function networkFirstMeta(request) {
       status: 503,
       headers: { "Content-Type": "application/json" },
     });
+  }
+}
+
+/** Only real answers: a Subsonic error or a login page must not replace a good entry. */
+async function storeMeta(cache, request, response) {
+  try {
+    const data = await response.clone().json();
+    if (data?.["subsonic-response"]?.status !== "ok") return;
+    await cache.put(request, response);
+    const keys = await cache.keys();
+    await Promise.all(keys.slice(0, -MAX_META_ENTRIES).map((k) => cache.delete(k)));
+  } catch (err) {
+    console.warn("metadata not cached", err);
   }
 }
 

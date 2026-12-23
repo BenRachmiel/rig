@@ -5,6 +5,7 @@ import { RefreshCw } from "lucide-react";
 import { IssueTable } from "@/components/library/issue-table";
 import { IssueWizard } from "@/components/library/issue-wizard";
 import { preampApi } from "@/lib/preamp-api";
+import { reportError } from "@/lib/report-error";
 import * as libraryApi from "@/lib/library-api";
 import type { Stats, IssuesResponse, LibraryEntry } from "@/types/api";
 
@@ -57,6 +58,8 @@ export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) 
         setIssueData(data);
       }
       setIssueOffset(offset);
+    } catch (e) {
+      reportError("Could not load issues")(e);
     } finally {
       setLoadingIssue(false);
     }
@@ -70,6 +73,7 @@ export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) 
       return;
     }
     setActiveIssue(key);
+    setIssueData(null);
     setIssueOffset(0);
     fetchIssues(key, 0);
   };
@@ -88,7 +92,7 @@ export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) 
         await new Promise((r) => setTimeout(r, 500));
       }
     };
-    await waitForRescan();
+    await waitForRescan().catch(reportError("Could not read scan status"));
     if (activeIssue) {
       fetchIssues(activeIssue, 0);
     }
@@ -132,12 +136,13 @@ export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) 
             ))}
           </div>
 
-          {activeIssue && issueData && !loadingIssue && (
+          {activeIssue && issueData && (
             <div className="rounded-lg border p-4 bg-card">
               <h3 className="font-medium mb-3">
                 {ISSUE_LABELS[activeIssue]}
               </h3>
               <IssueTable
+                key={activeIssue}
                 type={activeIssue}
                 items={issueData.items}
                 total={issueData.total}

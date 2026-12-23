@@ -1,17 +1,11 @@
 import { PREAMP_ADMIN_URL } from "@/lib/env";
 import { remoteUserHeader } from "@/lib/server-helpers";
+import { fetchUpstream } from "@/lib/upstream";
 
-export async function GET() {
-  const res = await fetch(`${PREAMP_ADMIN_URL}/admin/scan`, {
-    headers: await remoteUserHeader(),
-  });
-  return Response.json(await res.json());
-}
+const scan = async (method: "GET" | "POST") => {
+  const res = await fetchUpstream(`${PREAMP_ADMIN_URL}/admin/scan`, { method, headers: await remoteUserHeader() });
+  return new Response(res.body, { status: res.status, headers: { "content-type": "application/json" } });
+};
 
-export async function POST() {
-  const res = await fetch(`${PREAMP_ADMIN_URL}/admin/scan`, {
-    method: "POST",
-    headers: await remoteUserHeader(),
-  });
-  return Response.json(await res.json());
-}
+export const GET = () => scan("GET");
+export const POST = () => scan("POST");

@@ -385,6 +385,18 @@ describe("useAudioEngine media controls", () => {
     expect(session.playbackState).toBe("playing");
   });
 
+  it("reports a stream that dies part way, and reloads it on play", async () => {
+    const el = await start(() => engine.playAlbum(tracks, 0));
+    el.currentTime = 40;
+    Object.defineProperty(el, "error", { value: { code: 2 }, configurable: true });
+    act(() => { el.dispatchEvent(new Event("error")); });
+    expect(session.playbackState).toBe("paused");
+    loading.length = 0;
+    await act(() => engine.resume());
+    expect(loading).toContain(el);
+    expect(el.currentTime).toBe(40);
+  });
+
   it("stops the audio on next from the last track", async () => {
     await start(() => engine.playAlbum(tracks, 1));
     const pause = vi.mocked(window.HTMLMediaElement.prototype.pause);

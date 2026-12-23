@@ -11,6 +11,7 @@ import { issueCount } from "@/components/library/issue-panel";
 import { LibrarySearch } from "@/components/library/library-search";
 import { Skeleton } from "@/components/ui/skeleton";
 import { preampApi } from "@/lib/preamp-api";
+import { reportError } from "@/lib/report-error";
 import * as libraryApi from "@/lib/library-api";
 import { cn } from "@/lib/utils";
 import { EMPTY_LIST, useLibraryStore, type AlbumSort, type LibraryView } from "@/stores/library-store";
@@ -31,17 +32,19 @@ export default function LibraryPage() {
   const [scan, setScan] = useState<ScanStatus>({ scanning: false, count: 0 });
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const fetchIssues = () => preampApi.stats().then((s) => setIssues(issueCount(s)));
+  const fetchIssues = () =>
+    preampApi.stats().then((s) => setIssues(issueCount(s)), reportError("Could not load library stats"));
 
   useEffect(() => {
     fetchIssues();
-    libraryApi.scanStatus().then(setScan);
+    libraryApi.scanStatus().then(setScan, reportError("Could not read scan status"));
   }, []);
 
   useEffect(() => {
     if (!scan.scanning) return;
     const id = setInterval(async () => {
-      const s = await libraryApi.scanStatus();
+      const s = await libraryApi.scanStatus().catch(reportError("Could not read scan status"));
+      if (!s) return;
       setScan(s);
       if (!s.scanning) {
         clearInterval(id);
@@ -84,7 +87,7 @@ export default function LibraryPage() {
           variant="ghost"
           size="icon"
           className="pointer-coarse:size-11"
-          onClick={async () => setScan(await libraryApi.startScan())}
+          onClick={() => libraryApi.startScan().then(setScan, reportError("Could not start a scan"))}
           disabled={scan.scanning}
           aria-label="Rescan library"
           title="Rescan library"
@@ -154,7 +157,10 @@ function Artists() {
   const [artists, setArtists] = useState<LibraryEntry[]>([]);
 
   useEffect(() => {
-    libraryApi.browse("").then((r) => setArtists(r.entries.filter((e) => e.type === "directory")));
+    libraryApi.browse("").then(
+      (r) => setArtists(r.entries.filter((e) => e.type === "directory")),
+      reportError("Could not load artists"),
+    );
   }, []);
 
   return <ArtistsList artists={artists} />;

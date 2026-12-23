@@ -8,8 +8,12 @@ export async function remoteUserHeader(): Promise<Record<string, string>> {
 }
 
 export async function triggerRescan(): Promise<void> {
+  // Not awaited by callers: the change is already on disk, and the next scan picks it up
   fetch(`${PREAMP_ADMIN_URL}/admin/scan`, {
     method: "POST",
     headers: await remoteUserHeader(),
-  }).catch(() => {});
+  }).then(
+    (res) => { if (!res.ok) console.warn("rescan refused:", res.status); },
+    (e) => console.warn("rescan failed:", e),
+  );
 }

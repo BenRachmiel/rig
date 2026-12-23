@@ -74,6 +74,7 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
   const analyserRef = useRef(analyserNode);
   const isPlayingRef = useRef(isPlaying);
   const progressRef = useRef(progress);
+  const generationRef = useRef(generation);
   const timeBuf = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const rows = useRef<Row[]>([]);
   const rowHead = useRef(0);
@@ -99,6 +100,7 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
   analyserRef.current = analyserNode;
   isPlayingRef.current = isPlaying;
   progressRef.current = progress;
+  generationRef.current = generation;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -157,8 +159,8 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
       }
 
       // Handle generation changes: fade out → clear → fade in
-      if (lastGen.current !== undefined && lastGen.current !== generation) {
-        lastGen.current = generation;
+      if (lastGen.current !== undefined && lastGen.current !== generationRef.current) {
+        lastGen.current = generationRef.current;
         fadeTarget.current = 0; // start fading out
       }
 
