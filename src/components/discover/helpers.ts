@@ -25,3 +25,10 @@ export function deleteCluster(clusters: Record<string, string[]>, name: string):
   delete next[name];
   return next;
 }
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/** A MusicBrainz ID from pasted text: a bare ID or any URL that contains one. Null when there is none. */
+export function parseMbid(text: string): string | null {
+  return text.match(UUID)?.[0].toLowerCase() ?? null;
+}

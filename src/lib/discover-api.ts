@@ -1,6 +1,7 @@
 import { trackRequest } from "@/stores/net-store";
 import type { CrawlResult } from "@/lib/discover/crawl";
 import type { TopAlbum } from "@/lib/discover/listenbrainz";
+import type { ArtistCandidate } from "@/lib/discover/artist-search";
 import type { DismissedItem } from "@/lib/discover/overview";
 import type { Suggestion } from "@/lib/discover/suggest";
 import type { Recommendations } from "@/lib/discover/recommend";
@@ -17,6 +18,8 @@ export interface RefreshState {
   listsFetched: number;
   /** Library artists with no ListenBrainz match, so they take no part in recommendations. */
   unmatched: string[];
+  /** Hand-set matches: library artist folder -> MusicBrainz ID. */
+  overrides: Record<string, string>;
 }
 
 export type Clusters = Record<string, string[]>;
@@ -56,6 +59,13 @@ export const discoverApi = {
   suggestions: () => json<{ suggestions: Suggestion[] }>("/suggestions").then((r) => r.suggestions),
 
   dismissed: () => json<{ dismissed: DismissedItem[] }>("/dismiss").then((r) => r.dismissed),
+
+  searchArtists: (name: string) =>
+    json<{ candidates: ArtistCandidate[] }>(`/artist-search?name=${encodeURIComponent(name)}`).then((r) => r.candidates),
+
+  setOverride: (artist: string, mbid: string) => json<unknown>("/overrides", send("PUT", { artist, mbid })),
+
+  removeOverride: (artist: string) => json<unknown>("/overrides", send("DELETE", { artist })),
 
   dismiss: (mbid: string) => json<unknown>("/dismiss", send("POST", { mbid })),
 

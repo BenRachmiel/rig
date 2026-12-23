@@ -145,7 +145,12 @@ export default function DiscoverPage() {
           </SelectContent>
         </Select>
         <ClusterDialog library={library} clusters={clusters} onSaved={clustersSaved} />
-        <ReviewDialog unmatched={state?.unmatched ?? []} onRestored={() => loadRecs(cluster)} />
+        <ReviewDialog
+          unmatched={state?.unmatched ?? []}
+          overrides={state?.overrides ?? {}}
+          onRestored={() => loadRecs(cluster)}
+          onMatchChanged={refresh}
+        />
       </div>
 
       {!recs ? (

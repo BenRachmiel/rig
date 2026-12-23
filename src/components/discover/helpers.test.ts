@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { becauseText, deleteCluster, saveCluster } from "./helpers";
+import { becauseText, deleteCluster, parseMbid, saveCluster } from "./helpers";
 
 describe("becauseText", () => {
   it("lists a few artists in full", () => {
@@ -51,4 +51,25 @@ describe("deleteCluster", () => {
   it("ignores a name that is not there", () => {
     expect(deleteCluster({ a: ["1"] }, "zzz")).toEqual({ a: ["1"] });
   });
+});
+
+describe("parseMbid", () => {
+  const id = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+
+  it.each([
+    [id],
+    [`  ${id}\n`],
+    [`https://musicbrainz.org/artist/${id}`],
+    [`https://musicbrainz.org/artist/${id}/details?x=1`],
+    [`https://beta.musicbrainz.org/artist/${id.toUpperCase()}`],
+  ])("finds the ID in %j", (text) => {
+    expect(parseMbid(text)).toBe(id);
+  });
+
+  it.each([[""], ["Radiohead"], ["a74b1b7f-71a5-4011-9441"], ["https://musicbrainz.org/artist/"]])(
+    "returns null for %j",
+    (text) => {
+      expect(parseMbid(text)).toBeNull();
+    },
+  );
 });
