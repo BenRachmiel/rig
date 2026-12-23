@@ -17,6 +17,11 @@ export function formatHour(hour: number): string {
   return `${h12} ${hour < 12 ? "AM" : "PM"}`;
 }
 
+/** "12a", "6p": compact enough for chart axes. */
+export function formatHourShort(hour: number): string {
+  return formatHour(hour).replace(" AM", "a").replace(" PM", "p");
+}
+
 /** Buckets are calendar labels already in the viewer's timezone, so format them as UTC. */
 export function formatBucket(bucket: string, kind: "day" | "month", long = false): string {
   const date = new Date(kind === "day" ? `${bucket}T00:00:00Z` : `${bucket}-01T00:00:00Z`);

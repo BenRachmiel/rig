@@ -12,7 +12,7 @@ const config = { plays: { label: "Plays" } } satisfies ChartConfig;
 export function genreSlices(genres: ListeningStats["genres"]) {
   const top = genres.slice(0, SLICES).map((g, i) => ({ ...g, fill: `var(--chart-${i + 1})` }));
   const other = genres.slice(SLICES).reduce((n, g) => n + g.plays, 0);
-  return other > 0 ? [...top, { name: "Other", plays: other, fill: "var(--muted)" }] : top;
+  return other > 0 ? [...top, { name: "Other", plays: other, fill: "color-mix(in oklab, var(--muted-foreground) 40%, transparent)" }] : top;
 }
 
 export function GenreChart({ genres }: { genres: ListeningStats["genres"] }) {

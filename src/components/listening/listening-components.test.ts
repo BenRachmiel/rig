@@ -16,7 +16,8 @@ describe("genreSlices", () => {
     const all = genres(8);
     const slices = genreSlices(all);
     expect(slices).toHaveLength(6);
-    expect(slices[5]).toMatchObject({ name: "Other", fill: "var(--muted)", plays: 95 + 94 + 93 });
+    expect(slices[5]).toMatchObject({ name: "Other", plays: 95 + 94 + 93 });
+    expect(slices[5].fill).not.toMatch(/chart-/); // visibly distinct from the real genres
     expect(slices.reduce((n, s) => n + s.plays, 0)).toBe(all.reduce((n, g) => n + g.plays, 0));
   });
 

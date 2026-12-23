@@ -16,8 +16,8 @@ export function PlaysChart({ series, bucket }: Pick<ListeningStats, "series" | "
         <CardDescription>{bucket === "day" ? "Plays per day" : "Plays per month"}</CardDescription>
       </CardHeader>
       <CardContent>
-        <ChartContainer config={config} className="h-52 w-full sm:h-64">
-          <BarChart data={series} margin={{ left: 0, right: 0 }}>
+        <ChartContainer config={config} className="aspect-auto h-52 w-full sm:h-64">
+          <BarChart data={series} margin={{ left: 4, right: 24 }}>
             <CartesianGrid vertical={false} />
             <XAxis
               dataKey="bucket"
@@ -25,6 +25,7 @@ export function PlaysChart({ series, bucket }: Pick<ListeningStats, "series" | "
               axisLine={false}
               tickMargin={8}
               minTickGap={28}
+              padding={{ left: 8, right: 8 }}
               tickFormatter={(b: string) => formatBucket(b, bucket)}
             />
             <ChartTooltip

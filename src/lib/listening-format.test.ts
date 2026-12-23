@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatBucket, formatHour, formatListenTime, peakHour } from "./listening-format";
+import { formatBucket, formatHour, formatHourShort, formatListenTime, peakHour } from "./listening-format";
 
 describe("formatListenTime", () => {
   it.each([
@@ -21,6 +21,15 @@ describe("formatHour", () => {
     [13, "1 PM"],
     [23, "11 PM"],
   ])("%i -> %s", (h, want) => expect(formatHour(h)).toBe(want));
+});
+
+describe("formatHourShort", () => {
+  it.each([
+    [0, "12a"],
+    [6, "6a"],
+    [12, "12p"],
+    [18, "6p"],
+  ])("%i -> %s", (h, want) => expect(formatHourShort(h)).toBe(want));
 });
 
 describe("formatBucket", () => {
