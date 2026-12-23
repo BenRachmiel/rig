@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { demoListening } from "@/lib/listening-demo";
 import { genreSlices } from "./genre-chart";
+import { statTiles } from "./stat-cards";
 import { topRows } from "./top-lists";
 
 describe("genreSlices", () => {
@@ -41,5 +42,21 @@ describe("topRows", () => {
     const song = topRows(stats, "songs")[0];
     expect(song.subtitle).toBe(stats.topSongs[0].artist);
     expect(song.albumId).toBe(stats.topSongs[0].albumId);
+  });
+});
+
+describe("statTiles", () => {
+  it("labels daily ranges in days and monthly ranges in months", () => {
+    expect(statTiles(demoListening("30d")).map((t) => t.label)).toEqual(["Active days", "Longest streak", "Busiest day", "Per active day"]);
+    expect(statTiles(demoListening("1y")).map((t) => t.label)).toEqual(["Active months", "Longest streak", "Busiest month", "Per active month"]);
+  });
+
+  it("singularises a one-day streak and shows a dash when nothing was played", () => {
+    const empty = { ...demoListening("7d"), series: demoListening("7d").series.map((p) => ({ ...p, plays: 0 })) };
+    const tiles = statTiles({ ...empty, totals: { ...empty.totals, plays: 0 } });
+    expect(tiles[1].value).toBe("0 days");
+    expect(tiles[2].value).toBe("–");
+    const one = { ...empty, series: empty.series.map((p, i) => ({ ...p, plays: i === 3 ? 5 : 0 })) };
+    expect(statTiles({ ...one, totals: { ...one.totals, plays: 5 } })[1].value).toBe("1 day");
   });
 });

@@ -17,7 +17,7 @@ export function ListeningDashboard({ stats }: { stats: ListeningStats }) {
   return (
     <div className="flex flex-col gap-4">
       <WrappedHero stats={stats} />
-      <StatCards totals={stats.totals} />
+      <StatCards stats={stats} />
       <PlaysChart series={stats.series} bucket={stats.bucket} />
       <div className="grid gap-4 lg:grid-cols-2">
         <HourChart byHour={stats.byHour} />
