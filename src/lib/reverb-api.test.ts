@@ -167,7 +167,7 @@ describe("reverbApi", () => {
 
   describe("star/unstar", () => {
     it("calls star endpoint", async () => {
-      const mockFetch = vi.fn().mockResolvedValue(new Response("", { status: 200 }));
+      const mockFetch = vi.fn().mockResolvedValue(Response.json({ "subsonic-response": { status: "ok" } }));
       vi.stubGlobal("fetch", mockFetch);
 
       await reverbApi.star("song-1");
@@ -185,8 +185,15 @@ describe("reverbApi", () => {
       await expect(reverbApi.star("song-1")).rejects.toThrow("401");
     });
 
+    it("throws when preamp reports a failure with HTTP 200", async () => {
+      const failed = { "subsonic-response": { status: "failed", error: { code: 70, message: "song not found" } } };
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(failed)));
+
+      await expect(reverbApi.star("song-1")).rejects.toThrow("song not found");
+    });
+
     it("calls unstar endpoint", async () => {
-      const mockFetch = vi.fn().mockResolvedValue(new Response("", { status: 200 }));
+      const mockFetch = vi.fn().mockResolvedValue(Response.json({ "subsonic-response": { status: "ok" } }));
       vi.stubGlobal("fetch", mockFetch);
 
       await reverbApi.unstar("song-1");
@@ -207,7 +214,7 @@ describe("reverbApi", () => {
 
   describe("setRating", () => {
     it("calls setRating with song ID and rating", async () => {
-      const mockFetch = vi.fn().mockResolvedValue(new Response("", { status: 200 }));
+      const mockFetch = vi.fn().mockResolvedValue(Response.json({ "subsonic-response": { status: "ok" } }));
       vi.stubGlobal("fetch", mockFetch);
 
       await reverbApi.setRating("song-1", 4);

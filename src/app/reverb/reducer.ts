@@ -194,7 +194,8 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
     }
 
     case "ERROR": {
-      return { ...state, error: action.message };
+      // A failed refill must not block the next one
+      return { ...state, error: action.message, needsRefill: false };
     }
 
     default:

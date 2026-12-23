@@ -42,11 +42,10 @@ function ReverbPageInner() {
         dispatch({ type: "ALBUM_FINISHED" });
       },
     });
-    usePlaybackStore.getState().hideMiniPlayer();
 
-    // Restore album view if audio is still playing from a previous visit
-    const { reverbAlbum, mode, isPlaying } = usePlaybackStore.getState();
-    if (reverbAlbum && mode === "album" && isPlaying) {
+    // Restore the album view from a previous visit, playing or paused
+    const { reverbAlbum, mode } = usePlaybackStore.getState();
+    if (reverbAlbum && mode === "album") {
       restoredRef.current = true;
       dispatch({ type: "RESTORE", album: reverbAlbum, trackIndex: engine.albumTrackIndex });
     }
@@ -156,19 +155,6 @@ function ReverbPageInner() {
 
 
 
-  // Sync album track changes to playback store
-  useEffect(() => {
-    if (state.phase !== "album" || !state.album) return;
-    const song = state.album.song[engine.albumTrackIndex];
-    if (song) {
-      usePlaybackStore.getState().setTrack({
-        title: song.title,
-        artist: song.artist,
-        album: state.album.name,
-      });
-    }
-  }, [engine.albumTrackIndex, state.phase, state.album]);
-
   const handlePauseToggle = useCallback(() => {
     if (engine.isPlaying) engine.pause();
     else engine.resume();
@@ -179,6 +165,7 @@ function ReverbPageInner() {
 
   const handleCommit = useCallback(() => {
     engine.stop();
+    directLoadRef.current = false; // left set by a direct load that failed
     dispatch({ type: "COMMIT" });
   }, [engine]);
   const handleAbandon = useCallback(() => {

@@ -23,7 +23,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Say so when the connection goes: what is cached still plays, nothing new loads
   useEffect(() => {
     const id = "network";
-    const offline = () => toast.warning("You're offline. Only cached audio will play.", { id, duration: Infinity });
+    const offline = () => toast.warning("You're offline. Playback needs a connection.", { id, duration: Infinity });
     const online = () => toast.success("Back online", { id, duration: 2000 });
     if (!navigator.onLine) offline();
     window.addEventListener("offline", offline);
@@ -36,7 +36,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Keep page content clear of the mobile bottom bar and mini player
   const isReverb = usePathname().startsWith("/reverb");
-  const miniPlayer = usePlaybackStore((s) => s.miniPlayerVisible);
+  const miniPlayer = usePlaybackStore((s) => !!s.track);
 
   // Theme application
   const theme = useSettingsStore((s) => s.theme);

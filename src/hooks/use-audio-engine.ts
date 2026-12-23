@@ -775,6 +775,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   });
 
   return {
+    nowPlaying,
     playClip,
     playAlbum,
     playAlbumTrack,

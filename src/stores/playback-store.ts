@@ -17,7 +17,6 @@ interface PlaybackStore {
   isPlaying: boolean;
   progress: number;
   isBuffering: boolean;
-  miniPlayerVisible: boolean;
   analyserNode: AnalyserNode | null;
 
   // Control callbacks — set by PlaybackProvider, called by mini-player
@@ -32,8 +31,6 @@ interface PlaybackStore {
   setIsPlaying: (playing: boolean) => void;
   setProgress: (progress: number) => void;
   setIsBuffering: (buffering: boolean) => void;
-  showMiniPlayer: () => void;
-  hideMiniPlayer: () => void;
   setControls: (controls: PlaybackStore["controls"]) => void;
   setAnalyserNode: (node: AnalyserNode | null) => void;
   setReverbAlbum: (album: AlbumWithSongsID3 | null) => void;
@@ -54,7 +51,6 @@ export const usePlaybackStore = create<PlaybackStore>((set, get) => ({
   isPlaying: false,
   progress: 0,
   isBuffering: false,
-  miniPlayerVisible: false,
   reverbAlbum: null,
   analyserNode: null,
   controls: noopControls,
@@ -73,14 +69,12 @@ export const usePlaybackStore = create<PlaybackStore>((set, get) => ({
     if (get().isBuffering === buffering) return;
     set({ isBuffering: buffering });
   },
-  showMiniPlayer: () => set({ miniPlayerVisible: true }),
-  hideMiniPlayer: () => set({ miniPlayerVisible: false }),
   setControls: (controls) => set({ controls }),
   setAnalyserNode: (analyserNode) => {
     if (get().analyserNode === analyserNode) return;
     set({ analyserNode });
   },
   setReverbAlbum: (reverbAlbum) => set({ reverbAlbum }),
-  startPlayback: (track, mode, album) => set({ track, mode, miniPlayerVisible: true, reverbAlbum: album }),
-  clearPlayback: () => set({ track: null, miniPlayerVisible: false, mode: "idle", reverbAlbum: null }),
+  startPlayback: (track, mode, album) => set({ track, mode, reverbAlbum: album }),
+  clearPlayback: () => set({ track: null, mode: "idle", reverbAlbum: null }),
 }));

@@ -14,10 +14,9 @@ export function MiniPlayer() {
   const track = usePlaybackStore((s) => s.track);
   const isPlaying = usePlaybackStore((s) => s.isPlaying);
   const progress = usePlaybackStore((s) => s.progress);
-  const visible = usePlaybackStore((s) => s.miniPlayerVisible);
   const analyserNode = usePlaybackStore((s) => s.analyserNode);
 
-  const show = !pathname.startsWith("/reverb") && visible && !!track;
+  const show = !pathname.startsWith("/reverb") && !!track;
 
   const handlePlayPause = () => {
     const { controls } = usePlaybackStore.getState();

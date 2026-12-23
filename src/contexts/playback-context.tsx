@@ -73,6 +73,13 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { usePlaybackStore.getState().setIsBuffering(engine.isBuffering); }, [engine.isBuffering]);
   useEffect(() => { usePlaybackStore.getState().setAnalyserNode(engine.analyserNode); }, [engine.analyserNode]);
 
+  // Here rather than on the Reverb page, which is unmounted while the mini player shows
+  useEffect(() => {
+    if (engine.nowPlaying?.kind !== "track") return;
+    const { title, artist, album } = engine.nowPlaying.song;
+    usePlaybackStore.getState().setTrack({ title, artist, album });
+  }, [engine.nowPlaying]);
+
   // Throttle progress sync — mini-player progress bar uses CSS transition anyway
   const lastSyncRef = useRef(0);
   useEffect(() => {

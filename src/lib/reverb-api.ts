@@ -4,11 +4,21 @@ import { trackRequest } from "@/stores/net-store";
 
 const API = "/api/reverb";
 
-async function json<T>(path: string): Promise<T> {
-  const res = await trackRequest(fetch(`${API}${path}`));
+/** preamp reports its own errors as HTTP 200 with a failed status in the body. */
+async function read<T>(res: Response): Promise<T> {
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
+  const data = await res.json();
+  const body = data?.["subsonic-response"];
+  if (body?.status === "failed") throw new Error(body.error?.message ?? "Request failed");
+  return data;
 }
+
+const json = async <T>(path: string): Promise<T> => read<T>(await trackRequest(fetch(`${API}${path}`)));
+
+/** For calls whose only answer is success or failure; not counted as loading activity. */
+const send = async (path: string): Promise<void> => {
+  await read(await fetch(`${API}${path}`));
+};
 
 export const reverbApi = {
   getRandomSongs: async (count = 20): Promise<SongID3[]> => {
@@ -57,23 +67,19 @@ export const reverbApi = {
 
   /** Record a completed listen; preamp forwards it to ListenBrainz when configured. */
   scrobble: async (songId: string, playedAtMs: number): Promise<void> => {
-    const res = await fetch(`${API}/scrobble?id=${encodeURIComponent(songId)}&time=${playedAtMs}&submission=true`);
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    await send(`/scrobble?id=${encodeURIComponent(songId)}&time=${playedAtMs}&submission=true`);
   },
 
   star: async (songId: string): Promise<void> => {
-    const res = await fetch(`${API}/star?id=${encodeURIComponent(songId)}`);
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    await send(`/star?id=${encodeURIComponent(songId)}`);
   },
 
   unstar: async (songId: string): Promise<void> => {
-    const res = await fetch(`${API}/unstar?id=${encodeURIComponent(songId)}`);
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    await send(`/unstar?id=${encodeURIComponent(songId)}`);
   },
 
   setRating: async (songId: string, rating: number): Promise<void> => {
-    const res = await fetch(`${API}/setRating?id=${encodeURIComponent(songId)}&rating=${rating}`);
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    await send(`/setRating?id=${encodeURIComponent(songId)}&rating=${rating}`);
   },
 
   getStarred: async (): Promise<SongID3[]> => {
