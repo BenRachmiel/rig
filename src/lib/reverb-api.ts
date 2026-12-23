@@ -55,6 +55,12 @@ export const reverbApi = {
     return data["subsonic-response"].lyricsList?.structuredLyrics ?? [];
   },
 
+  /** Record a completed listen; preamp forwards it to ListenBrainz when configured. */
+  scrobble: async (songId: string, playedAtMs: number): Promise<void> => {
+    const res = await fetch(`${API}/scrobble?id=${encodeURIComponent(songId)}&time=${playedAtMs}&submission=true`);
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  },
+
   star: async (songId: string): Promise<void> => {
     const res = await fetch(`${API}/star?id=${encodeURIComponent(songId)}`);
     if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);

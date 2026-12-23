@@ -7,6 +7,7 @@ import type { SongID3 } from "@/types/api";
 import { reverbApi } from "@/lib/reverb-api";
 import { useSettingsStore } from "@/stores/settings-store";
 import { releaseBlobSrc } from "@/lib/blob-src";
+import { createListenTracker } from "@/lib/listen-tracker";
 import { computeGainFromBuffer, fetchAudioBuffer, gainFromReplayGain, getStoredGain, measureGain, normCacheKey } from "@/lib/normalize";
 
 export interface AudioEngineCallbacks {
@@ -101,6 +102,11 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   const normGainARef = useRef<GainNode | null>(null);
   const normGainBRef = useRef<GainNode | null>(null);
 
+  /** Full-track playback only: clips are previews, not listens. */
+  const listensRef = useRef(createListenTracker((songId, startedAt) => {
+    reverbApi.scrobble(songId, startedAt).catch((e) => console.warn("scrobble failed", e));
+  }));
+
   const crossfadeFiredRef = useRef(false);
   const crossfadingRef = useRef(false);
 
@@ -181,6 +187,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     const cleanups = [a, b].map((el) => {
       const onProgress = () => {
         if (!isActive(el)) return;
+        if (modeRef.current === "album") listensRef.current.tick(el.currentTime);
         const total = modeRef.current === "clip" && clipRef.current ? clipRef.current.duration : el.duration;
         if (!total || !isFinite(total)) return;
         const next = Math.min(1, bufferedEnd(el) / total);
@@ -447,6 +454,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
   const playClip = useCallback(
     async (clip: Clip) => {
+      listensRef.current.stop();
       ensureAudioContext();
       if (audioCtxRef.current?.state === "suspended") {
         await audioCtxRef.current.resume();
@@ -577,6 +585,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       ++prebufferGenRef.current; // cancel in-flight prebuffer
 
       // The old track's position must not be read as the new one's while it loads
+      listensRef.current.stop();
       stopProgressTracking();
       setProgress(0);
       setPosition(0);
@@ -612,6 +621,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         setOnEnded(el);
         if (!(await startPlaying(el))) return;
         setIsPlaying(true);
+        listensRef.current.start(song.id, song.duration, Date.now());
         startProgressTracking();
       } else {
         // Not prebuffered — stop current immediately, load on current element
@@ -631,6 +641,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
         if (!(await startPlaying(el))) return;
         setIsPlaying(true);
+        listensRef.current.start(song.id, song.duration, Date.now());
         startProgressTracking();
       }
 
@@ -694,6 +705,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   }, [getActive, startProgressTracking]);
 
   const stop = useCallback(() => {
+    listensRef.current.stop();
     loadErrorsRef.current = 0;
     ++loadGenRef.current; // a load still in flight must not start playing
     setIsBuffering(false);

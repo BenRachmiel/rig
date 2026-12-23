@@ -146,6 +146,25 @@ describe("reverbApi", () => {
     });
   });
 
+  describe("scrobble", () => {
+    it("submits a play with its start time", async () => {
+      const fetchMock = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+      vi.stubGlobal("fetch", fetchMock);
+
+      await reverbApi.scrobble("song-1", 1_700_000_000_000);
+      const url = fetchMock.mock.calls[0][0] as string;
+      expect(url).toContain("/scrobble?");
+      expect(url).toContain("id=song-1");
+      expect(url).toContain("time=1700000000000");
+      expect(url).toContain("submission=true");
+    });
+
+    it("throws on non-ok response", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("nope", { status: 500 })));
+      await expect(reverbApi.scrobble("song-1", 1)).rejects.toThrow("500");
+    });
+  });
+
   describe("star/unstar", () => {
     it("calls star endpoint", async () => {
       const mockFetch = vi.fn().mockResolvedValue(new Response("", { status: 200 }));
