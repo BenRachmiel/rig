@@ -1,6 +1,8 @@
 import { trackRequest } from "@/stores/net-store";
 import type { CrawlResult } from "@/lib/discover/crawl";
 import type { TopAlbum } from "@/lib/discover/listenbrainz";
+import type { DismissedItem } from "@/lib/discover/overview";
+import type { Suggestion } from "@/lib/discover/suggest";
 import type { Recommendations } from "@/lib/discover/recommend";
 
 const API = "/api/discover";
@@ -13,6 +15,8 @@ export interface RefreshState {
   library: number;
   resolved: number;
   listsFetched: number;
+  /** Library artists with no ListenBrainz match, so they take no part in recommendations. */
+  unmatched: string[];
 }
 
 export type Clusters = Record<string, string[]>;
@@ -48,6 +52,10 @@ export const discoverApi = {
   saveClusters: (clusters: Clusters) => json<{ clusters: Clusters }>("/clusters", send("PUT", { clusters })),
 
   albums: (mbid: string) => json<{ albums: TopAlbum[] }>(`/albums?mbid=${encodeURIComponent(mbid)}`).then((r) => r.albums),
+
+  suggestions: () => json<{ suggestions: Suggestion[] }>("/suggestions").then((r) => r.suggestions),
+
+  dismissed: () => json<{ dismissed: DismissedItem[] }>("/dismiss").then((r) => r.dismissed),
 
   dismiss: (mbid: string) => json<unknown>("/dismiss", send("POST", { mbid })),
 

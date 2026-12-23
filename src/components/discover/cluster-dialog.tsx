@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { deleteCluster, saveCluster } from "@/components/discover/helpers";
 import { discoverApi, type Clusters } from "@/lib/discover-api";
+import type { Suggestion } from "@/lib/discover/suggest";
 
 const NEW = "";
 
@@ -32,11 +34,31 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
   const [members, setMembers] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState("");
   const [saving, setSaving] = useState(false);
+  const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
+  const [finding, setFinding] = useState(false);
 
   const pick = (key: string) => {
     setEditing(key);
     setName(key);
     setMembers(new Set(clusters[key] ?? []));
+  };
+
+  const find = async () => {
+    setFinding(true);
+    try {
+      setSuggestions(await discoverApi.suggestions());
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not find clusters");
+    } finally {
+      setFinding(false);
+    }
+  };
+
+  /** Load a suggestion into the editor as a new cluster, to adjust and save. */
+  const use = (s: Suggestion) => {
+    setEditing(NEW);
+    setName(s.name);
+    setMembers(new Set(s.members));
   };
 
   const toggle = (artist: string, on: boolean) =>
@@ -80,7 +102,7 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="secondary" size="sm" />}>Clusters</DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Clusters</DialogTitle>
         </DialogHeader>
@@ -94,6 +116,37 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
               {key}
             </Button>
           ))}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <Label>Suggestions</Label>
+            <Button size="sm" variant="secondary" onClick={find} disabled={finding}>
+              <Sparkles className="size-3.5" />
+              {finding ? "Finding..." : suggestions ? "Find again" : "Find clusters"}
+            </Button>
+          </div>
+          {suggestions &&
+            (suggestions.length === 0 ? (
+              <p className="text-xs text-muted-foreground">Nothing found yet. Refresh the library first.</p>
+            ) : (
+              <ul className="max-h-44 overflow-y-auto flex flex-col gap-1.5">
+                {suggestions.map((s) => (
+                  <li key={s.name} className="rounded-md border px-2.5 py-1.5 flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm truncate">{s.name}</div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        {s.members.length} artists: {s.members.slice(3, 8).join(", ")}
+                        {s.members.length > 8 && "…"}
+                      </div>
+                    </div>
+                    <Button size="sm" variant="outline" onClick={() => use(s)}>
+                      Use
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ))}
         </div>
 
         <div className="flex flex-col gap-2">

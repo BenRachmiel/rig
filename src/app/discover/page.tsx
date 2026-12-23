@@ -5,6 +5,7 @@ import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { ClusterDialog } from "@/components/discover/cluster-dialog";
 import { RecommendationList } from "@/components/discover/recommendation-list";
+import { ReviewDialog } from "@/components/discover/review-dialog";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -144,6 +145,7 @@ export default function DiscoverPage() {
           </SelectContent>
         </Select>
         <ClusterDialog library={library} clusters={clusters} onSaved={clustersSaved} />
+        <ReviewDialog unmatched={state?.unmatched ?? []} onRestored={() => loadRecs(cluster)} />
       </div>
 
       {!recs ? (
