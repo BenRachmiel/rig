@@ -1,11 +1,12 @@
 import { NextRequest } from "next/server";
 import { getState } from "@/lib/discover/service";
 import { recommend } from "@/lib/discover/recommend";
+import { reportStateError } from "@/lib/discover/state-error";
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 
-export async function GET(request: NextRequest) {
+export const GET = reportStateError(async (request: NextRequest) => {
   const params = request.nextUrl.searchParams;
   const cluster = params.get("cluster");
   const limit = params.has("limit") ? Number(params.get("limit")) : DEFAULT_LIMIT;
@@ -16,4 +17,4 @@ export async function GET(request: NextRequest) {
   const result = recommend(await getState(), cluster, limit);
   if (!result) return Response.json({ error: "Unknown cluster" }, { status: 404 });
   return Response.json(result);
-}
+});

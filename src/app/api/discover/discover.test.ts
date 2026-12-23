@@ -172,6 +172,15 @@ describe("/api/discover/clusters", () => {
     expect(saved().clusters).toEqual({});
   });
 
+  it("keeps a stored member whose folder has gone, so other clusters can still be saved and deleted", async () => {
+    await seed({ library: ["A"], clusters: { old: ["A", "Gone"], other: ["A"] } });
+
+    const res = await clusters.PUT(json("PUT", { clusters: { renamed: ["A", "Gone"] } }));
+
+    expect(res.status).toBe(200);
+    expect(saved().clusters).toEqual({ renamed: ["A", "Gone"] });
+  });
+
   it("rejects members that are not in the library and names them", async () => {
     const res = await clusters.PUT(json("PUT", { clusters: { x: ["A", "Ghost"] } }));
     expect(res.status).toBe(400);
@@ -467,5 +476,17 @@ describe("/api/discover/overrides", () => {
 
   it("rejects a DELETE without an artist", async () => {
     expect((await overrides.DELETE(json("DELETE", {}))).status).toBe(400);
+  });
+});
+
+describe("a corrupt state file", () => {
+  it("is reported with its reason by the routes the page loads from", async () => {
+    fs.writeFileSync(stateFile, "{not json");
+    const request = nextRequest("http://localhost/api/discover/recommendations") as never;
+
+    for (const res of [await refresh.GET(), await clusters.GET(), await recommendations.GET(request)]) {
+      expect(res.status).toBe(500);
+      expect((await res.json()).error).toContain(`Cannot read ${stateFile}`);
+    }
   });
 });

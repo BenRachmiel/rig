@@ -4,6 +4,7 @@ import { crawl, REFRESH_MS, type CrawlResult } from "./crawl";
 import { topAlbums, type TopAlbum } from "./listenbrainz";
 import { sampleLibrary } from "./library";
 import { loadState, saveState, type State } from "./store";
+import { StateError } from "./state-error";
 
 const STATE_FILE = path.join(DATA_DIR, "discover.json");
 
@@ -31,7 +32,7 @@ export function getState(): Promise<State> {
   const s = service();
   s.state ??= loadState(STATE_FILE).catch((e) => {
     s.state = undefined;
-    throw e;
+    throw new StateError(STATE_FILE, e);
   });
   return s.state;
 }

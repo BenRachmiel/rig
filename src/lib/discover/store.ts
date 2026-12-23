@@ -55,6 +55,13 @@ export async function loadState(file: string): Promise<State> {
 export async function saveState(file: string, state: State): Promise<void> {
   const tmp = `${file}.tmp`;
   await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(tmp, JSON.stringify(state));
+  // Flushed before the rename, or a power cut can leave the new name on an empty file.
+  const handle = await fs.open(tmp, "w");
+  try {
+    await handle.writeFile(JSON.stringify(state));
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
   await fs.rename(tmp, file);
 }

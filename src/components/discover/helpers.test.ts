@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { atLinkageFloor, becauseText, deleteCluster, nextLinkage, parseMbid, saveCluster } from "./helpers";
+import { atLinkageFloor, becauseText, deleteCluster, nextLinkage, parseMbid, saveCluster, nameTaken, latestOnly } from "./helpers";
 
 describe("becauseText", () => {
   it("lists a few artists in full", () => {
@@ -31,6 +31,14 @@ describe("saveCluster", () => {
   it("renames by dropping the old entry", () => {
     const out = saveCluster(clusters, "jazz", "fusion", ["B", "C"]);
     expect(out).toEqual({ shoegaze: ["A"], fusion: ["B", "C"] });
+  });
+
+  it("refuses to replace another cluster by saving or renaming onto its name", () => {
+    expect(() => saveCluster(clusters, null, " jazz ", ["D"])).toThrow('A cluster named "jazz" already exists');
+    expect(() => saveCluster(clusters, "shoegaze", "jazz", ["A"])).toThrow("already exists");
+    expect(nameTaken(clusters, null, "jazz")).toBe(true);
+    expect(nameTaken(clusters, "jazz", "jazz ")).toBe(false);
+    expect(nameTaken(clusters, null, "constructor")).toBe(false);
   });
 
   it("trims the name", () => {
@@ -88,5 +96,36 @@ describe("nextLinkage", () => {
   it("knows when it cannot go lower", () => {
     expect(atLinkageFloor(0.04)).toBe(true);
     expect(atLinkageFloor(0.07)).toBe(false);
+  });
+});
+
+describe("latestOnly", () => {
+  it("drops the result and the error of a call that a newer one has overtaken", async () => {
+    const calls: PromiseWithResolvers<string>[] = [];
+    const done: string[] = [];
+    const failed: unknown[] = [];
+    const run = latestOnly(
+      () => {
+        calls.push(Promise.withResolvers<string>());
+        return calls.at(-1)!.promise;
+      },
+      (v) => done.push(v),
+      (e) => failed.push(e),
+    );
+
+    const all = [run(), run(), run()];
+    calls[2].resolve("newest");
+    calls[0].resolve("slow");
+    calls[1].reject(new Error("slow failure"));
+    await Promise.all(all);
+
+    expect(done).toEqual(["newest"]);
+    expect(failed).toEqual([]);
+  });
+
+  it("delivers the newest call's error", async () => {
+    const failed: unknown[] = [];
+    await latestOnly(() => Promise.reject("boom"), () => {}, (e) => failed.push(e))();
+    expect(failed).toEqual(["boom"]);
   });
 });

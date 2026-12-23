@@ -101,6 +101,39 @@ describe("similarArtists", () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  const tooMany = () =>
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 429, headers: { "X-RateLimit-Reset-In": "7" } }));
+
+  it("waits for the reset on a 429, then retries", async () => {
+    vi.useFakeTimers();
+    tooMany();
+    respond([]);
+    const pending = similarArtists("abc");
+    await vi.advanceTimersByTimeAsync(7000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(pending).resolves.toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives up on a persistent 429 after three retries", async () => {
+    vi.useFakeTimers();
+    for (let i = 0; i < 4; i++) tooMany();
+    const outcome = expect(similarArtists("abc")).rejects.toBeInstanceOf(RateLimited);
+    await vi.advanceTimersByTimeAsync(3 * 8000);
+    await outcome;
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("puts a timeout on the request", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    respond([]);
+    await similarArtists("abc");
+    expect(timeout).toHaveBeenCalledWith(30_000);
+    expect(fetchMock.mock.calls[0][1].signal).toBe(timeout.mock.results[0].value);
+    timeout.mockRestore();
+  });
+
   it("waits for the rate-limit window to reset when the quota is spent", async () => {
     vi.useFakeTimers();
     respond([], { headers: { "X-RateLimit-Remaining": "1", "X-RateLimit-Reset-In": "7" } });
@@ -198,6 +231,12 @@ describe("topAlbums", () => {
 
   it("fails at once with RateLimited on a browser check, without waiting or retrying", async () => {
     challenge();
+    await expect(topAlbums("tok", "x")).rejects.toBeInstanceOf(RateLimited);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails at once with RateLimited on a 429", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 429 }));
     await expect(topAlbums("tok", "x")).rejects.toBeInstanceOf(RateLimited);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

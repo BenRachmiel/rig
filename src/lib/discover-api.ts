@@ -26,8 +26,18 @@ export type Clusters = Record<string, string[]>;
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await trackRequest(fetch(`${API}${path}`, init));
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+  if (!res.ok) throw new Error(await errorText(res));
   return res.json();
+}
+
+/** The route's `error` message; failing that, the status and whatever the body says. */
+async function errorText(res: Response): Promise<string> {
+  const text = await res.text();
+  if (res.headers.get("Content-Type")?.includes("json")) {
+    const { error } = JSON.parse(text) as { error?: string };
+    if (error) return error;
+  }
+  return `${res.status} ${text}`;
 }
 
 const send = (method: string, body: unknown): RequestInit => ({

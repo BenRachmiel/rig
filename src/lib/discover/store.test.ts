@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -66,6 +66,30 @@ describe("saveState", () => {
   it("creates the parent directory and leaves no temp file behind", async () => {
     await saveState(file, emptyState());
     expect(await fs.readdir(path.dirname(file))).toEqual(["discover.json"]);
+  });
+
+  it("flushes the temp file to disk before renaming it into place", async () => {
+    const order: string[] = [];
+    const { open, rename } = fs;
+    const openSpy = vi.spyOn(fs, "open").mockImplementation(async (...args) => {
+      const handle = await open(...args);
+      const sync = handle.sync.bind(handle);
+      handle.sync = async () => {
+        order.push("sync");
+        await sync();
+      };
+      return handle;
+    });
+    const renameSpy = vi.spyOn(fs, "rename").mockImplementation(async (...args) => {
+      order.push("rename");
+      await rename(...args);
+    });
+
+    await saveState(file, emptyState());
+    openSpy.mockRestore();
+    renameSpy.mockRestore();
+
+    expect(order).toEqual(["sync", "rename"]);
   });
 
   it("replaces an earlier save", async () => {

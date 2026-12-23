@@ -46,7 +46,7 @@ describe("GET /api/library/musicbrainz", () => {
     await GET(req({ artist: "AC/DC", album: "Highway to Hell" }));
     const url = mockFetch.mock.calls[0][0] as string;
     const query = decodeURIComponent(url.split("query=")[1].split("&")[0]);
-    expect(query).toContain("AC\\/DC");
+    expect(query).toContain('artist:"AC\\/DC"');
   });
 
   it("escapes quotes in names", async () => {
@@ -70,7 +70,7 @@ describe("GET /api/library/musicbrainz", () => {
     await GET(req({ artist: "Radiohead", album: "OK Computer" }));
     const url = mockFetch.mock.calls[0][0] as string;
     const query = decodeURIComponent(url.split("query=")[1].split("&")[0]);
-    expect(query).toBe("release:OK Computer AND artist:Radiohead");
+    expect(query).toBe('release:"OK Computer" AND artist:"Radiohead"');
   });
 
   it("returns results from MusicBrainz", async () => {

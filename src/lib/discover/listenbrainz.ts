@@ -9,23 +9,36 @@ const SIMILAR_ALGORITHM =
 /** Wait out the window once the remaining quota is this low. */
 const RATE_LIMIT_FLOOR = 1;
 const DEFAULT_RESET_SECONDS = 10;
+/** Per attempt, reading the body included. A big artist's release groups run past 1 MB. */
+const REQUEST_TIMEOUT_MS = 30_000;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Thrown when ListenBrainz answers with a browser check instead of data, which is how it throttles. */
+/** Thrown when ListenBrainz still throttles (HTTP 429, or a browser check instead of data) after any retries. */
 export class RateLimited extends Error {
   constructor() {
-    super("ListenBrainz is rate limiting requests (it answered with a browser check); try again in a minute");
+    super("ListenBrainz is rate limiting requests; try again in a minute");
   }
 }
+
+export class ListenBrainzError extends Error {
+  constructor(readonly status: number) {
+    super(`ListenBrainz returned ${status}`);
+  }
+}
+
+/** How long to wait for the rate-limit window to reset, with a second to spare. */
+const resetMs = (res: Response) =>
+  (Number(res.headers.get("X-RateLimit-Reset-In") ?? DEFAULT_RESET_SECONDS) + 1) * 1000;
 
 /** Waits before retrying a throttled request, per attempt: 30s, 60s, 90s. */
 const THROTTLE_BACKOFF_MS = 30_000;
 const DEFAULT_RETRIES = 3;
 
 /**
- * GET JSON, pausing when the rate limit is nearly spent. An empty body (no match) gives null. A
- * non-JSON reply means throttling: wait and try again up to `retries` times, then throw RateLimited.
+ * GET JSON, pausing when the rate limit is nearly spent. An empty body (no match) gives null. A 429
+ * or a non-JSON reply means throttling: wait and try again up to `retries` times, then throw
+ * RateLimited.
  */
 async function get(url: string, token?: string, retries = DEFAULT_RETRIES): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
@@ -35,13 +48,16 @@ async function get(url: string, token?: string, retries = DEFAULT_RETRIES): Prom
         Accept: "application/json",
         ...(token && { Authorization: `Token ${token}` }),
       },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
-    if (!res.ok) throw new Error(`ListenBrainz returned ${res.status}`);
-    const remaining = Number(res.headers.get("X-RateLimit-Remaining") ?? Infinity);
-    if (remaining <= RATE_LIMIT_FLOOR) {
-      const reset = Number(res.headers.get("X-RateLimit-Reset-In") ?? DEFAULT_RESET_SECONDS);
-      await sleep((reset + 1) * 1000);
+    if (res.status === 429) {
+      if (attempt >= retries) throw new RateLimited();
+      await sleep(resetMs(res));
+      continue;
     }
+    if (!res.ok) throw new ListenBrainzError(res.status);
+    const remaining = Number(res.headers.get("X-RateLimit-Remaining") ?? Infinity);
+    if (remaining <= RATE_LIMIT_FLOOR) await sleep(resetMs(res));
     const text = await res.text();
     if (!text.trim()) return null;
     if (res.headers.get("Content-Type")?.includes("json")) return JSON.parse(text);

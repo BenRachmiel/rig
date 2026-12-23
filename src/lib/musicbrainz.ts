@@ -5,9 +5,11 @@ export function escapeLucene(s: string): string {
 
 const MB_BASE = "https://musicbrainz.org/ws/2";
 export const USER_AGENT = "rig/1.0 (https://github.com/BenRachmiel/rig)";
+const REQUEST_TIMEOUT_MS = 15_000;
 
 export function buildReleaseSearchUrl(artist: string, album: string, limit: number): string {
-  const query = `release:${escapeLucene(album)} AND artist:${escapeLucene(artist)}`;
+  // Quoted, or the field applies to the first word only.
+  const query = `release:"${escapeLucene(album)}" AND artist:"${escapeLucene(artist)}"`;
   return `${MB_BASE}/release?query=${encodeURIComponent(query)}&fmt=json&limit=${limit}`;
 }
 
@@ -28,6 +30,7 @@ export class MusicBrainzError extends Error {
 export async function fetchMusicBrainz(url: string): Promise<unknown> {
   const res = await fetch(url, {
     headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   if (!res.ok) throw new MusicBrainzError(res.status);
   return res.json();

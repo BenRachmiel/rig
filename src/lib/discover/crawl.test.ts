@@ -2,11 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { crawl, mbidOf, REFRESH_MS } from "./crawl";
 import { emptyState } from "./store";
 
-vi.mock("./listenbrainz", () => ({
+vi.mock("./listenbrainz", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./listenbrainz")>()),
   lookupArtist: vi.fn(),
   similarArtists: vi.fn(),
 }));
-import { lookupArtist, similarArtists } from "./listenbrainz";
+import { ListenBrainzError, lookupArtist, RateLimited, similarArtists } from "./listenbrainz";
 
 const lookup = vi.mocked(lookupArtist);
 const similar = vi.mocked(similarArtists);
@@ -50,7 +51,7 @@ describe("crawl", () => {
     expect(state.artists.A).toEqual({ mbid: "m1", at: NOW });
     expect(state.graph).toEqual({ m1: [row("x")], m2: [row("x")] });
     expect(state.fetched).toEqual({ m1: NOW, m2: NOW });
-    expect(result).toEqual({ resolved: 2, fetched: 2, unresolved: [] });
+    expect(result).toEqual({ resolved: 2, fetched: 2, unresolved: [], failed: [] });
   });
 
   it("records the library's artist folders, including ones it cannot look up", async () => {
@@ -91,7 +92,7 @@ describe("crawl", () => {
   it("reports a folder with no audio as unresolved without a lookup", async () => {
     const result = await crawl([{ artist: "Empty", title: null }], emptyState(), "tok", save, NOW);
     expect(lookup).not.toHaveBeenCalled();
-    expect(result).toEqual({ resolved: 0, fetched: 0, unresolved: ["Empty"] });
+    expect(result).toEqual({ resolved: 0, fetched: 0, unresolved: ["Empty"], failed: [] });
   });
 
   it("does not repeat work that is still fresh, misses included", async () => {
@@ -108,7 +109,7 @@ describe("crawl", () => {
     expect(lookup).not.toHaveBeenCalled();
     expect(similar).not.toHaveBeenCalled();
     expect(save).not.toHaveBeenCalled();
-    expect(result).toEqual({ resolved: 0, fetched: 0, unresolved: ["Miss"] });
+    expect(result).toEqual({ resolved: 0, fetched: 0, unresolved: ["Miss"], failed: [] });
   });
 
   it("looks up a stale miss and refetches a stale list", async () => {
@@ -136,6 +137,37 @@ describe("crawl", () => {
     );
     expect(similar).toHaveBeenCalledTimes(1);
   });
+
+  it("records a 4xx for one artist and carries on, leaving it to be retried", async () => {
+    lookup.mockRejectedValueOnce(new ListenBrainzError(400)).mockResolvedValueOnce(found("m2"));
+    const state = emptyState();
+
+    const result = await crawl([{ artist: "A", title: "t" }, { artist: "B", title: "t" }], state, "tok", save, NOW);
+
+    expect(result.failed).toEqual([{ artist: "A", error: "ListenBrainz returned 400" }]);
+    expect(result.unresolved).toEqual(["A"]);
+    expect(state.artists.A).toBeUndefined();
+    expect(state.artists.B.mbid).toBe("m2");
+  });
+
+  it("records a 4xx on one similar-artist list and fetches the rest", async () => {
+    similar.mockRejectedValueOnce(new ListenBrainzError(404)).mockResolvedValueOnce([row("x")]);
+    const state = emptyState();
+    state.overrides = { A: "bad", B: "good" };
+
+    const result = await crawl([{ artist: "A", title: "t" }, { artist: "B", title: "t" }], state, "tok", save, NOW);
+
+    expect(result).toMatchObject({ fetched: 1, failed: [{ artist: "A", error: "ListenBrainz returned 404" }] });
+    expect(state.fetched).toEqual({ good: NOW });
+  });
+
+  it.each([new ListenBrainzError(401), new ListenBrainzError(403), new RateLimited()])(
+    "aborts on %s",
+    async (error) => {
+      lookup.mockRejectedValue(error);
+      await expect(crawl([{ artist: "A", title: "t" }], emptyState(), "tok", save, NOW)).rejects.toBe(error);
+    },
+  );
 
   it("keeps earlier progress and propagates the error when a request fails", async () => {
     lookup.mockResolvedValueOnce(found("m1")).mockRejectedValueOnce(new Error("ListenBrainz returned 503"));

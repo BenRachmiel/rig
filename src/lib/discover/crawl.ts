@@ -1,4 +1,4 @@
-import { lookupArtist, similarArtists } from "./listenbrainz";
+import { ListenBrainzError, lookupArtist, similarArtists } from "./listenbrainz";
 import type { ArtistSample } from "./library";
 import type { State } from "./store";
 
@@ -14,7 +14,13 @@ export interface CrawlResult {
   fetched: number;
   /** Artists with no MBID: a miss, or a folder with no audio to look up by. */
   unresolved: string[];
+  /** Artists whose request ListenBrainz rejected; they are tried again next run. */
+  failed: { artist: string; error: string }[];
 }
+
+/** A rejection of this one request. A refused token (401, 403) would fail every artist, so it is not one. */
+const isArtistError = (e: unknown): e is ListenBrainzError =>
+  e instanceof ListenBrainzError && e.status >= 400 && e.status < 500 && e.status !== 401 && e.status !== 403;
 
 /** An artist's MBID: a hand-set override, else the cached lookup. */
 export function mbidOf(state: State, artist: string): string | null {
@@ -24,7 +30,8 @@ export function mbidOf(state: State, artist: string): string | null {
 /**
  * Bring `state` up to date: resolve artists that have no fresh answer, then fetch similar-artist
  * lists that are missing or stale. Mutates `state` and calls `save` after every network call, so a
- * dropped connection keeps what was done. Any request error aborts the crawl and propagates.
+ * dropped connection keeps what was done. A 4xx for one artist is recorded and the crawl carries
+ * on; any other request error aborts it and propagates.
  */
 export async function crawl(
   samples: ArtistSample[],
@@ -35,10 +42,22 @@ export async function crawl(
 ): Promise<CrawlResult> {
   state.library = samples.map((s) => s.artist);
   let resolved = 0;
+  const failed: CrawlResult["failed"] = [];
+  const attempt = async <T>(artist: string, request: () => Promise<T>): Promise<{ value: T } | null> => {
+    try {
+      return { value: await request() };
+    } catch (e) {
+      if (!isArtistError(e)) throw e;
+      failed.push({ artist, error: e.message });
+      return null;
+    }
+  };
+
   for (const { artist, title } of samples) {
     if (artist in state.overrides || !title || !isStale(state.artists[artist]?.at, now)) continue;
-    const match = await lookupArtist(token, artist, title);
-    state.artists[artist] = { mbid: match?.mbid ?? null, at: now };
+    const match = await attempt(artist, () => lookupArtist(token, artist, title));
+    if (!match) continue;
+    state.artists[artist] = { mbid: match.value?.mbid ?? null, at: now };
     resolved++;
     await save(state);
   }
@@ -47,7 +66,10 @@ export async function crawl(
   const mbids = new Set(samples.map((s) => mbidOf(state, s.artist)).filter((m): m is string => !!m));
   for (const mbid of mbids) {
     if (!isStale(state.fetched[mbid], now)) continue;
-    state.graph[mbid] = await similarArtists(mbid);
+    const names = samples.filter((s) => mbidOf(state, s.artist) === mbid).map((s) => s.artist);
+    const list = await attempt(names.join(", "), () => similarArtists(mbid));
+    if (!list) continue;
+    state.graph[mbid] = list.value;
     state.fetched[mbid] = now;
     fetched++;
     await save(state);
@@ -56,6 +78,7 @@ export async function crawl(
   return {
     resolved,
     fetched,
+    failed,
     unresolved: samples.filter((s) => !mbidOf(state, s.artist)).map((s) => s.artist),
   };
 }

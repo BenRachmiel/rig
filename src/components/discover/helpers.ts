@@ -1,12 +1,42 @@
+/**
+ * Wrap a loader so only the newest call delivers its result or error; a slower, earlier one is
+ * dropped instead of overwriting it.
+ */
+export function latestOnly<A extends unknown[], T>(
+  load: (...args: A) => Promise<T>,
+  done: (value: T) => void,
+  failed: (error: unknown) => void,
+): (...args: A) => Promise<void> {
+  let newest = 0;
+  return (...args) => {
+    const call = ++newest;
+    return load(...args).then(
+      (value) => {
+        if (call === newest) done(value);
+      },
+      (error) => {
+        if (call === newest) failed(error);
+      },
+    );
+  };
+}
+
 /** "A, B, C +2": the first few artists that led to a pick. */
 export function becauseText(because: string[], shown = 3): string {
   const head = because.slice(0, shown).join(", ");
   return because.length > shown ? `${head} +${because.length - shown}` : head;
 }
 
+/** Whether saving under `name` would overwrite a cluster other than the one being edited. */
+export function nameTaken(clusters: Record<string, string[]>, editing: string | null, name: string): boolean {
+  const key = name.trim();
+  return key !== editing && Object.hasOwn(clusters, key);
+}
+
 /**
  * The cluster map after saving `members` under `name`. `editing` is the name the cluster had when
  * it was opened (null for a new one), so a rename replaces the old entry and does not copy it.
+ * Throws when the name belongs to another cluster.
  */
 export function saveCluster(
   clusters: Record<string, string[]>,
@@ -14,6 +44,7 @@ export function saveCluster(
   name: string,
   members: string[],
 ): Record<string, string[]> {
+  if (nameTaken(clusters, editing, name)) throw new Error(`A cluster named "${name.trim()}" already exists`);
   const next = { ...clusters };
   if (editing !== null) delete next[editing];
   next[name.trim()] = members;

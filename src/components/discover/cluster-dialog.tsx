@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { atLinkageFloor, deleteCluster, nextLinkage, saveCluster } from "@/components/discover/helpers";
+import { atLinkageFloor, deleteCluster, nameTaken, nextLinkage, saveCluster } from "@/components/discover/helpers";
 import { discoverApi, type Clusters } from "@/lib/discover-api";
 import type { Suggestion } from "@/lib/discover/suggest";
 
@@ -132,7 +132,9 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
       toast.success(`Saved "${name.trim()}"`);
       if (using) setSuggestions((list) => list && list.filter((x) => x !== using));
       setUsing(null);
-      pick(name.trim());
+      // Not pick(): `clusters` still lacks this one, and `members` already matches it
+      setEditing(name.trim());
+      setName(name.trim());
     }
   };
 
@@ -143,7 +145,12 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
     }
   };
 
-  const shown = library.filter((a) => a.toLowerCase().includes(filter.toLowerCase()));
+  const taken = nameTaken(clusters, editing === NEW ? null : editing, name);
+
+  // Members whose folder has gone are listed too, so they can be unticked.
+  const known = new Set(library);
+  const gone = [...members].filter((a) => !known.has(a));
+  const shown = [...gone, ...library].filter((a) => a.toLowerCase().includes(filter.toLowerCase()));
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -230,7 +237,8 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
         <div ref={editor} className="flex scroll-mt-2 flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label htmlFor="cluster-name">Name</Label>
-            <Input id="cluster-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Emo" />
+            <Input id="cluster-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Emo" aria-invalid={taken} />
+            {taken && <p className="text-xs text-destructive">A cluster with this name already exists.</p>}
           </div>
 
           <div className="flex flex-col gap-2">
@@ -241,6 +249,7 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
                 <label key={artist} className="flex items-center gap-2 text-sm py-1 min-w-0">
                   <Checkbox checked={members.has(artist)} onCheckedChange={(v) => toggle(artist, v === true)} />
                   <span className="truncate">{artist}</span>
+                  {!known.has(artist) && <span className="shrink-0 text-xs text-muted-foreground">not in library</span>}
                 </label>
               ))}
             </div>
@@ -251,7 +260,7 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
           <Button variant="destructive" disabled={editing === NEW || saving} onClick={remove}>
             Delete
           </Button>
-          <Button disabled={!name.trim() || members.size === 0 || saving} onClick={save}>
+          <Button disabled={!name.trim() || taken || members.size === 0 || saving} onClick={save}>
             {saving ? "Saving..." : "Save"}
           </Button>
         </div>

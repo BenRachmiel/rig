@@ -48,7 +48,12 @@ describe("buildReleaseSearchUrl", () => {
     expect(url).toContain("musicbrainz.org/ws/2/release");
     expect(url).toContain("fmt=json");
     expect(url).toContain("limit=5");
-    expect(url).toContain(encodeURIComponent("release:The Wall AND artist:Pink Floyd"));
+    expect(url).toContain(encodeURIComponent('release:"The Wall" AND artist:"Pink Floyd"'));
+  });
+
+  it("keeps a quote or backslash from ending the phrase", () => {
+    const query = new URL(buildReleaseSearchUrl("A\\", 'The "Best" Of', 1)).searchParams.get("query");
+    expect(query).toBe('release:"The \\"Best\\" Of" AND artist:"A\\\\"');
   });
 
   it("respects limit parameter", () => {
@@ -87,6 +92,16 @@ describe("fetchMusicBrainz", () => {
     await expect(
       fetchMusicBrainz("https://musicbrainz.org/ws/2/release?query=test"),
     ).rejects.toThrow("MusicBrainz returned 503");
+  });
+
+  it("puts a timeout on the request", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const mockFetch = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", mockFetch);
+
+    await fetchMusicBrainz("https://example.com");
+    expect(timeout).toHaveBeenCalledWith(15_000);
+    expect(mockFetch.mock.calls[0][1].signal).toBe(timeout.mock.results[0].value);
   });
 
   it("sends correct headers", async () => {

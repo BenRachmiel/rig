@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { ClusterDialog } from "@/components/discover/cluster-dialog";
+import { becauseText, latestOnly } from "@/components/discover/helpers";
 import { RecommendationList } from "@/components/discover/recommendation-list";
 import { ReviewDialog } from "@/components/discover/review-dialog";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,8 @@ import { cn } from "@/lib/utils";
 const WHOLE_LIBRARY = "__library__";
 const POLL_MS = 2000;
 
-const fail = (e: unknown) => toast.error(e instanceof Error ? e.message : "Request failed");
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : "Request failed");
+const fail = (e: unknown) => toast.error(messageOf(e));
 
 export default function DiscoverPage() {
   const [state, setState] = useState<RefreshState | null>(null);
@@ -24,15 +26,29 @@ export default function DiscoverPage() {
   const [library, setLibrary] = useState<string[]>([]);
   const [cluster, setCluster] = useState(WHOLE_LIBRARY);
   const [recs, setRecs] = useState<Recommendations | null>(null);
+  const [recsError, setRecsError] = useState<string | null>(null);
   const wasRunning = useRef(false);
+  // For callbacks that outlive a render, such as a toast's Undo.
+  const selected = useRef(WHOLE_LIBRARY);
 
-  const loadRecs = useCallback(
-    (name: string) =>
-      discoverApi
-        .recommendations(name === WHOLE_LIBRARY ? null : name)
-        .then(setRecs)
-        .catch(fail),
+  const fetchRecs = useMemo(
+    () =>
+      latestOnly(
+        discoverApi.recommendations,
+        (r) => {
+          setRecs(r);
+          setRecsError(null);
+        },
+        (e) => {
+          setRecsError(messageOf(e));
+          fail(e);
+        },
+      ),
     [],
+  );
+  const loadRecs = useCallback(
+    (name: string) => fetchRecs(name === WHOLE_LIBRARY ? null : name),
+    [fetchRecs],
   );
 
   const loadClusters = useCallback(
@@ -63,7 +79,12 @@ export default function DiscoverPage() {
   useEffect(() => {
     if (wasRunning.current && state && !state.running) {
       if (state.error) toast.error(`Refresh failed: ${state.error}`);
-      else toast.success(`Refresh complete: ${state.result?.fetched ?? 0} lists updated`);
+      else {
+        const failed = state.result?.failed ?? [];
+        const done = `Refresh complete: ${state.result?.fetched ?? 0} lists updated`;
+        if (!failed.length) toast.success(done);
+        else toast.warning(`${done}. Failed: ${becauseText(failed.map((f) => `${f.artist} (${f.error})`))}`);
+      }
       loadClusters();
       loadRecs(cluster);
     }
@@ -82,6 +103,7 @@ export default function DiscoverPage() {
   const choose = (name: string | null) => {
     if (!name) return;
     setCluster(name);
+    selected.current = name;
     loadRecs(name);
   };
 
@@ -99,7 +121,7 @@ export default function DiscoverPage() {
         onClick: () =>
           discoverApi
             .undismiss(item.mbid)
-            .then(() => loadRecs(cluster))
+            .then(() => loadRecs(selected.current))
             .catch(fail),
       },
     });
@@ -153,7 +175,9 @@ export default function DiscoverPage() {
         />
       </div>
 
-      {!recs ? (
+      {!recs && recsError ? (
+        <p role="alert" className="text-sm text-destructive">{recsError}</p>
+      ) : !recs ? (
         <Skeleton className="h-48 rounded-lg" />
       ) : state && state.library === 0 ? (
         <p className="text-sm text-muted-foreground">

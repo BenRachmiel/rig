@@ -1,8 +1,9 @@
 import { getState, refreshStatus, startRefresh } from "@/lib/discover/service";
 import { mbidOf } from "@/lib/discover/crawl";
 import { unmatchedArtists } from "@/lib/discover/overview";
+import { reportStateError } from "@/lib/discover/state-error";
 
-export async function GET() {
+export const GET = reportStateError(async () => {
   const state = await getState();
   const resolved = state.library.filter((a) => mbidOf(state, a)).length;
   const listsFetched = Object.keys(state.fetched).length;
@@ -14,7 +15,7 @@ export async function GET() {
     unmatched: unmatchedArtists(state),
     overrides: state.overrides,
   });
-}
+});
 
 export async function POST() {
   try {
