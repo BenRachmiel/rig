@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Compass, Home, Library, Headphones, KeyRound, Menu, Settings } from "lucide-react";
+import { AudioLines, Compass, Home, Library, Headphones, KeyRound, Menu, Settings } from "lucide-react";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -14,6 +14,7 @@ const nav = [
   { href: "/library", label: "Library", icon: Library },
   { href: "/reverb", label: "Reverb", icon: Headphones },
   { href: "/discover", label: "Discover", icon: Compass },
+  { href: "/listening", label: "Listening", icon: AudioLines },
   { href: "/credentials", label: "Keys", icon: KeyRound },
 ] as const;
 
