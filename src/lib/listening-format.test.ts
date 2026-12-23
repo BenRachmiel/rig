@@ -41,6 +41,7 @@ describe("formatBucket", () => {
 
   it("formats months, with the year when long", () => {
     expect(formatBucket("2026-12", "month")).toBe("Dec");
+    expect(formatBucket("2026-01", "month")).toBe("Jan '26");
     expect(formatBucket("2026-12", "month", true)).toBe("December 2026");
   });
 });

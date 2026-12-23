@@ -27,7 +27,9 @@ export function formatBucket(bucket: string, kind: "day" | "month", long = false
   const date = new Date(kind === "day" ? `${bucket}T00:00:00Z` : `${bucket}-01T00:00:00Z`);
   const fmt = (o: Intl.DateTimeFormatOptions) => date.toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
   if (kind === "day") return long ? fmt({ weekday: "short", month: "short", day: "numeric" }) : fmt({ month: "short", day: "numeric" });
-  return long ? fmt({ month: "long", year: "numeric" }) : fmt({ month: "short" });
+  if (long) return fmt({ month: "long", year: "numeric" });
+  // January carries the year, so a chart spanning several can be read
+  return date.getUTCMonth() === 0 ? `${fmt({ month: "short" })} '${fmt({ year: "2-digit" })}` : fmt({ month: "short" });
 }
 
 export function peakHour(byHour: number[]): number | null {
