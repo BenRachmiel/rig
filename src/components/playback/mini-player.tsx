@@ -5,11 +5,13 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { Play, Pause, X } from "lucide-react";
 import { usePlaybackStore } from "@/stores/playback-store";
+import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { MiniOscilloscope } from "./mini-oscilloscope";
 
 export function MiniPlayer() {
   const pathname = usePathname();
+  const { end } = useReverbSession();
   const isMobile = useMediaQuery("(max-width: 860px)");
   const track = usePlaybackStore((s) => s.track);
   const isPlaying = usePlaybackStore((s) => s.isPlaying);
@@ -22,12 +24,6 @@ export function MiniPlayer() {
     const { controls } = usePlaybackStore.getState();
     if (isPlaying) controls.pause();
     else controls.resume();
-  };
-
-  const handleClose = () => {
-    const { controls } = usePlaybackStore.getState();
-    controls.stop();
-    usePlaybackStore.getState().clearPlayback();
   };
 
   return (
@@ -71,7 +67,7 @@ export function MiniPlayer() {
             {isPlaying ? <Pause className="size-4" /> : <Play className="size-4 ml-0.5" />}
           </button>
           <button
-            onClick={handleClose}
+            onClick={end}
             className="size-11 rounded-full flex items-center justify-center hover:bg-accent transition-colors opacity-50"
             aria-label="Stop and close player"
           >

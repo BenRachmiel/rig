@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { ReverbSessionProvider, useReverbSession } from "./reverb-session-context";
+import type { AudioEngineCallbacks } from "@/hooks/use-audio-engine";
+import { reverbApi } from "@/lib/reverb-api";
+import type { SongID3 } from "@/types/api";
+
+let path = "/reverb";
+vi.mock("next/navigation", () => ({ usePathname: () => path }));
+
+let callbacks: AudioEngineCallbacks;
+const engine = {
+  playClip: vi.fn(),
+  playAlbum: vi.fn(),
+  stop: vi.fn(),
+  setCallbacks: (c: AudioEngineCallbacks) => { callbacks = c; },
+  clearCallbacks: () => {},
+};
+vi.mock("@/contexts/playback-context", () => ({ usePlayback: () => engine }));
+
+const songs = ["1", "2", "3"].map((id) => ({ id, albumId: "a", duration: 200 })) as SongID3[];
+let root: Root;
+let session: ReturnType<typeof useReverbSession>;
+
+function Probe() {
+  session = useReverbSession();
+  return null;
+}
+const render = () => act(() => root.render(createElement(ReverbSessionProvider, null, createElement(Probe))));
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.clearAllMocks();
+  path = "/reverb";
+  vi.spyOn(reverbApi, "getRandomSongs").mockResolvedValue(songs);
+  root = createRoot(document.createElement("div"));
+  render();
+});
+afterEach(() => {
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
+});
+
+describe("ReverbSessionProvider", () => {
+  it("moves on to the next clip after the user leaves Reverb", async () => {
+    await act(async () => session.dispatch({ type: "RESTART" }));
+    path = "/library";
+    render();
+    act(() => callbacks.onClipEnd());
+    expect(engine.playClip).toHaveBeenCalledTimes(2);
+    expect(session.state.currentClip!.song.id).toBe("2");
+  });
+
+  it("ends the session, without starting clips, when an album finishes elsewhere", async () => {
+    vi.spyOn(reverbApi, "searchAlbum").mockResolvedValue({ song: songs } as never);
+    await act(async () => session.loadAlbum("A", "X", 0));
+    path = "/library";
+    render();
+    act(() => callbacks.onAlbumEnd());
+    expect(session.state.phase).toBe("idle");
+    expect(engine.playClip).not.toHaveBeenCalled();
+  });
+
+  it("drops a response that arrives after the session ended", async () => {
+    let finish!: (s: SongID3[]) => void;
+    vi.mocked(reverbApi.getRandomSongs).mockReturnValue(new Promise((r) => { finish = r; }));
+    act(() => session.dispatch({ type: "RESTART" }));
+    act(() => session.end());
+    await act(async () => finish(songs));
+    expect(session.state.phase).toBe("idle");
+    expect(engine.playClip).not.toHaveBeenCalled();
+  });
+});

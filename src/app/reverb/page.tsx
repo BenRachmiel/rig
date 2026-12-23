@@ -1,12 +1,10 @@
 "use client";
 
-import { Suspense, useReducer, useEffect, useCallback, useRef } from "react";
+import { Suspense, useEffect, useCallback, useRef } from "react";
 import { useSearchParams } from "next/navigation";
-import { reverbReducer, initialState } from "./reducer";
 import { usePlayback } from "@/contexts/playback-context";
-import { usePlaybackStore } from "@/stores/playback-store";
+import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useAudioReactivity } from "@/hooks/use-audio-reactivity";
-import { reverbApi } from "@/lib/reverb-api";
 import { ClipUI } from "@/components/reverb/clip-ui";
 import { AlbumUI } from "@/components/reverb/album-ui";
 import { ViewToggle } from "@/components/reverb/stage";
@@ -20,39 +18,11 @@ export default function ReverbPage() {
 }
 
 function ReverbPageInner() {
-  const [state, dispatch] = useReducer(reverbReducer, initialState);
-  const fetchingRef = useRef(false);
-
   const searchParams = useSearchParams();
   const engine = usePlayback();
+  const { state, dispatch, commit, loadAlbum, end } = useReverbSession();
   const reactivityRef = useAudioReactivity(engine.analyserNode);
-  const restoredRef = useRef(false);
-  const directLoadRef = useRef(false);
   const lastDirectParamsRef = useRef<string>("");
-
-  // Register Reverb-specific callbacks on mount, restore album if active, clean up on unmount
-  useEffect(() => {
-    engine.setCallbacks({
-      onClipEnd: () => dispatch({ type: "SKIP" }),
-      onCrossfadeStart: () => dispatch({ type: "SKIP" }),
-      onAlbumTrackChange: (index) => dispatch({ type: "TRACK_CHANGE", index }),
-      onAlbumEnd: () => {
-        engine.stop();
-        usePlaybackStore.getState().clearPlayback();
-        dispatch({ type: "ALBUM_FINISHED" });
-      },
-    });
-
-    // Restore the album view from a previous visit, playing or paused
-    const { reverbAlbum, mode } = usePlaybackStore.getState();
-    if (reverbAlbum && mode === "album") {
-      restoredRef.current = true;
-      dispatch({ type: "RESTORE", album: reverbAlbum, trackIndex: engine.albumTrackIndex });
-    }
-
-    return () => engine.clearCallbacks();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Direct album load from URL params (?artist=...&album=...)
   useEffect(() => {
@@ -68,114 +38,21 @@ function ReverbPageInner() {
     if (paramsKey === lastDirectParamsRef.current) return;
     lastDirectParamsRef.current = paramsKey;
 
-    // If something is already playing (restored or otherwise), stop it first
-    if (restoredRef.current || state.phase === "album" || state.phase === "clip") {
-      engine.stop();
-      usePlaybackStore.getState().clearPlayback();
-      restoredRef.current = false;
-    }
-
-    directLoadRef.current = true;
-    dispatch({ type: "DIRECT_ALBUM_LOADING" });
-    reverbApi
-      .searchAlbum(artist, album)
-      .then((found) => {
-        if (found) dispatch({ type: "DIRECT_ALBUM", album: found, startIndex });
-        else dispatch({ type: "ERROR", message: `Album "${album}" by "${artist}" not found` });
-      })
-      .catch((e) =>
-        dispatch({ type: "ERROR", message: e instanceof Error ? e.message : "Search failed" }),
-      );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams]);
-
-  // Fetch pool
-  const fetchPool = useCallback(async () => {
-    if (fetchingRef.current) return;
-    fetchingRef.current = true;
-    try {
-      const songs = await reverbApi.getRandomSongs(20);
-      dispatch({ type: "POOL_LOADED", songs });
-    } catch (e) {
-      dispatch({ type: "ERROR", message: e instanceof Error ? e.message : "Failed to fetch songs" });
-    } finally {
-      fetchingRef.current = false;
-    }
-  }, []);
-
-  useEffect(() => {
-    if (state.phase === "loading") fetchPool();
-  }, [state.phase, fetchPool]);
-
-  useEffect(() => {
-    if (state.needsRefill) fetchPool();
-  }, [state.needsRefill, fetchPool]);
-
-  useEffect(() => {
-    if (state.phase !== "clip" || !state.currentClip) return;
-    engine.playClip(state.currentClip);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.currentClip]);
-
-  useEffect(() => {
-    // Direct loads fetch via searchAlbum, not via currentClip.albumId
-    if (state.phase !== "album_loading" || !state.currentClip || directLoadRef.current) return;
-    const albumId = state.currentClip.song.albumId;
-    reverbApi
-      .getAlbum(albumId)
-      .then((album) => dispatch({ type: "ALBUM_LOADED", album }))
-      .catch((e) =>
-        dispatch({ type: "ERROR", message: e instanceof Error ? e.message : "Failed to load album" }),
-      );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.phase]);
-
-  useEffect(() => {
-    if (state.phase !== "album" || !state.album) return;
-    // Skip if restored from persisted state — audio is already playing
-    if (restoredRef.current) {
-      restoredRef.current = false;
-      return;
-    }
-    directLoadRef.current = false;
-    engine.playAlbum(state.album.song, state.albumTrackIndex);
-
-    const startSong = state.album.song[state.albumTrackIndex] ?? state.album.song[0];
-    usePlaybackStore.getState().startPlayback(
-      {
-        title: startSong?.title ?? state.album.name,
-        artist: state.album.artist,
-        album: state.album.name,
-      },
-      "album",
-      state.album,
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.album]);
-
-
+    loadAlbum(artist, album, startIndex);
+  }, [searchParams, loadAlbum]);
 
   const handlePauseToggle = useCallback(() => {
     if (engine.isPlaying) engine.pause();
     else engine.resume();
   }, [engine]);
 
-  const handleSkip = useCallback(() => dispatch({ type: "SKIP" }), []);
-  const handleBack = useCallback(() => dispatch({ type: "BACK" }), []);
-
-  const handleCommit = useCallback(() => {
-    engine.stop();
-    directLoadRef.current = false; // left set by a direct load that failed
-    dispatch({ type: "COMMIT" });
-  }, [engine]);
+  const handleSkip = useCallback(() => dispatch({ type: "SKIP" }), [dispatch]);
+  const handleBack = useCallback(() => dispatch({ type: "BACK" }), [dispatch]);
   const handleAbandon = useCallback(() => {
     engine.stop();
-    usePlaybackStore.getState().clearPlayback();
     dispatch({ type: "ABANDON_ALBUM" });
-  }, [engine]);
-  const handleRestart = useCallback(() => dispatch({ type: "RESTART" }), []);
-
-  const handleStart = handleRestart;
+  }, [engine, dispatch]);
+  const handleStart = useCallback(() => dispatch({ type: "RESTART" }), [dispatch]);
 
   return (
     <div
@@ -237,7 +114,7 @@ function ReverbPageInner() {
               progress={engine.progress}
               onSkip={handleSkip}
               onBack={handleBack}
-              onCommit={handleCommit}
+              onCommit={commit}
               onPauseToggle={handlePauseToggle}
               analyserNode={engine.analyserNode}
               clipGeneration={state.poolIndex}
@@ -272,7 +149,7 @@ function ReverbPageInner() {
         )}
 
         {/* Low pool indicator */}
-        {state.phase === "clip" && state.needsRefill && fetchingRef.current && (
+        {state.phase === "clip" && state.needsRefill && (
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
             <span className="text-[10px] tracking-widest uppercase opacity-50 animate-pulse">
               loading more...

@@ -29,7 +29,7 @@ export type ReverbAction =
   | { type: "TRACK_CHANGE"; index: number }
   | { type: "ALBUM_FINISHED" }
   | { type: "RESTART" }
-  | { type: "RESTORE"; album: AlbumWithSongsID3; trackIndex: number }
+  | { type: "RESET" }
   | { type: "ABANDON_ALBUM" }
   | { type: "DIRECT_ALBUM_LOADING" }
   | { type: "DIRECT_ALBUM"; album: AlbumWithSongsID3; startIndex?: number }
@@ -151,13 +151,8 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
       return { ...initialState, phase: "loading" };
     }
 
-    case "RESTORE": {
-      return {
-        ...initialState,
-        phase: "album",
-        album: action.album,
-        albumTrackIndex: action.trackIndex,
-      };
+    case "RESET": {
+      return initialState;
     }
 
     case "ABANDON_ALBUM": {

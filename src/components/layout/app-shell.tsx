@@ -7,6 +7,7 @@ import { NetBar } from "@/components/layout/net-bar";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { PlaybackProvider } from "@/contexts/playback-context";
+import { ReverbSessionProvider } from "@/contexts/reverb-session-context";
 import { MiniPlayer } from "@/components/playback/mini-player";
 import { SettingsSheet } from "@/components/layout/settings-sheet";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -80,19 +81,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <PlaybackProvider>
-      <NetBar />
-      <Sidebar />
-      <main
-        className={cn(
-          "flex-1 overflow-auto",
-          !isReverb && (miniPlayer ? "max-[861px]:pb-32" : "max-[861px]:pb-14"),
-        )}
-      >
-        {children}
-      </main>
-      <MiniPlayer />
-      <SettingsSheet />
-      <Toaster />
+      <ReverbSessionProvider>
+        <NetBar />
+        <Sidebar />
+        <main
+          className={cn(
+            "flex-1 overflow-auto",
+            !isReverb && (miniPlayer ? "max-[861px]:pb-32" : "max-[861px]:pb-14"),
+          )}
+        >
+          {children}
+        </main>
+        <MiniPlayer />
+        <SettingsSheet />
+        <Toaster />
+      </ReverbSessionProvider>
     </PlaybackProvider>
   );
 }

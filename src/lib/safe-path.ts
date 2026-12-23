@@ -16,7 +16,7 @@ function realPath(target: string): string {
   } catch (e) {
     const parent = path.dirname(target);
     if ((e as NodeJS.ErrnoException).code !== "ENOENT" || parent === target) throw e;
-    return path.join(realPath(parent), path.basename(target));
+    return path.join(/*turbopackIgnore: true*/ realPath(parent), path.basename(target));
   }
 }
 
