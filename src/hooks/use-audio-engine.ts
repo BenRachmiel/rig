@@ -8,6 +8,7 @@ import { reverbApi } from "@/lib/reverb-api";
 import { useSettingsStore } from "@/stores/settings-store";
 import { releaseBlobSrc } from "@/lib/blob-src";
 import { createListenTracker } from "@/lib/listen-tracker";
+import { queueScrobble, flushScrobbles } from "@/lib/scrobble-queue";
 import { clearPositionState, updatePositionState, useMediaSession, type NowPlaying } from "@/hooks/use-media-session";
 import { computeGainFromBuffer, fetchAudioBuffer, gainFromReplayGain, getStoredGain, measureGain, normCacheKey } from "@/lib/normalize";
 
@@ -86,6 +87,8 @@ async function startPlaying(el: HTMLAudioElement): Promise<boolean> {
 /** Result of loadTrack: "ok" to proceed, "stale" if superseded, "error" on failure. */
 type LoadResult = "ok" | "stale" | "error";
 
+const warnScrobble = (e: unknown) => console.warn("scrobble failed, will retry", e);
+
 export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   const cbRef = useRef(callbacks);
   useEffect(() => { cbRef.current = callbacks; });
@@ -105,8 +108,16 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
   /** Full-track playback only: clips are previews, not listens. */
   const listensRef = useRef(createListenTracker((songId, startedAt) => {
-    reverbApi.scrobble(songId, startedAt).catch((e) => console.warn("scrobble failed", e));
+    queueScrobble(songId, startedAt).catch(warnScrobble);
   }));
+
+  // Listens left over from a dropped connection or a closed app
+  useEffect(() => {
+    const flush = () => { flushScrobbles().catch(warnScrobble); };
+    flush();
+    window.addEventListener("online", flush);
+    return () => window.removeEventListener("online", flush);
+  }, []);
 
   const crossfadeFiredRef = useRef(false);
   const crossfadingRef = useRef(false);
