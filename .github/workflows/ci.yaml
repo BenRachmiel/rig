@@ -33,6 +33,19 @@ jobs:
       - name: Helm lint
         run: helm lint chart/rig
 
+      # helm lint does not check the rendered manifests against the Kubernetes schemas
+      - name: Validate manifests
+        run: |
+          set -o pipefail
+          helm template rig chart/rig \
+            --set oauthProxy.issuerURL=https://dex.example \
+            --set oauthProxy.clientID=rig \
+            --set oauthProxy.redirectURL=https://rig.example/oauth2/callback \
+            --set secrets.existingSecret=ci \
+            --set preamp.ui.enabled=false \
+            --set preamp.secrets.encryptionKey=ci |
+            docker run --rm -i ghcr.io/yannh/kubeconform:v0.7.0 -strict -ignore-missing-schemas -summary
+
       - uses: actions/setup-node@v5
         with:
           node-version: 26
