@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { RefreshCw } from "lucide-react";
 import { IssueTable } from "@/components/library/issue-table";
 import { IssueWizard } from "@/components/library/issue-wizard";
 import { preampApi } from "@/lib/preamp-api";
 import { reportError } from "@/lib/report-error";
+import { createLatest } from "@/lib/latest";
 import * as libraryApi from "@/lib/library-api";
 import type { Stats, IssuesResponse, LibraryEntry } from "@/types/api";
 
@@ -45,33 +46,40 @@ export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) 
   const [loadingIssue, setLoadingIssue] = useState(false);
   const [wizardIssue, setWizardIssue] = useState<IssueKey | null>(null);
 
+  const [claimFetch] = useState(createLatest);
+  // For handleSaved, which outlives the render it was made in
+  const shownIssue = useRef<IssueKey | null>(null);
+
   const fetchIssues = useCallback(async (type: IssueKey, offset: number) => {
+    const current = claimFetch();
     setLoadingIssue(true);
     try {
       const data = await preampApi.issues(type, 50, offset);
-      if (offset > 0 && issueData) {
-        setIssueData({
-          items: [...issueData.items, ...data.items] as typeof data.items,
-          total: data.total,
-        });
-      } else {
-        setIssueData(data);
-      }
+      if (!current()) return;
+      setIssueData((previous) =>
+        offset > 0 && previous
+          ? { items: [...previous.items, ...data.items] as typeof data.items, total: data.total }
+          : data,
+      );
       setIssueOffset(offset);
     } catch (e) {
-      reportError("Could not load issues")(e);
+      if (current()) reportError("Could not load issues")(e);
     } finally {
-      setLoadingIssue(false);
+      if (current()) setLoadingIssue(false);
     }
-  }, [issueData]);
+  }, [claimFetch]);
 
   const handleIssueClick = (key: IssueKey) => {
     if (activeIssue === key) {
+      shownIssue.current = null;
+      claimFetch();
+      setLoadingIssue(false);
       setActiveIssue(null);
       setIssueData(null);
       setIssueOffset(0);
       return;
     }
+    shownIssue.current = key;
     setActiveIssue(key);
     setIssueData(null);
     setIssueOffset(0);
@@ -93,8 +101,8 @@ export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) 
       }
     };
     await waitForRescan().catch(reportError("Could not read scan status"));
-    if (activeIssue) {
-      fetchIssues(activeIssue, 0);
+    if (shownIssue.current) {
+      fetchIssues(shownIssue.current, 0);
     }
     onStatsRefresh();
   };

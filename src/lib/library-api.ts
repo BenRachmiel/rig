@@ -69,10 +69,15 @@ export interface Relocation {
   files: string[];
 }
 
-/** Retag then move. Every destination is checked first, so a collision changes nothing. */
+type Tags = Record<string, string | number | null>;
+
+/**
+ * Retag then move. Every destination is checked first, so a collision changes nothing.
+ * `tags` may differ per file.
+ */
 export async function retagAndMove(
   relocations: Relocation[],
-  tags: Record<string, string | number | null>
+  tags: Tags | ((file: string) => Tags)
 ): Promise<void> {
   const claimed = new Set<string>();
   for (const { from, to } of relocations) {
@@ -83,7 +88,7 @@ export async function retagAndMove(
     claimed.add(to);
   }
   for (const { from, to, files } of relocations) {
-    for (const file of files) await writeTags(file, tags);
+    for (const file of files) await writeTags(file, typeof tags === "function" ? tags(file) : tags);
     if (from !== to) await moveEntry(from, to);
   }
 }
@@ -122,6 +127,28 @@ export async function musicbrainzLookup(
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   const data = await res.json();
   return data.results;
+}
+
+const SEARCH_PAGE = 500;
+
+/** preamp's id for the album with exactly this artist and name. */
+export async function findAlbumId(artist: string, album: string): Promise<string> {
+  for (let offset = 0; ; offset += SEARCH_PAGE) {
+    const params = new URLSearchParams({
+      query: album,
+      artistCount: "0",
+      songCount: "0",
+      albumCount: String(SEARCH_PAGE),
+      albumOffset: String(offset),
+    });
+    const res = await fetch(`/api/reverb/search3?${params}`);
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    const data: SubsonicResponse<{ searchResult3?: { album?: AlbumWithSongsID3[] } }> = await res.json();
+    const page = data["subsonic-response"].searchResult3?.album ?? [];
+    const match = page.find((a) => a.artist === artist && a.name === album);
+    if (match) return match.id;
+    if (page.length < SEARCH_PAGE) throw new Error(`"${album}" by ${artist} was not found`);
+  }
 }
 
 export async function searchLibrary(query: string): Promise<SearchResult> {

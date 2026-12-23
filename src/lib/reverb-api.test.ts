@@ -300,6 +300,24 @@ describe("reverbApi", () => {
       expect(result).toEqual(fullAlbum);
     });
 
+    it("does not return an unrelated album when nothing matches the name", async () => {
+      const searchFetch = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            "subsonic-response": {
+              status: "ok",
+              searchResult3: { album: [{ id: "a2", name: "Album (Deluxe)", artist: "Artist" }] },
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+      vi.stubGlobal("fetch", searchFetch);
+
+      expect(await reverbApi.searchAlbum("Artist", "Album")).toBeNull();
+      expect(searchFetch).toHaveBeenCalledTimes(1);
+    });
+
     it("returns null when no results", async () => {
       vi.stubGlobal(
         "fetch",

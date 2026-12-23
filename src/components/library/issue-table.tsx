@@ -15,7 +15,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import * as libraryApi from "@/lib/library-api";
-import { safePathSegment } from "@/lib/path-segment";
+import { AlbumLink } from "@/components/library/album-link";
+import { albumHref } from "@/lib/album-path";
+import { artistPath } from "@/lib/folder-name";
+import { isValidYear } from "@/lib/validate";
 import type { SongIssue, AlbumIssue } from "@/types/api";
 
 type IssueType = string;
@@ -92,9 +95,11 @@ function SongIssueTable({
     });
   };
 
+  const yearInvalid = (song: SongIssue) => !isValidYear(edits[song.path]?.year ?? "");
+
   const saveSong = async (song: SongIssue) => {
     const e = edits[song.path];
-    if (!e) return;
+    if (!e || yearInvalid(song)) return;
 
     const tags: Record<string, string | number | null> = {};
     for (const [k, v] of Object.entries(e)) {
@@ -110,10 +115,7 @@ function SongIssueTable({
       // For artist changes, also move the file
       let target = song.path;
       if (tags.artist && typeof tags.artist === "string" && tags.artist !== song.artist) {
-        // Replace only the first segment (artist dir) in the existing path
-        const parts = song.path.split("/");
-        parts[0] = safePathSegment(tags.artist);
-        target = parts.join("/");
+        target = artistPath(song.path, tags.artist);
       }
       await libraryApi.retagAndMove([{ from: song.path, to: target, files: [song.path] }], tags);
 
@@ -171,17 +173,19 @@ function SongIssueTable({
             <TableHead>Album</TableHead>
             <TableHead>Genre</TableHead>
             <TableHead className="w-20">Year</TableHead>
-            <TableHead className="w-16" />
+            <TableHead className="sticky right-0 w-16 bg-card" />
           </TableRow>
         </TableHeader>
         <TableBody>
-          {items.map((song) => (
+          {items.map((song) => {
+            // From the path, since folder names need not match the tags
+            const parts = song.path.split("/");
+            const artistHref = `/library/${encodeURIComponent(parts.length > 1 ? parts[0] : song.artist)}`;
+            const songAlbumHref = albumHref(song.path) ?? artistHref;
+            return (
             <TableRow key={song.path}>
               <TableCell className="font-medium">
-                <Link
-                  href={`/library/${encodeURIComponent(song.artist)}/${encodeURIComponent(song.album)}`}
-                  className="hover:underline"
-                >
+                <Link href={songAlbumHref} className="hover:underline">
                   {song.title}
                 </Link>
               </TableCell>
@@ -189,29 +193,25 @@ function SongIssueTable({
                 {isArtistType ? (
                   <Input
                     className="h-7 w-32"
+                    aria-label={`Artist of ${song.title}`}
                     defaultValue={song.artist}
                     onChange={(e) => setEdit(song.path, "artist", e.target.value)}
                   />
                 ) : (
-                  <Link
-                    href={`/library/${encodeURIComponent(song.artist)}`}
-                    className="hover:underline"
-                  >
+                  <Link href={artistHref} className="hover:underline">
                     {song.artist}
                   </Link>
                 )}
               </TableCell>
               <TableCell>
-                <Link
-                  href={`/library/${encodeURIComponent(song.artist)}/${encodeURIComponent(song.album)}`}
-                  className="hover:underline"
-                >
+                <Link href={songAlbumHref} className="hover:underline">
                   {song.album}
                 </Link>
               </TableCell>
               <TableCell>
                 <Input
                   className="h-7 w-32"
+                  aria-label={`Genre of ${song.title}`}
                   defaultValue={song.genre}
                   onChange={(e) => setEdit(song.path, "genre", e.target.value)}
                 />
@@ -219,17 +219,20 @@ function SongIssueTable({
               <TableCell>
                 <Input
                   className="h-7 w-16"
-                  type="number"
+                  inputMode="numeric"
+                  aria-label={`Year of ${song.title}`}
+                  aria-invalid={yearInvalid(song)}
                   defaultValue={song.year || ""}
                   onChange={(e) => setEdit(song.path, "year", e.target.value)}
                 />
               </TableCell>
-              <TableCell>
+              <TableCell className="sticky right-0 bg-card">
                 <Button
                   size="icon"
                   variant="ghost"
                   className="h-7 w-7"
-                  disabled={!isDirty(song) || saving.has(song.path)}
+                  aria-label={`Save ${song.title}`}
+                  disabled={!isDirty(song) || yearInvalid(song) || saving.has(song.path)}
                   onClick={() => saveSong(song)}
                 >
                   {saving.has(song.path) ? (
@@ -240,7 +243,8 @@ function SongIssueTable({
                 </Button>
               </TableCell>
             </TableRow>
-          ))}
+            );
+          })}
         </TableBody>
       </Table>
       {items.length < total && (
@@ -290,12 +294,7 @@ function AlbumIssueTable({
           {items.map((album) => (
             <TableRow key={`${album.artist}/${album.name}`}>
               <TableCell className="font-medium">
-                <Link
-                  href={`/library/${encodeURIComponent(album.artist)}/${encodeURIComponent(album.name)}`}
-                  className="hover:underline"
-                >
-                  {album.name}
-                </Link>
+                <AlbumLink artist={album.artist} album={album.name} />
               </TableCell>
               <TableCell>
                 <Link

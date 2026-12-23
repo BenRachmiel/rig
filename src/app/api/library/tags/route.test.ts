@@ -164,6 +164,11 @@ describe("PATCH /api/library/tags", () => {
     expect(await readFile(path)).toEqual(broken);
   });
 
+  it.each(["19a", 19.5, -1, 12345, true])("rejects the year %j without touching the file", async (year) => {
+    expect((await patch("track.mp3", { year })).status).toBe(400);
+    expect(await readFile(path)).toEqual(Buffer.concat([original, AUDIO]));
+  });
+
   it("returns 400 when file or tags is missing", async () => {
     expect((await patch("track.mp3")).status).toBe(400);
   });

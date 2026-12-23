@@ -68,6 +68,18 @@ describe("GET /api/library/browse", () => {
     expect(body.entries[0].name).toBe("visible.mp3");
   });
 
+  it("lists a dot-named folder that holds music, such as an artist starting with an ellipsis", async () => {
+    mockStat.mockResolvedValue({ isDirectory: () => true } as Stats);
+    mockReaddir
+      .mockResolvedValueOnce([dirent("...Trail of Dead", true), dirent(".trash", true)])
+      .mockResolvedValueOnce(["Source Tags/01.mp3"])
+      .mockResolvedValueOnce(["notes.txt"]);
+
+    const body = await (await GET(req("") as never)).json();
+
+    expect(body.entries.map((e: { name: string }) => e.name)).toEqual(["...Trail of Dead"]);
+  });
+
   it("filters non-audio files", async () => {
     mockStat.mockResolvedValue({ isDirectory: () => true } as Stats);
     mockReaddir.mockResolvedValue([

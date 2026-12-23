@@ -62,9 +62,11 @@ function ToggleGroup<T extends string>({
 }
 
 function Toggle({
+  label,
   checked,
   onChange,
 }: {
+  label: string;
   checked: boolean;
   onChange: (v: boolean) => void;
 }) {
@@ -72,14 +74,15 @@ function Toggle({
     <button
       role="switch"
       aria-checked={checked}
+      aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+      className={`relative inline-flex h-5 w-9 pointer-coarse:h-7 pointer-coarse:w-12 shrink-0 items-center rounded-full transition-colors ${
         checked ? "bg-primary" : "bg-muted"
       }`}
     >
       <span
-        className={`block size-3.5 rounded-full bg-background transition-transform ${
-          checked ? "translate-x-[18px]" : "translate-x-[3px]"
+        className={`block size-3.5 pointer-coarse:size-5 rounded-full bg-background transition-transform ${
+          checked ? "translate-x-[18px] pointer-coarse:translate-x-6" : "translate-x-[3px] pointer-coarse:translate-x-1"
         }`}
       />
     </button>
@@ -128,6 +131,7 @@ export function SettingsSheet() {
             <div className="flex items-center justify-between">
               <span className="text-sm">Volume normalization</span>
               <Toggle
+                label="Volume normalization"
                 checked={settings.normalizationEnabled}
                 onChange={(v) => set("normalizationEnabled", v)}
               />

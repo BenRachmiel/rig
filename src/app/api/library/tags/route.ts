@@ -79,12 +79,22 @@ async function untaggedMetadata(filePath: string): Promise<TagChanges> {
   };
 }
 
+/** Null or "" removes the frame; anything else has to be a year, or the old one is lost for junk. */
+function isYearValue(year: unknown): boolean {
+  if (year === undefined || year === null || year === "") return true;
+  return Number.isInteger(year) && (year as number) > 0 && (year as number) <= 9999;
+}
+
 export async function PATCH(request: NextRequest) {
   const body = await request.json();
   const { file, tags } = body as { file: string; tags: TagChanges };
 
   if (!file || !tags) {
     return Response.json({ error: "file and tags required" }, { status: 400 });
+  }
+
+  if (!isYearValue(tags.year)) {
+    return Response.json({ error: "year must be a whole number up to 9999" }, { status: 400 });
   }
 
   const resolved = resolveSafe(file);

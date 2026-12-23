@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Loader2,
   Upload,
@@ -21,8 +21,10 @@ import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import * as libraryApi from "@/lib/library-api";
-import { preampApi } from "@/lib/preamp-api";
-import { safePathSegment } from "@/lib/path-segment";
+import { albumCoverDir, albumFiles } from "@/lib/album-files";
+import { artistPath } from "@/lib/folder-name";
+import { createLatest } from "@/lib/latest";
+import { isValidYear } from "@/lib/validate";
 import { fetchAllIssues } from "@/lib/fetch-all-issues";
 import { reportError } from "@/lib/report-error";
 import type { SongIssue, AlbumIssue } from "@/types/api";
@@ -142,10 +144,32 @@ export function IssueWizard({
     ? (items as AlbumIssue[])[currentIndex]
     : undefined;
 
+  // A lookup still running belongs to the step it was started on
+  const [claimStep] = useState(createLatest);
+  const onStep = useRef<() => boolean>(() => false);
+
+  // Whether anything was written, so closing early still refreshes
+  const touched = useRef(false);
+
+  function resetFields() {
+    setGenre("");
+    setYear("");
+    setArtist("");
+    setArtistQuery("");
+    setSongFields([]);
+    setCoverFile(null);
+    setCoverPreview(null);
+    setMbCoverUrl(null);
+    setShowSuggestions(false);
+    setLookingUp(false);
+    setSearchingCover(false);
+  }
+
   // Everything up front: paging by offset skips entries as fixed ones drop off the list
   useEffect(() => {
     if (!open) return;
     let current = true;
+    touched.current = false;
     setCurrentIndex(0);
     setResolved(0);
     setItems([]);
@@ -170,6 +194,7 @@ export function IssueWizard({
 
   // Init fields when current item changes
   useEffect(() => {
+    onStep.current = claimStep();
     resetFields();
     if (variant === "song-metadata" && currentGroup) {
       setSongFields(
@@ -189,22 +214,19 @@ export function IssueWizard({
     }
   }, [itemKey, variant]);
 
-  function resetFields() {
-    setGenre("");
-    setYear("");
-    setArtist("");
-    setArtistQuery("");
-    setSongFields([]);
-    setCoverFile(null);
-    setCoverPreview(null);
-    setMbCoverUrl(null);
-    setShowSuggestions(false);
-  }
+  const close = () => {
+    if (touched.current) onComplete();
+    onOpenChange(false);
+  };
+
+  // Not while saving, or the refresh would run before the writes are done
+  const handleOpenChange = (next: boolean) => {
+    if (!next && !saving) close();
+  };
 
   const advance = () => {
     if (currentIndex + 1 >= stepCount) {
-      onComplete();
-      onOpenChange(false);
+      close();
       return;
     }
     setCurrentIndex(currentIndex + 1);
@@ -215,17 +237,16 @@ export function IssueWizard({
     if (!currentAlbum) return;
     setSaving(true);
     try {
-      const albumPath = `${safePathSegment(currentAlbum.artist)}/${safePathSegment(currentAlbum.name)}`;
-      const { entries } = await libraryApi.browse(albumPath);
-      const audioFiles = entries.filter((e) => e.type === "file");
+      const files = await albumFiles(currentAlbum.artist, currentAlbum.name);
 
       const tags: Record<string, string | number | null> = {};
       if (genre) tags.genre = genre;
       if (year) tags.year = parseInt(year, 10);
 
-      await Promise.all(audioFiles.map((file) => libraryApi.writeTags(file.path, tags)));
+      touched.current = true;
+      await Promise.all(files.map((file) => libraryApi.writeTags(file, tags)));
 
-      toast.success(`Updated ${audioFiles.length} tracks in "${currentAlbum.name}"`);
+      toast.success(`Updated ${files.length} tracks in "${currentAlbum.name}"`);
       setResolved((r) => r + 1);
       advance();
     } catch (err) {
@@ -237,23 +258,23 @@ export function IssueWizard({
 
   const saveAlbumArt = async () => {
     if (!currentAlbum) return;
-    const albumPath = `${safePathSegment(currentAlbum.artist)}/${safePathSegment(currentAlbum.name)}`;
 
     setSaving(true);
     try {
-      if (coverFile) {
-        await libraryApi.uploadCover(albumPath, coverFile);
-      } else if (mbCoverUrl) {
-        const res = await fetch(mbCoverUrl);
+      let file = coverFile;
+      if (!file && mbCoverUrl) {
+        // The preview is a thumbnail; keep a larger one
+        const res = await fetch(mbCoverUrl.replace(/front-250$/, "front-1200"));
         if (!res.ok) throw new Error("Failed to download cover");
-        const blob = await res.blob();
-        const file = new File([blob], "cover.jpg", { type: "image/jpeg" });
-        await libraryApi.uploadCover(albumPath, file);
-      } else {
+        file = new File([await res.blob()], "cover.jpg", { type: "image/jpeg" });
+      }
+      if (!file) {
         toast.error("No cover selected");
-        setSaving(false);
         return;
       }
+      const albumPath = await albumCoverDir(currentAlbum.artist, currentAlbum.name);
+      await libraryApi.uploadCover(albumPath, file);
+      touched.current = true;
       toast.success(`Cover added to "${currentAlbum.name}"`);
       setResolved((r) => r + 1);
       advance();
@@ -268,6 +289,7 @@ export function IssueWizard({
     if (!currentGroup) return;
     setSaving(true);
     try {
+      touched.current = true;
       await Promise.all(
         currentGroup.songs.map((song, i) => {
           const fields = songFields[i];
@@ -296,15 +318,13 @@ export function IssueWizard({
     setSaving(true);
     try {
       const newArtist = artist.trim();
-      await libraryApi.retagAndMove(
-        currentGroup.songs.map((song) => {
-          // Replace only the first segment (artist dir) in the existing path
-          const parts = song.path.split("/");
-          parts[0] = safePathSegment(newArtist);
-          return { from: song.path, to: parts.join("/"), files: [song.path] };
-        }),
-        { artist: newArtist },
-      );
+      const relocations = currentGroup.songs.map((song) => ({
+        from: song.path,
+        to: artistPath(song.path, newArtist),
+        files: [song.path],
+      }));
+      touched.current = true;
+      await libraryApi.retagAndMove(relocations, { artist: newArtist });
 
       toast.success(
         `Moved ${currentGroup.songs.length} tracks to "${newArtist}"`,
@@ -338,30 +358,34 @@ export function IssueWizard({
   // MusicBrainz metadata lookup for album
   const handleMbLookup = async () => {
     if (!currentAlbum) return;
+    const current = onStep.current;
     setLookingUp(true);
     try {
       const results = await libraryApi.musicbrainzLookup(
         currentAlbum.artist,
         currentAlbum.name,
       );
+      if (!current()) return;
       if (results.length > 0) {
         const best = results[0];
-        if (best.genre && !genre) setGenre(best.genre);
-        if (best.year && !year) setYear(best.year);
+        // Functional, so anything typed during the lookup wins
+        setGenre((typed) => typed || best.genre);
+        setYear((typed) => typed || best.year);
         toast.success("Filled from MusicBrainz");
       } else {
         toast.info("No results found on MusicBrainz");
       }
     } catch (err) {
-      toast.error(`MusicBrainz lookup failed: ${err}`);
+      if (current()) toast.error(`MusicBrainz lookup failed: ${err}`);
     } finally {
-      setLookingUp(false);
+      if (current()) setLookingUp(false);
     }
   };
 
   // MusicBrainz cover art lookup
   const handleMbCoverSearch = async () => {
     if (!currentAlbum) return;
+    const current = onStep.current;
     setSearchingCover(true);
     setMbCoverUrl(null);
     try {
@@ -369,6 +393,7 @@ export function IssueWizard({
         currentAlbum.artist,
         currentAlbum.name,
       );
+      if (!current()) return;
       if (result) {
         setMbCoverUrl(result.url);
         setCoverFile(null);
@@ -377,14 +402,16 @@ export function IssueWizard({
         toast.info("No cover art found on MusicBrainz");
       }
     } catch (err) {
-      toast.error(`Cover search failed: ${err}`);
+      if (current()) toast.error(`Cover search failed: ${err}`);
     } finally {
-      setSearchingCover(false);
+      if (current()) setSearchingCover(false);
     }
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Cleared so choosing the same file again still counts as a change
+    e.target.value = "";
     if (!file) return;
     setCoverFile(file);
     setCoverPreview(URL.createObjectURL(file));
@@ -416,7 +443,10 @@ export function IssueWizard({
         .slice(0, 5)
     : [];
 
+  const yearsValid = isValidYear(year) && songFields.every((f) => isValidYear(f.year));
+
   const canSave = () => {
+    if (!yearsValid) return false;
     switch (variant) {
       case "album-metadata":
         return genre.trim() !== "" || year.trim() !== "";
@@ -433,7 +463,7 @@ export function IssueWizard({
 
   if (loading) {
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="sm:max-w-lg">
           <div className="flex items-center justify-center py-12">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -445,7 +475,7 @@ export function IssueWizard({
 
   if (stepCount === 0) {
     return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{TITLES[variant]}</DialogTitle>
@@ -459,7 +489,7 @@ export function IssueWizard({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
         {/* Header */}
         <DialogHeader>
@@ -499,17 +529,20 @@ export function IssueWizard({
           {variant === "album-metadata" && (
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Genre</label>
+                <label htmlFor="wizard-genre" className="text-sm font-medium">Genre</label>
                 <Input
+                  id="wizard-genre"
                   value={genre}
                   onChange={(e) => setGenre(e.target.value)}
                   placeholder="e.g. Rock, Electronic, Jazz"
                 />
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Year</label>
+                <label htmlFor="wizard-year" className="text-sm font-medium">Year</label>
                 <Input
-                  type="number"
+                  id="wizard-year"
+                  inputMode="numeric"
+                  aria-invalid={!isValidYear(year)}
                   value={year}
                   onChange={(e) => setYear(e.target.value)}
                   placeholder="e.g. 2020"
@@ -618,6 +651,7 @@ export function IssueWizard({
                       <Input
                         className="h-7 flex-1"
                         placeholder="Genre"
+                        aria-label={`Genre of ${song.title}`}
                         value={songFields[i]?.genre ?? ""}
                         onChange={(e) =>
                           updateSongField(i, "genre", e.target.value)
@@ -625,8 +659,10 @@ export function IssueWizard({
                       />
                       <Input
                         className="h-7 w-20"
-                        type="number"
+                        inputMode="numeric"
                         placeholder="Year"
+                        aria-label={`Year of ${song.title}`}
+                        aria-invalid={!isValidYear(songFields[i]?.year ?? "")}
                         value={songFields[i]?.year ?? ""}
                         onChange={(e) =>
                           updateSongField(i, "year", e.target.value)
@@ -643,12 +679,13 @@ export function IssueWizard({
           {variant === "song-artist" && currentGroup && (
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium">Artist</label>
+                <label htmlFor="wizard-artist" className="text-sm font-medium">Artist</label>
                 <p className="text-xs text-muted-foreground">
                   Tags will be updated and files moved to the new artist folder.
                 </p>
                 <div className="relative">
                   <Input
+                    id="wizard-artist"
                     value={artist || artistQuery}
                     onChange={(e) => {
                       const val = e.target.value;

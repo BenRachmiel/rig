@@ -99,7 +99,7 @@ export const reverbApi = {
       (a) => a.artist.toLowerCase() === artist.toLowerCase() && a.name.toLowerCase() === album.toLowerCase(),
     ) ?? albums.find(
       (a) => a.name.toLowerCase() === album.toLowerCase(),
-    ) ?? albums[0] ?? null;
+    ) ?? null;
 
     if (!match) return null;
     // Fetch full album with songs

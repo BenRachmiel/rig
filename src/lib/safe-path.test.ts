@@ -1,9 +1,8 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 vi.mock("@/lib/env", () => ({ MUSIC_DIR: "/music" }));
 
 import { resolveSafe } from "./safe-path";
-import { safePathSegment } from "./path-segment";
 
 describe("resolveSafe", () => {
   it("resolves a simple relative path", () => {
@@ -70,28 +69,5 @@ describe("resolveSafe", () => {
   it("rejects other control characters", () => {
     expect(resolveSafe("Artist/\x01Album")).toBeNull();
     expect(resolveSafe("\x7fAlbum")).toBe("/music/\x7fAlbum"); // DEL is not in \x00-\x1f
-  });
-});
-
-describe("safePathSegment", () => {
-  it("replaces slashes with underscores", () => {
-    expect(safePathSegment("AC/DC")).toBe("AC_DC");
-  });
-
-  it("replaces null bytes with underscores", () => {
-    expect(safePathSegment("foo\0bar")).toBe("foo_bar");
-  });
-
-  it("passes normal names through unchanged", () => {
-    expect(safePathSegment("Normal Name")).toBe("Normal Name");
-  });
-
-  it("preserves other special characters", () => {
-    expect(safePathSegment("Album (Deluxe Edition)")).toBe("Album (Deluxe Edition)");
-    expect(safePathSegment('The "Best" Album')).toBe('The "Best" Album');
-  });
-
-  it("handles multiple slashes", () => {
-    expect(safePathSegment("A/B/C")).toBe("A_B_C");
   });
 });

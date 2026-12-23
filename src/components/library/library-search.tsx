@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Search, X, Music, Disc3, User } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import * as libraryApi from "@/lib/library-api";
 import { useLibraryStore } from "@/stores/library-store";
+import { reportError } from "@/lib/report-error";
 import type { SearchResult } from "@/lib/library-api";
 
 /** Shows `children` until something is typed. */
@@ -15,27 +16,33 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
   const setQuery = useLibraryStore((s) => s.setQuery);
   const [results, setResults] = useState<SearchResult | null>(null);
   const [searching, setSearching] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     if (!query.trim()) {
       setResults(null);
+      setSearching(false);
       return;
     }
 
-    clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(async () => {
+    let current = true;
+    const timer = setTimeout(async () => {
       setSearching(true);
       try {
-        setResults(await libraryApi.searchLibrary(query.trim()));
-      } catch {
+        const found = await libraryApi.searchLibrary(query.trim());
+        if (current) setResults(found);
+      } catch (e) {
+        if (!current) return;
         setResults(null);
+        reportError("Search failed")(e);
       } finally {
-        setSearching(false);
+        if (current) setSearching(false);
       }
     }, 300);
 
-    return () => clearTimeout(debounceRef.current);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
   }, [query]);
 
   const hasResults =
@@ -61,6 +68,7 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
             size="icon-xs"
             className="absolute right-1.5 top-1/2 -translate-y-1/2"
             onClick={() => setQuery("")}
+            aria-label="Clear search"
           >
             <X className="h-3.5 w-3.5" />
           </Button>

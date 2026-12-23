@@ -80,8 +80,9 @@ export function CreateCredentialDialog({ onCreated }: Props) {
     }
   };
 
+  // The secret is shown once, so a stray tap outside must not dismiss it
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
+    <Dialog open={open} onOpenChange={handleClose} disablePointerDismissal={result !== null}>
       <DialogTrigger render={<Button />}>
         New Credential
       </DialogTrigger>
@@ -104,6 +105,7 @@ export function CreateCredentialDialog({ onCreated }: Props) {
                   <Button
                     size="icon"
                     variant="outline"
+                    aria-label="Copy username"
                     onClick={() => {
                       navigator.clipboard.writeText(result.username);
                       toast.success("Username copied");
@@ -122,7 +124,7 @@ export function CreateCredentialDialog({ onCreated }: Props) {
                 <code className="flex-1 rounded-md bg-muted px-3 py-2 text-sm font-mono break-all select-all">
                   {result.secret}
                 </code>
-                <Button size="icon" variant="outline" onClick={handleCopy}>
+                <Button size="icon" variant="outline" onClick={handleCopy} aria-label={result.legacy_auth ? "Copy password" : "Copy API key"}>
                   <Copy className="h-4 w-4" />
                 </Button>
               </div>

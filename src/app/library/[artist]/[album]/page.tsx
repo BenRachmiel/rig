@@ -10,7 +10,10 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import * as libraryApi from "@/lib/library-api";
 import { reportError } from "@/lib/report-error";
-import { safePathSegment } from "@/lib/path-segment";
+import { artistFolder } from "@/lib/folder-name";
+import { artistChanges, type TaggedFile } from "@/lib/rename-artist";
+import { browseTracks } from "@/lib/browse-tracks";
+import { editTags, isValidEdit } from "@/lib/track-edits";
 import { AlbumHero } from "@/components/library/album-hero";
 import { AlbumBulkEditPanel } from "@/components/library/album-bulk-edit";
 import { TrackList } from "@/components/library/track-list";
@@ -23,6 +26,16 @@ export interface TrackWithTags {
   tags: TagData | null;
   edits: Record<string, string | number | null>;
   dirty: boolean;
+}
+
+function describeRename(
+  from: string,
+  { folder, total, changes }: { folder: string; total: number; changes: Map<string, unknown> },
+) {
+  const tags = `Tags change on ${changes.size} of ${total} track${total !== 1 ? "s" : ""}; other artists are left as they are.`;
+  return folder === from
+    ? `${tags} No files move. Continue?`
+    : `${tags} The whole album folder moves from "${from}" to "${folder}". Continue?`;
 }
 
 export default function AlbumPage({
@@ -50,7 +63,12 @@ export default function AlbumPage({
   const [renamingArtist, setRenamingArtist] = useState(false);
   const [newArtistName, setNewArtistName] = useState(artistName);
   const [changingArtist, setChangingArtist] = useState(false);
-  const [confirmingRename, setConfirmingRename] = useState(false);
+  // Worked out before asking, so the dialog can say what will change
+  const [renamePlan, setRenamePlan] = useState<{
+    folder: string;
+    total: number;
+    changes: ReturnType<typeof artistChanges>;
+  } | null>(null);
 
   const loadTracks = useCallback(async () => {
     setLoading(true);
@@ -99,7 +117,7 @@ export default function AlbumPage({
 
   // An empty box means "leave as is", not "clear on every track"
   const applyToAllTracks = (genre: string, year: string) => {
-    const fill = { ...(genre && { genre }), ...(year && { year: Number(year) }) };
+    const fill = { ...(genre && { genre }), ...(year && { year }) };
     if (Object.keys(fill).length === 0) return;
     setTracks((prev) =>
       prev.map((t) => ({ ...t, edits: { ...t.edits, ...fill }, dirty: true }))
@@ -109,13 +127,13 @@ export default function AlbumPage({
 
   const saveTrack = async (idx: number) => {
     const track = tracks[idx];
-    if (!track.dirty) return;
+    if (!track.dirty || !isValidEdit(track.edits)) return;
 
     const path = track.entry.path;
     setSaving((prev) => new Set(prev).add(path));
 
     try {
-      await libraryApi.writeTags(path, track.edits);
+      await libraryApi.writeTags(path, editTags(track.edits));
       toast.success(`Saved: ${track.entry.name}`);
       const tags = await libraryApi.readTags(path);
       setTracks((prev) =>
@@ -144,6 +162,7 @@ export default function AlbumPage({
   };
 
   const dirtyCount = tracks.filter((t) => t.dirty).length;
+  const editsValid = tracks.every((t) => isValidEdit(t.edits));
 
   const toggleEdit = () => {
     if (editing && dirtyCount > 0) {
@@ -167,29 +186,39 @@ export default function AlbumPage({
     setNewArtistName(artistName);
   };
 
-  const requestChangeArtist = () => {
+  const requestChangeArtist = async () => {
     const trimmed = newArtistName.trim();
     if (!trimmed || trimmed === artistName) {
       setRenamingArtist(false);
       setNewArtistName(artistName);
       return;
     }
-    setConfirmingRename(true);
+    setChangingArtist(true);
+    try {
+      const folder = artistFolder(trimmed);
+      // Subfolders move with the album, so their tracks are retagged too
+      const files: TaggedFile[] = await Promise.all(
+        (await browseTracks(basePath)).map(async (path) => ({ path, tags: await libraryApi.readTags(path) })),
+      );
+      setRenamePlan({ folder, total: files.length, changes: artistChanges(files, artistName, trimmed) });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to read the album");
+    } finally {
+      setChangingArtist(false);
+    }
   };
 
   const changeArtist = async () => {
+    if (!renamePlan) return;
     const trimmed = newArtistName.trim();
-    // Checked up front so an album is never left half retagged
-    if (tracks.some((t) => !t.entry.name.toLowerCase().endsWith(".mp3"))) {
-      toast.error("Renaming needs an all-MP3 album");
-      return;
-    }
+    const { folder, changes } = renamePlan;
     setChangingArtist(true);
     try {
-      const safeName = safePathSegment(trimmed);
-      const target = `${safeName}/${albumName}`;
-      const files = tracks.map((t) => t.entry.path);
-      await libraryApi.retagAndMove([{ from: basePath, to: target, files }], { artist: trimmed });
+      const target = `${folder}/${albumName}`;
+      await libraryApi.retagAndMove(
+        [{ from: basePath, to: target, files: [...changes.keys()] }],
+        (file) => changes.get(file)!,
+      );
       if (target === basePath) {
         // Same folder, so the route does not change: reload in place
         toast.success(`Retagged album as "${trimmed}"`);
@@ -200,7 +229,7 @@ export default function AlbumPage({
       }
       toast.success(`Moved album to "${trimmed}"`);
       router.replace(
-        `/library/${encodeURIComponent(safeName)}/${encodeURIComponent(albumName)}`
+        `/library/${encodeURIComponent(folder)}/${encodeURIComponent(albumName)}`
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to change artist");
@@ -233,6 +262,7 @@ export default function AlbumPage({
         editing={editing}
         onToggleEdit={toggleEdit}
         dirtyCount={dirtyCount}
+        saveDisabled={!editsValid || saving.size > 0}
         onSaveAll={saveAll}
         initialGenre={initialGenre}
         initialYear={initialYear}
@@ -253,6 +283,7 @@ export default function AlbumPage({
             }}
             className="h-8 text-sm max-w-xs"
             placeholder="New artist name"
+            aria-label="New artist name"
             autoFocus
             disabled={changingArtist}
           />
@@ -315,10 +346,10 @@ export default function AlbumPage({
       )}
 
       <ConfirmDialog
-        open={confirmingRename}
-        onOpenChange={setConfirmingRename}
+        open={renamePlan !== null}
+        onOpenChange={(open) => !open && setRenamePlan(null)}
         title="Rename artist"
-        description={`This will move files on disk from "${artistName}" to "${newArtistName.trim()}". Continue?`}
+        description={renamePlan ? describeRename(artistName, renamePlan) : ""}
         confirmLabel="Rename"
         variant="default"
         onConfirm={changeArtist}

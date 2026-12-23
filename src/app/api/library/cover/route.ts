@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { randomBytes } from "node:crypto";
 import { resolveSafe } from "@/lib/safe-path";
 import { imageType } from "@/lib/image-type";
 import { triggerRescan } from "@/lib/server-helpers";
@@ -89,7 +90,15 @@ export async function POST(request: NextRequest) {
     if (image.size > MAX_COVER_BYTES) return Response.json({ error: "Image too large" }, { status: 413 });
     const buffer = Buffer.from(await image.arrayBuffer());
     if (!imageType(buffer)) return Response.json({ error: "Not a JPEG, PNG or WebP image" }, { status: 400 });
-    await fs.writeFile(path.join(resolved, "cover.jpg"), buffer);
+    // Renamed into place, so a failed write cannot leave half a cover
+    const tmpPath = path.join(resolved, `.rig-cover-${randomBytes(8).toString("hex")}.tmp`);
+    try {
+      await fs.writeFile(tmpPath, buffer);
+      await fs.rename(tmpPath, path.join(resolved, "cover.jpg"));
+    } catch (e) {
+      await fs.rm(tmpPath, { force: true });
+      throw e;
+    }
 
     // Trigger Preamp rescan
     triggerRescan();

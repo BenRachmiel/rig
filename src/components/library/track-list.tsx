@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Play, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { isValidYear } from "@/lib/validate";
+import { isValidEdit } from "@/lib/track-edits";
 import { formatTime } from "@/lib/utils";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
 
@@ -38,11 +38,12 @@ export function TrackList({
       <div className="rounded-lg border divide-y">
         {tracks.map((track, idx) => {
           const yearVal = String(getVal(track, "year") ?? "");
-          const yearInvalid = !isValidYear(yearVal);
+          const yearInvalid = !isValidEdit(track.edits);
+          const name = String(getVal(track, "title") || track.entry.name);
           return (
             <div
               key={track.entry.path}
-              className={`flex items-center gap-3 px-4 py-2.5 ${track.dirty ? "bg-accent/30" : ""}`}
+              className={`flex flex-wrap md:flex-nowrap items-center gap-2 md:gap-3 px-4 py-2.5 ${track.dirty ? "bg-accent/30" : ""}`}
             >
               <span className="w-8 text-right text-sm text-muted-foreground font-mono shrink-0">
                 {String(getVal(track, "track") ?? "")}
@@ -52,28 +53,28 @@ export function TrackList({
                 onChange={(e) => onUpdateField?.(idx, "title", e.target.value)}
                 className="h-7 text-sm flex-1 min-w-0"
                 placeholder="Title"
+                aria-label={`Title of ${name}`}
               />
+              {/* Breaks the row on a phone, so artist and genre get their own */}
+              <div className="order-1 basis-full md:hidden" />
               <Input
                 value={String(getVal(track, "artist") ?? "")}
                 onChange={(e) => onUpdateField?.(idx, "artist", e.target.value)}
-                className="h-7 text-sm w-[20%] hidden md:block"
+                className="h-7 text-sm order-1 flex-1 md:order-none md:flex-none md:w-[20%]"
                 placeholder="Artist"
+                aria-label={`Artist of ${name}`}
               />
               <Input
                 value={String(getVal(track, "genre") ?? "")}
                 onChange={(e) => onUpdateField?.(idx, "genre", e.target.value)}
-                className="h-7 text-sm w-[15%] hidden md:block"
+                className="h-7 text-sm order-1 flex-1 md:order-none md:flex-none md:w-[15%]"
                 placeholder="Genre"
+                aria-label={`Genre of ${name}`}
               />
               <Input
                 value={yearVal}
-                onChange={(e) =>
-                  onUpdateField?.(
-                    idx,
-                    "year",
-                    e.target.value ? Number(e.target.value) : null,
-                  )
-                }
+                onChange={(e) => onUpdateField?.(idx, "year", e.target.value)}
+                aria-label={`Year of ${name}`}
                 inputMode="numeric"
                 pattern="[0-9]{4}"
                 placeholder="Year"
@@ -86,6 +87,7 @@ export function TrackList({
                     size="icon"
                     className="h-7 w-7"
                     onClick={() => onSaveTrack?.(idx)}
+                    aria-label={`Save ${name}`}
                     disabled={
                       saving?.has(track.entry.path) || yearInvalid
                     }
@@ -109,7 +111,7 @@ export function TrackList({
         return (
           <Link
             key={track.entry.path}
-            href={`/reverb?artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}&track=${idx + 1}`}
+            href={`/reverb?artist=${encodeURIComponent(track.tags?.artist ?? artistName)}&album=${encodeURIComponent(track.tags?.album ?? albumName)}&track=${idx + 1}`}
             className="group flex items-center gap-3 px-4 py-2.5 pointer-coarse:py-3.5 transition-colors hover:bg-accent"
             title="Play in Reverb"
           >

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import * as libraryApi from "@/lib/library-api";
 import { reportError } from "@/lib/report-error";
+import { artistFolderFor } from "@/lib/artist-folder";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryEntry } from "@/types/api";
 
@@ -18,11 +19,16 @@ export default function ArtistPage({
   const artistName = decodeURIComponent(artist);
   const [albums, setAlbums] = useState<LibraryEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  // Links made from tags, such as search results, need not spell the folder the same way
+  const [folder, setFolder] = useState(artistName);
 
   useEffect(() => {
-    libraryApi
-      .browse(artistName)
-      .then((r) => setAlbums(r.entries.filter((e) => e.type === "directory")))
+    artistFolderFor(artistName)
+      .then(async (found) => {
+        const { entries } = await libraryApi.browse(found);
+        setFolder(found);
+        setAlbums(entries.filter((e) => e.type === "directory"));
+      })
       .catch(reportError("Could not load albums"))
       .finally(() => setLoading(false));
   }, [artistName]);
@@ -56,7 +62,7 @@ export default function ArtistPage({
         {albums.map((album) => (
           <Link
             key={album.path}
-            href={`/library/${encodeURIComponent(artistName)}/${encodeURIComponent(album.name)}`}
+            href={`/library/${encodeURIComponent(folder)}/${encodeURIComponent(album.name)}`}
             className="group flex flex-col rounded-lg border bg-card hover:bg-accent transition-colors overflow-hidden"
           >
             <div className="aspect-square bg-muted relative">

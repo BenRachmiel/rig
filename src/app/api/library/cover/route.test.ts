@@ -31,6 +31,12 @@ describe("cover route", () => {
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
+  it("replaces the cover without leaving a temp file behind", async () => {
+    expect((await upload(jpeg, "image/jpeg")).status).toBe(200);
+    expect((await upload(jpeg, "image/jpeg")).status).toBe(200);
+    expect(await fs.readdir(path.join(dir, "album"))).toEqual(["cover.jpg"]);
+  });
+
   it("rejects markup claiming to be an image", async () => {
     expect((await upload("<script>alert(1)</script>", "image/png")).status).toBe(400);
   });

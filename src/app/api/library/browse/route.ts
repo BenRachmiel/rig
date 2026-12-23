@@ -3,10 +3,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { resolveSafe } from "@/lib/safe-path";
 import { MUSIC_DIR } from "@/lib/env";
-
-const AUDIO_EXTS = new Set([
-  ".mp3", ".flac", ".ogg", ".m4a", ".opus", ".wma", ".wav", ".aac",
-]);
+import { AUDIO_EXTS } from "@/lib/audio-ext";
+import { hasAudio } from "@/lib/has-audio";
 
 export async function GET(request: NextRequest) {
   const relativePath = request.nextUrl.searchParams.get("path") ?? "";
@@ -22,12 +20,16 @@ export async function GET(request: NextRequest) {
     }
 
     const dirents = await fs.readdir(resolved, { withFileTypes: true });
+    const listed = await Promise.all(
+      dirents.map(async (d) => {
+        const hidden = d.name.startsWith(".");
+        // An artist can start with dots; other dot folders are housekeeping
+        if (d.isDirectory()) return !hidden || hasAudio(path.join(resolved, d.name));
+        return !hidden && AUDIO_EXTS.has(path.extname(d.name).toLowerCase());
+      }),
+    );
     const entries = dirents
-      .filter((d) => {
-        if (d.name.startsWith(".")) return false;
-        if (d.isDirectory()) return true;
-        return AUDIO_EXTS.has(path.extname(d.name).toLowerCase());
-      })
+      .filter((_, i) => listed[i])
       .map((d) => ({
         name: d.name,
         type: d.isDirectory() ? ("directory" as const) : ("file" as const),

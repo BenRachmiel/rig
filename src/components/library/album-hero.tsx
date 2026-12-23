@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import * as libraryApi from "@/lib/library-api";
 import { rymSearchUrl } from "@/lib/links";
+import { reportError } from "@/lib/report-error";
 import { cn } from "@/lib/utils";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
 
@@ -24,6 +25,7 @@ interface AlbumHeroProps {
   editing: boolean;
   onToggleEdit: () => void;
   dirtyCount: number;
+  saveDisabled: boolean;
   onSaveAll: () => void;
   initialGenre: string;
   initialYear: string;
@@ -38,6 +40,7 @@ export function AlbumHero({
   editing,
   onToggleEdit,
   dirtyCount,
+  saveDisabled,
   onSaveAll,
   initialGenre,
   initialYear,
@@ -48,18 +51,23 @@ export function AlbumHero({
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // A string, so that typing in a tag field does not check the cover again
+  const embeddedPath = tracks[0]?.tags?.hasCover ? tracks[0].entry.path : null;
+  const tags = tracks.find((t) => t.tags)?.tags;
+
   useEffect(() => {
+    let current = true;
     const dirUrl = libraryApi.coverDirUrl(basePath);
-    fetch(dirUrl, { method: "HEAD" })
-      .then((r) => {
-        if (r.ok) {
-          setCoverSrc(dirUrl);
-        } else if (tracks.length > 0 && tracks[0].tags?.hasCover) {
-          setCoverSrc(libraryApi.coverUrl(tracks[0].entry.path));
-        }
-      })
-      .catch(() => {});
-  }, [basePath, tracks, coverKey]);
+    fetch(dirUrl, { method: "HEAD" }).then(
+      (r) => {
+        if (!current) return;
+        if (r.ok) setCoverSrc(dirUrl);
+        else setCoverSrc(embeddedPath && libraryApi.coverUrl(embeddedPath));
+      },
+      (e) => { if (current) reportError("Could not check for cover art")(e); },
+    );
+    return () => { current = false; };
+  }, [basePath, embeddedPath, coverKey]);
 
   const handleUpload = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -112,11 +120,13 @@ export function AlbumHero({
         )}
 
         <div className="flex flex-wrap items-center gap-2 mt-1.5">
-          <Link href={`/reverb?artist=${encodeURIComponent(artistName)}&album=${encodeURIComponent(albumName)}`}>
-            <Button size="sm">
-              <Headphones className="h-3.5 w-3.5 mr-1.5" />
-              Listen
-            </Button>
+          {/* By tag, which is what Reverb searches; folder names can differ */}
+          <Link
+            href={`/reverb?artist=${encodeURIComponent(tags?.artist ?? artistName)}&album=${encodeURIComponent(tags?.album ?? albumName)}`}
+            className={cn(buttonVariants({ size: "sm" }))}
+          >
+            <Headphones className="h-3.5 w-3.5 mr-1.5" />
+            Listen
           </Link>
 
           <Button
@@ -139,7 +149,7 @@ export function AlbumHero({
           </a>
 
           {editing && dirtyCount > 0 && (
-            <Button size="sm" onClick={onSaveAll}>
+            <Button size="sm" onClick={onSaveAll} disabled={saveDisabled}>
               <Save className="h-3.5 w-3.5 mr-1.5" />
               Save {dirtyCount}
             </Button>
@@ -156,7 +166,7 @@ export function AlbumHero({
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
-                <Button variant="ghost" size="icon" className="h-8 w-8" />
+                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="More actions" />
               }
             >
               <MoreHorizontal className="h-4 w-4" />
