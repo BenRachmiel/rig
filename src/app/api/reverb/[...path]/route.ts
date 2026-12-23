@@ -1,6 +1,13 @@
 import { PREAMP_ADMIN_URL, PREAMP_URL } from "@/lib/env";
+import { readLimited } from "@/lib/upstream";
 
 const COVER_MAX_AGE_S = 3600;
+
+/** What the UI calls. The shared key could otherwise reach the whole Subsonic API. */
+const ENDPOINTS = new Set([
+  "ping", "getRandomSongs", "getAlbum", "getAlbumList2", "getStarred2", "search3", "getLyricsBySongId",
+  "stream", "getCoverArt", "scrobble", "star", "unstar", "setRating",
+]);
 
 // The promise is cached, not the key, so concurrent first requests share one mint.
 // A second mint would delete the first one's credential.
@@ -73,6 +80,7 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
 
   // Only set f=json for metadata endpoints — stream/getCoverArt return binary
   const endpoint = path[0];
+  if (path.length !== 1 || !ENDPOINTS.has(endpoint)) return new Response("Unknown endpoint", { status: 404 });
   const binaryEndpoints = new Set(["stream", "getCoverArt", "download"]);
   if (!binaryEndpoints.has(endpoint)) {
     url.searchParams.set("f", "json");
@@ -85,11 +93,13 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
   const range = request.headers.get("range");
   if (range) upstreamHeaders.set("range", range);
 
-  const body = request.method !== "GET" && request.method !== "HEAD" ? await request.arrayBuffer() : undefined;
+  const hasBody = request.method !== "GET" && request.method !== "HEAD";
+  const body = hasBody ? await readLimited(request) : undefined;
+  if (body === null) return new Response("Request body too large", { status: 413 });
 
   const send = (key: string) => {
     url.searchParams.set("apiKey", key);
-    const target = `${PREAMP_URL}/rest/${path.join("/")}?${url.searchParams.toString()}`;
+    const target = `${PREAMP_URL}/rest/${endpoint}?${url.searchParams.toString()}`;
     return fetch(target, { method: request.method, headers: upstreamHeaders, body });
   };
 

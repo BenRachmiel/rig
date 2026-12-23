@@ -115,9 +115,11 @@ jobs:
 
       - name: Update sub-chart version from dispatch
         if: github.event_name == 'repository_dispatch'
+        # Through env, so a payload is data and never part of the script
+        env:
+          SOURCE: ${{ github.event.client_payload.source }}
+          VERSION: ${{ github.event.client_payload.chartVersion }}
         run: |
-          SOURCE="${{ github.event.client_payload.source }}"
-          VERSION="${{ github.event.client_payload.chartVersion }}"
           if [ "$SOURCE" = "preamp" ]; then
             sed -i "/name: preamp/{n;s/version: .*/version: \"$VERSION\"/}" chart/rig/Chart.yaml
           fi

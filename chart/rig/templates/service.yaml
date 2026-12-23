@@ -11,9 +11,5 @@ spec:
       targetPort: oauth-proxy
       protocol: TCP
       name: http
-    - port: 3000
-      targetPort: http
-      protocol: TCP
-      name: rig
   selector:
     {{- include "rig.selectorLabels" . | nindent 4 }}

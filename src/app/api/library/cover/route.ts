@@ -2,17 +2,33 @@ import { NextRequest } from "next/server";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { resolveSafe } from "@/lib/safe-path";
+import { imageType } from "@/lib/image-type";
 import { triggerRescan } from "@/lib/server-helpers";
 
 const COVER_NAMES = ["cover.jpg", "cover.png", "folder.jpg"];
+/** Next truncates larger bodies once a proxy is in front of the route. */
+const MAX_COVER_BYTES = 9 * 1024 * 1024;
 
-async function findCoverFile(dir: string): Promise<{ path: string; mime: string } | null> {
+/** Cover bytes come from library files, so never let a browser run them as a page. */
+function imageResponse(data: Uint8Array<ArrayBuffer>) {
+  const type = imageType(data);
+  if (!type) return Response.json({ error: "No cover art" }, { status: 404 });
+  return new Response(data, {
+    headers: {
+      "content-type": type,
+      "cache-control": "private, max-age=3600",
+      "content-security-policy": "sandbox",
+      "x-content-type-options": "nosniff",
+    },
+  });
+}
+
+async function findCoverFile(dir: string): Promise<string | null> {
   for (const name of COVER_NAMES) {
-    const full = path.join(dir, name);
+    const full = path.join(/*turbopackIgnore: true*/ dir, name);
     try {
       await fs.access(full);
-      const mime = name.endsWith(".png") ? "image/png" : "image/jpeg";
-      return { path: full, mime };
+      return full;
     } catch {
       // not found, try next
     }
@@ -31,13 +47,7 @@ export async function GET(request: NextRequest) {
 
     const cover = await findCoverFile(resolved);
     if (cover) {
-      const data = await fs.readFile(cover.path);
-      return new Response(data, {
-        headers: {
-          "content-type": cover.mime,
-          "cache-control": "public, max-age=3600",
-        },
-      });
+      return imageResponse(await fs.readFile(/*turbopackIgnore: true*/ cover));
     }
     return Response.json({ error: "No cover art" }, { status: 404 });
   }
@@ -57,12 +67,7 @@ export async function GET(request: NextRequest) {
       return Response.json({ error: "No cover art" }, { status: 404 });
     }
 
-    return new Response(Buffer.from(picture.data), {
-      headers: {
-        "content-type": picture.format,
-        "cache-control": "public, max-age=3600",
-      },
-    });
+    return imageResponse(new Uint8Array(picture.data));
   } catch {
     return Response.json({ error: "Failed to read cover" }, { status: 500 });
   }
@@ -81,7 +86,9 @@ export async function POST(request: NextRequest) {
   if (!resolved) return Response.json({ error: "Invalid path" }, { status: 400 });
 
   try {
+    if (image.size > MAX_COVER_BYTES) return Response.json({ error: "Image too large" }, { status: 413 });
     const buffer = Buffer.from(await image.arrayBuffer());
+    if (!imageType(buffer)) return Response.json({ error: "Not a JPEG, PNG or WebP image" }, { status: 400 });
     await fs.writeFile(path.join(resolved, "cover.jpg"), buffer);
 
     // Trigger Preamp rescan
@@ -96,44 +103,3 @@ export async function POST(request: NextRequest) {
   }
 }
 
-export async function PUT(request: NextRequest) {
-  const formData = await request.formData();
-  const file = formData.get("file") as string;
-  const image = formData.get("image") as File;
-
-  if (!file || !image) {
-    return Response.json({ error: "file and image required" }, { status: 400 });
-  }
-
-  const resolved = resolveSafe(file);
-  if (!resolved) return Response.json({ error: "Invalid path" }, { status: 400 });
-
-  try {
-    const NodeID3 = await import("node-id3");
-    const buffer = Buffer.from(await image.arrayBuffer());
-
-    const tags = {
-      image: {
-        mime: image.type,
-        type: { id: 3, name: "front cover" as const },
-        description: "Cover",
-        imageBuffer: buffer,
-      },
-    };
-
-    const result = NodeID3.default.update(tags, resolved);
-    if (result !== true) {
-      return Response.json({ error: "Failed to embed cover" }, { status: 500 });
-    }
-
-    // Trigger Preamp rescan
-    triggerRescan();
-
-    return Response.json({ ok: true });
-  } catch (e) {
-    return Response.json(
-      { error: e instanceof Error ? e.message : "Failed" },
-      { status: 500 },
-    );
-  }
-}

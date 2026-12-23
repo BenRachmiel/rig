@@ -16,6 +16,7 @@ spec:
       labels:
         {{- include "rig.selectorLabels" . | nindent 8 }}
     spec:
+      automountServiceAccountToken: false
       securityContext:
         fsGroup: 1000
         seccompProfile:
@@ -35,6 +36,9 @@ spec:
               containerPort: 3000
               protocol: TCP
           env:
+            # Only oauth2-proxy, in the same pod, may reach rig: it has no auth of its own
+            - name: HOSTNAME
+              value: "127.0.0.1"
             - name: PREAMP_ADMIN_URL
               value: "http://preamp:4534"
             - name: PREAMP_URL
@@ -49,10 +53,13 @@ spec:
                   name: {{ include "rig.secretName" . }}
                   key: LISTENBRAINZ_TOKEN
                   optional: true
+          # exec, because the kubelet cannot reach a loopback listener
           readinessProbe:
-            httpGet:
-              path: /
-              port: http
+            exec:
+              command:
+                - node
+                - -e
+                - fetch("http://127.0.0.1:3000/").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))
             initialDelaySeconds: 5
             periodSeconds: 10
           resources:
@@ -91,6 +98,7 @@ spec:
             - --redirect-url={{ required "oauthProxy.redirectURL is required" .Values.oauthProxy.redirectURL }}
             - --cookie-name={{ .Values.oauthProxy.cookieName }}
             - --cookie-secure=true
+            - --cookie-samesite=lax
             # No --reverse-proxy: it trusts a client's X-Forwarded-Uri, which can match the /rest/ skip-auth routes
             - --pass-user-headers=true
             - --email-domain=*

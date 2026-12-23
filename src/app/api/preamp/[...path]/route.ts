@@ -1,5 +1,8 @@
 import { PREAMP_ADMIN_URL } from "@/lib/env";
 import { headers as getHeaders } from "next/headers";
+import { readLimited, upstreamPath } from "@/lib/upstream";
+
+const RESOURCES = new Set(["whoami", "credentials", "stats", "scan", "issues"]);
 
 async function proxy(
   request: Request,
@@ -7,7 +10,9 @@ async function proxy(
 ) {
   const { path } = await params;
   const url = new URL(request.url);
-  const target = `${PREAMP_ADMIN_URL}/admin/${path.join("/")}${url.search}`;
+  const safePath = upstreamPath(path);
+  if (safePath === null || !RESOURCES.has(path[0])) return new Response("Unknown endpoint", { status: 404 });
+  const target = `${PREAMP_ADMIN_URL}/admin/${safePath}${url.search}`;
 
   const incomingHeaders = await getHeaders();
   const headers = new Headers();
@@ -23,7 +28,9 @@ async function proxy(
   };
 
   if (request.method !== "GET" && request.method !== "HEAD") {
-    init.body = await request.text();
+    const body = await readLimited(request);
+    if (body === null) return new Response("Request body too large", { status: 413 });
+    init.body = body;
   }
 
   const upstream = await fetch(target, init);
