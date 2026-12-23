@@ -30,8 +30,6 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
   const sessionRef = useRef(0);
   const directLoadRef = useRef(false);
   const onReverb = usePathname().startsWith("/reverb");
-  const onReverbRef = useRef(onReverb);
-  useEffect(() => { onReverbRef.current = onReverb; }, [onReverb]);
 
   const { setCallbacks, clearCallbacks, stop } = engine;
 
@@ -51,15 +49,11 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
       onClipEnd: () => dispatch({ type: "SKIP" }),
       onCrossfadeStart: () => dispatch({ type: "SKIP" }),
       onAlbumTrackChange: (index) => dispatch({ type: "TRACK_CHANGE", index }),
-      onAlbumEnd: () => {
-        // Blind clips must not start by themselves while the user is elsewhere
-        if (!onReverbRef.current) return end();
-        stop();
-        dispatch({ type: "ALBUM_FINISHED" });
-      },
+      // A finished album just ends; clips start when asked for
+      onAlbumEnd: end,
     });
     return clearCallbacks;
-  }, [setCallbacks, clearCallbacks, stop, end]);
+  }, [setCallbacks, clearCallbacks, end]);
 
   const commit = useCallback(() => {
     stop();

@@ -27,7 +27,6 @@ export type ReverbAction =
   | { type: "COMMIT" }
   | { type: "ALBUM_LOADED"; album: AlbumWithSongsID3 }
   | { type: "TRACK_CHANGE"; index: number }
-  | { type: "ALBUM_FINISHED" }
   | { type: "RESTART" }
   | { type: "RESET" }
   | { type: "ABANDON_ALBUM" }
@@ -133,22 +132,6 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
     case "TRACK_CHANGE": {
       if (state.phase !== "album") return state;
       return { ...state, albumTrackIndex: action.index };
-    }
-
-    case "ALBUM_FINISHED": {
-      if (state.phase !== "album") return state;
-      // Return to clip mode if we have pool songs, otherwise restart
-      if (state.pool.length > 0 && state.poolIndex < state.pool.length) {
-        const clip = makeClip(state.pool[state.poolIndex]);
-        return {
-          ...state,
-          phase: "clip",
-          currentClip: clip,
-          album: null,
-          albumTrackIndex: 0,
-        };
-      }
-      return { ...initialState, phase: "loading" };
     }
 
     case "RESET": {

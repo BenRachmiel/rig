@@ -63,10 +63,10 @@ describe("ReverbSessionProvider", () => {
     expect(session.state.phase).toBe("album");
   });
 
-  it("ends the session, without starting clips, when an album finishes elsewhere", async () => {
+  it.each(["/reverb", "/library"])("ends the session, without starting clips, when an album finishes on %s", async (at) => {
     vi.spyOn(reverbApi, "searchAlbum").mockResolvedValue({ song: songs } as never);
     await act(async () => session.loadAlbum("A", "X", 0));
-    path = "/library";
+    path = at;
     render();
     act(() => callbacks.onAlbumEnd());
     expect(session.state.phase).toBe("idle");
