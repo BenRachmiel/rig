@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useEffectEvent } from "react";
 import {
   Loader2,
   Upload,
   Search,
   SkipForward,
   Save,
-  Image,
+  Image as ImageIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -193,7 +193,7 @@ export function IssueWizard({
   const itemKey = currentGroup?.key ?? (currentAlbum && `${currentAlbum.artist}/${currentAlbum.name}`);
 
   // Init fields when current item changes
-  useEffect(() => {
+  const initStep = useEffectEvent(() => {
     onStep.current = claimStep();
     resetFields();
     if (variant === "song-metadata" && currentGroup) {
@@ -212,7 +212,8 @@ export function IssueWizard({
       setArtist("");
       setArtistQuery("");
     }
-  }, [itemKey, variant]);
+  });
+  useEffect(() => initStep(), [itemKey, variant]);
 
   const close = () => {
     if (touched.current) onComplete();
@@ -587,7 +588,7 @@ export function IssueWizard({
               {!coverPreview && !mbCoverUrl && (
                 <div className="flex justify-center">
                   <div className="h-48 w-48 rounded-lg border-2 border-dashed flex items-center justify-center text-muted-foreground">
-                    <Image className="h-12 w-12" />
+                    <ImageIcon className="h-12 w-12" />
                   </div>
                 </div>
               )}

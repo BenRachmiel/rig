@@ -7,7 +7,11 @@ const eslintConfig = defineConfig([
   ...nextTs,
   {
     // Fetch-on-mount and reset-on-change effects are this app's data loading; it has no data layer
-    rules: { "react-hooks/set-state-in-effect": "off" },
+    rules: {
+      "react-hooks/set-state-in-effect": "off",
+      // next.config turns image optimisation off, so <Image> would add nothing
+      "@next/next/no-img-element": "off",
+    },
   },
   {
     // Test harnesses hand the hook under test out of the render

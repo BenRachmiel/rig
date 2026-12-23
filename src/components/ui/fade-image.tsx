@@ -13,7 +13,6 @@ export function FadeImage({ className, alt = "", ...props }: React.ComponentProp
   return (
     <>
       {state === "loading" && <Skeleton className="absolute inset-0 rounded-none" />}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         alt={alt}
         {...props}

@@ -141,7 +141,7 @@ export function ClipUI({
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [handleSkip, handleBack, handleCommit, onPauseToggle]);
+  }, [handleSkip, handleBack, handleCommit, onPauseToggle, dismissHints]);
 
   const elapsed = progress * CLIP_DURATION;
 

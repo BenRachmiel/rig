@@ -22,7 +22,6 @@ export function CoverArt({ albumId, name, size = 256, className }: Props) {
         {initialOf(name)}
       </span>
       {!failed && (
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={reverbApi.coverArtUrl(albumId, size)}
           alt=""

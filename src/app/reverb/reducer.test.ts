@@ -59,7 +59,6 @@ describe("makeClip", () => {
     const song = fakeSong({ duration: 240 });
     for (let i = 0; i < 50; i++) {
       const clip = makeClip(song);
-      const margin = song.duration * 0.25; // 60
       const maxStart = song.duration * 0.75 - CLIP_DURATION; // 150
       expect(clip.seekOffset).toBeGreaterThanOrEqual(0);
       expect(clip.seekOffset).toBeLessThanOrEqual(maxStart);

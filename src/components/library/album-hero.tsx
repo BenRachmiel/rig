@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
-import { ExternalLink, Headphones, Image, MoreHorizontal, Pencil, Save, Upload } from "lucide-react";
+import { ExternalLink, Headphones, Image as ImageIcon, MoreHorizontal, Pencil, Save, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -104,7 +104,7 @@ export function AlbumHero({
         />
       ) : (
         <div className="w-20 h-20 md:w-32 md:h-32 rounded-lg border bg-muted flex items-center justify-center shrink-0">
-          <Image className="h-6 w-6 text-muted-foreground" />
+          <ImageIcon className="h-6 w-6 text-muted-foreground" />
         </div>
       )}
 
