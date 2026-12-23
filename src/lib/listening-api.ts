@@ -29,9 +29,14 @@ export interface ListeningStats {
 /** Minutes east of UTC, as preamp expects (the opposite sign of getTimezoneOffset). */
 export const localTzMinutes = () => -new Date().getTimezoneOffset();
 
+/** IANA name, so that plays either side of a clock change land in the right hour. */
+export const localTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 export const listeningApi = {
-  get: async (range: ListeningRange, tz = localTzMinutes()): Promise<ListeningStats> => {
-    const res = await trackRequest(fetch(`/api/preamp/listening?range=${range}&tz=${tz}`));
+  get: async (range: ListeningRange, tz = localTzMinutes(), zone = localTimeZone()): Promise<ListeningStats> => {
+    // `tz` is all that older preamp builds read; `zone` wins where both are understood
+    const query = new URLSearchParams({ range, tz: String(tz), zone });
+    const res = await trackRequest(fetch(`/api/preamp/listening?${query}`));
     if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
     return res.json();
   },

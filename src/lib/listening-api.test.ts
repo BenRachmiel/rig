@@ -12,8 +12,8 @@ describe("listeningApi.get", () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(stats), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
 
-    const result = await listeningApi.get("30d", 120);
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/preamp/listening?range=30d&tz=120");
+    const result = await listeningApi.get("30d", 120, "Europe/Amsterdam");
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/preamp/listening?range=30d&tz=120&zone=Europe%2FAmsterdam");
     expect(result.totals.plays).toBe(stats.totals.plays);
   });
 
