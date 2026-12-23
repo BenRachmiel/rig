@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { escapeLucene, buildReleaseSearchUrl, fetchMusicBrainz } from "./musicbrainz";
+import { escapeLucene, buildReleaseSearchUrl, buildArtistSearchUrl, fetchMusicBrainz } from "./musicbrainz";
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -24,6 +24,21 @@ describe("escapeLucene", () => {
 
   it("escapes mixed content", () => {
     expect(escapeLucene("AC/DC (Live)")).toBe("AC\\/DC \\(Live\\)");
+  });
+});
+
+describe("buildArtistSearchUrl", () => {
+  it("searches the name as plain text, so aliases and native-script names are found", () => {
+    const url = buildArtistSearchUrl("Tatsuro Yamashita", 5);
+    expect(url).toContain("musicbrainz.org/ws/2/artist?");
+    expect(new URL(url).searchParams.get("query")).toBe("Tatsuro Yamashita");
+    expect(url).toContain("fmt=json");
+    expect(url).toContain("limit=5");
+  });
+
+  it("escapes special characters", () => {
+    const query = new URL(buildArtistSearchUrl("S.Kiyotaka & Omega Tribe", 5)).searchParams.get("query");
+    expect(query).toBe("S.Kiyotaka \\& Omega Tribe");
   });
 });
 

@@ -12,6 +12,7 @@ export async function GET() {
     resolved,
     listsFetched,
     unmatched: unmatchedArtists(state),
+    overrides: state.overrides,
   });
 }
 

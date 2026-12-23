@@ -11,10 +11,24 @@ export function buildReleaseSearchUrl(artist: string, album: string, limit: numb
   return `${MB_BASE}/release?query=${encodeURIComponent(query)}&fmt=json&limit=${limit}`;
 }
 
+/**
+ * Artist search by name. The query has no field prefix on purpose: the default search covers names,
+ * aliases and sort names, so "Tatsuro Yamashita" finds 山下達郎, which a phrase on `artist:` misses.
+ */
+export function buildArtistSearchUrl(name: string, limit: number): string {
+  return `${MB_BASE}/artist?query=${encodeURIComponent(escapeLucene(name))}&fmt=json&limit=${limit}`;
+}
+
+export class MusicBrainzError extends Error {
+  constructor(readonly status: number) {
+    super(`MusicBrainz returned ${status}`);
+  }
+}
+
 export async function fetchMusicBrainz(url: string): Promise<unknown> {
   const res = await fetch(url, {
     headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
   });
-  if (!res.ok) throw new Error(`MusicBrainz returned ${res.status}`);
+  if (!res.ok) throw new MusicBrainzError(res.status);
   return res.json();
 }

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { nextRequest } from "@/test-helpers";
 
 vi.mock("@/lib/env", async () => (await import("@/lib/discover/test-env")).env);
+vi.mock("@/lib/discover/artist-search", () => ({ searchArtists: vi.fn() }));
 vi.mock("@/lib/discover/listenbrainz", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/discover/listenbrainz")>()),
   lookupArtist: vi.fn(),
@@ -11,6 +12,7 @@ vi.mock("@/lib/discover/listenbrainz", async (importOriginal) => ({
 }));
 
 import { lookupArtist, RateLimited, similarArtists, topAlbums } from "@/lib/discover/listenbrainz";
+import { searchArtists } from "@/lib/discover/artist-search";
 import { addTrack, resetService, stateFile } from "@/lib/discover/test-env";
 import { emptyState, saveState, type State } from "@/lib/discover/store";
 import * as refresh from "./refresh/route";
@@ -19,10 +21,13 @@ import * as clusters from "./clusters/route";
 import * as dismiss from "./dismiss/route";
 import * as albums from "./albums/route";
 import * as suggestions from "./suggestions/route";
+import * as artistSearch from "./artist-search/route";
+import * as overrides from "./overrides/route";
 
 const lookup = vi.mocked(lookupArtist);
 const similar = vi.mocked(similarArtists);
 const top = vi.mocked(topAlbums);
+const search = vi.mocked(searchArtists);
 const row = (id: string, score = 100) => ({ artist_mbid: id, name: id, score });
 const json = (method: string, body: unknown) =>
   new Request("http://localhost/api", { method, body: JSON.stringify(body) });
@@ -331,5 +336,77 @@ describe("GET /api/discover/dismissed and unmatched artists", () => {
     const body = await (await refresh.GET()).json();
     expect(body.unmatched).toEqual(["Anri"]);
     expect(body.resolved).toBe(1);
+  });
+});
+
+describe("GET /api/discover/artist-search", () => {
+  const url = (q: string) => nextRequest(`http://localhost/api/discover/artist-search${q}`) as never;
+  const candidate = { mbid: "m1", name: "Anri", disambiguation: "Japanese singer", type: "Person", country: "JP", begin: "1961" };
+
+  it("returns candidates for a name", async () => {
+    search.mockResolvedValue([candidate]);
+    const res = await artistSearch.GET(url("?name=Anri"));
+    expect(await res.json()).toEqual({ candidates: [candidate] });
+    expect(search).toHaveBeenCalledWith("Anri");
+  });
+
+  it.each(["", "?name=", "?name=%20%20", `?name=${"x".repeat(121)}`])("rejects %j", async (q) => {
+    expect((await artistSearch.GET(url(q))).status).toBe(400);
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("answers 502 with the reason when MusicBrainz fails", async () => {
+    search.mockRejectedValue(new Error("MusicBrainz returned 503"));
+    const res = await artistSearch.GET(url("?name=Anri"));
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toBe("MusicBrainz returned 503");
+  });
+});
+
+describe("/api/discover/overrides", () => {
+  const MBID = "a74b1b7f-71a5-4011-9441-d0b5e4122711";
+
+  beforeEach(() =>
+    seed({ library: ["Anri", "Beach House"], artists: { Anri: { mbid: null, at: 1 }, "Beach House": { mbid: "m", at: 1 } } }),
+  );
+
+  it("matches an artist by hand, persists it, and it stops being unmatched", async () => {
+    const res = await overrides.PUT(json("PUT", { artist: "Anri", mbid: MBID }));
+    expect((await res.json()).overrides).toEqual({ Anri: MBID });
+    expect(saved().overrides).toEqual({ Anri: MBID });
+    const state = await (await refresh.GET()).json();
+    expect(state.unmatched).toEqual([]);
+    expect(state.overrides).toEqual({ Anri: MBID });
+  });
+
+  it("goes back to the automatic match on DELETE", async () => {
+    await overrides.PUT(json("PUT", { artist: "Anri", mbid: MBID }));
+    await overrides.DELETE(json("DELETE", { artist: "Anri" }));
+    expect(saved().overrides).toEqual({});
+    expect((await (await refresh.GET()).json()).unmatched).toEqual(["Anri"]);
+  });
+
+  it("is happy to remove an override that is not there", async () => {
+    expect((await overrides.DELETE(json("DELETE", { artist: "Anri" }))).status).toBe(200);
+  });
+
+  it.each([
+    ["no body", undefined],
+    ["a missing mbid", { artist: "Anri" }],
+    ["a malformed mbid", { artist: "Anri", mbid: "not-an-id" }],
+    ["a non-string artist", { artist: 5, mbid: MBID }],
+  ])("rejects %s", async (_label, body) => {
+    expect((await overrides.PUT(json("PUT", body))).status).toBe(400);
+    expect(saved().overrides).toEqual({});
+  });
+
+  it("rejects an artist that is not in the library", async () => {
+    const res = await overrides.PUT(json("PUT", { artist: "Ghost", mbid: MBID }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toContain("Ghost");
+  });
+
+  it("rejects a DELETE without an artist", async () => {
+    expect((await overrides.DELETE(json("DELETE", {}))).status).toBe(400);
   });
 });
