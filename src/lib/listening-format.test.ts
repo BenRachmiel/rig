@@ -1,0 +1,50 @@
+import { describe, it, expect } from "vitest";
+import { formatBucket, formatHour, formatListenTime, peakHour } from "./listening-format";
+
+describe("formatListenTime", () => {
+  it.each([
+    [0, "0 min"],
+    [20, "<1 min"],
+    [90, "2 min"],
+    [2700, "45 min"],
+    [3600, "1h"],
+    [45000, "12h 30m"],
+    [400000, "111h"],
+  ])("%is -> %s", (secs, want) => expect(formatListenTime(secs)).toBe(want));
+});
+
+describe("formatHour", () => {
+  it.each([
+    [0, "12 AM"],
+    [9, "9 AM"],
+    [12, "12 PM"],
+    [13, "1 PM"],
+    [23, "11 PM"],
+  ])("%i -> %s", (h, want) => expect(formatHour(h)).toBe(want));
+});
+
+describe("formatBucket", () => {
+  it("formats days without shifting across timezones", () => {
+    expect(formatBucket("2026-12-22", "day")).toBe("Dec 22");
+    expect(formatBucket("2026-01-01", "day")).toBe("Jan 1");
+    expect(formatBucket("2026-12-22", "day", true)).toBe("Tue, Dec 22");
+  });
+
+  it("formats months, with the year when long", () => {
+    expect(formatBucket("2026-12", "month")).toBe("Dec");
+    expect(formatBucket("2026-12", "month", true)).toBe("December 2026");
+  });
+});
+
+describe("peakHour", () => {
+  it("returns the busiest hour", () => {
+    const hours = Array<number>(24).fill(0);
+    hours[21] = 9;
+    hours[10] = 4;
+    expect(peakHour(hours)).toBe(21);
+  });
+
+  it("is null when nothing was played", () => {
+    expect(peakHour(Array<number>(24).fill(0))).toBeNull();
+  });
+});
