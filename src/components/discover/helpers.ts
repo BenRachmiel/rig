@@ -32,3 +32,11 @@ const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 export function parseMbid(text: string): string | null {
   return text.match(UUID)?.[0].toLowerCase() ?? null;
 }
+
+/** "Find more" loosens the grouping by this much each time, down to a floor where groups turn arbitrary. */
+const LINKAGE_STEP = 0.03;
+const LINKAGE_FLOOR = 0.04;
+
+export const nextLinkage = (used: number) => Math.max(LINKAGE_FLOOR, Math.round((used - LINKAGE_STEP) * 100) / 100);
+
+export const atLinkageFloor = (used: number) => used <= LINKAGE_FLOOR;

@@ -23,18 +23,25 @@ const dot = (a: Vec, b: Vec) => {
   return sum;
 };
 
+export interface SuggestOptions {
+  /** Merging stops below this similarity; lower finds looser groups. */
+  minLinkage?: number;
+  /** Library artists to leave out, such as ones already in a cluster. Their lists still count towards the IDF. */
+  exclude?: ReadonlySet<string>;
+}
+
 /**
  * Group library artists whose similar-artist lists overlap. Each artist becomes a vector over the
  * artists ListenBrainz relates it to, weighted as in `rank` (relative score times IDF, so hubs
  * count for little), and groups merge by average cosine similarity until they stop resembling each
  * other. Artists with no MBID or no similarity data are left out. Deterministic.
  */
-export function suggestClusters(state: State): Suggestion[] {
+export function suggestClusters(state: State, { minLinkage = MIN_LINKAGE, exclude }: SuggestOptions = {}): Suggestion[] {
   const lists = Object.values(state.graph).filter((l) => l.length > 0);
   const df = new Map<string, number>();
   for (const list of lists) for (const r of list) df.set(r.artist_mbid, (df.get(r.artist_mbid) ?? 0) + 1);
 
-  const names = [...state.library].sort((a, b) => a.localeCompare(b));
+  const names = state.library.filter((n) => !exclude?.has(n)).sort((a, b) => a.localeCompare(b));
   const artists: { name: string; vec: Vec }[] = [];
   for (const name of names) {
     const rows = state.graph[mbidOf(state, name) ?? ""];
@@ -66,7 +73,7 @@ export function suggestClusters(state: State): Suggestion[] {
         if (value > best.value) best = { value, i, j };
       }
     }
-    if (best.i < 0 || best.value < MIN_LINKAGE) break;
+    if (best.i < 0 || best.value < minLinkage) break;
     const { i, j } = best;
     groups[i] = [...groups[i], ...groups[j]];
     for (let k = 0; k < groups.length; k++) {

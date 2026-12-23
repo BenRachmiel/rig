@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { becauseText, deleteCluster, parseMbid, saveCluster } from "./helpers";
+import { atLinkageFloor, becauseText, deleteCluster, nextLinkage, parseMbid, saveCluster } from "./helpers";
 
 describe("becauseText", () => {
   it("lists a few artists in full", () => {
@@ -72,4 +72,21 @@ describe("parseMbid", () => {
       expect(parseMbid(text)).toBeNull();
     },
   );
+});
+
+describe("nextLinkage", () => {
+  it("loosens by a step each time and stops at the floor", () => {
+    expect([0.13, 0.1, 0.07, 0.04].map(nextLinkage)).toEqual([0.1, 0.07, 0.04, 0.04]);
+  });
+
+  it("does not drift from float rounding", () => {
+    let l = 0.13;
+    for (let i = 0; i < 3; i++) l = nextLinkage(l);
+    expect(l).toBe(0.04);
+  });
+
+  it("knows when it cannot go lower", () => {
+    expect(atLinkageFloor(0.04)).toBe(true);
+    expect(atLinkageFloor(0.07)).toBe(false);
+  });
 });

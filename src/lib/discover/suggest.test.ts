@@ -111,3 +111,37 @@ describe("suggestClusters", () => {
     expect(suggestClusters(state)).toEqual([]);
   });
 });
+
+describe("suggestClusters options", () => {
+  const twoScenes = () => build(scene("a", 3, ["x1", "x2", "x3"]), scene("b", 3, ["y1", "y2", "y3"]));
+
+  it("leaves out excluded artists and still groups the rest", () => {
+    const out = suggestClusters(twoScenes(), { exclude: new Set(["a0", "a1", "a2"]) });
+    expect(out.map((c) => [...c.members].sort())).toEqual([["b0", "b1", "b2"]]);
+  });
+
+  it("does not let an excluded artist back in through a looser setting", () => {
+    const out = suggestClusters(twoScenes(), { exclude: new Set(["a0"]), minLinkage: 0 });
+    expect(out.flatMap((c) => c.members)).not.toContain("a0");
+  });
+
+  it("finds looser, larger groups when asked to merge at a lower similarity", () => {
+    const strict = suggestClusters(twoScenes());
+    const loose = suggestClusters(twoScenes(), { minLinkage: 0 });
+    expect(strict).toHaveLength(2);
+    expect(loose).toHaveLength(1);
+    expect(loose[0].members).toHaveLength(6);
+  });
+
+  it("keeps the IDF of the whole graph when artists are excluded, so hubs stay discounted", () => {
+    const state = twoScenes();
+    const all = suggestClusters(state).map((c) => c.members.length);
+    const some = suggestClusters(state, { exclude: new Set(["b0"]) }).map((c) => c.members.length);
+    expect(all).toEqual([3, 3]);
+    expect(some).toEqual([3]);
+  });
+
+  it("ignores names that are not in the library", () => {
+    expect(suggestClusters(twoScenes(), { exclude: new Set(["nobody"]) })).toHaveLength(2);
+  });
+});

@@ -285,6 +285,8 @@ describe("GET /api/discover/albums", () => {
   });
 });
 
+const sreq = (q: string) => nextRequest(`http://localhost/api/discover/suggestions${q}`) as never;
+
 describe("GET /api/discover/suggestions", () => {
   it("returns clusters found among the library's artists", async () => {
     const list = (...ids: string[]) => ids.map((id) => row(id));
@@ -301,7 +303,7 @@ describe("GET /api/discover/suggestions", () => {
     }
     await seed({ library, artists, graph });
 
-    const body = await (await suggestions.GET()).json();
+    const body = await (await suggestions.GET(sreq(""))).json();
     expect(body.suggestions.map((s: { members: string[] }) => [...s.members].sort())).toEqual([
       ["a0", "a1", "a2"],
       ["b0", "b1", "b2"],
@@ -310,7 +312,64 @@ describe("GET /api/discover/suggestions", () => {
 
   it("returns an empty list before anything has been fetched", async () => {
     await seed({ library: ["A"] });
-    expect(await (await suggestions.GET()).json()).toEqual({ suggestions: [] });
+    expect(await (await suggestions.GET(sreq(""))).json()).toEqual({ suggestions: [], linkage: 0.13 });
+  });
+
+  describe("with options", () => {
+    beforeEach(async () => {
+      const artists: State["artists"] = {};
+      const graph: State["graph"] = {};
+      const library: string[] = [];
+      for (const [scene, shared] of [["a", ["x1", "x2", "x3"]], ["b", ["y1", "y2", "y3"]]] as const) {
+        for (let i = 0; i < 3; i++) {
+          const name = `${scene}${i}`;
+          library.push(name);
+          artists[name] = { mbid: `m-${name}`, at: 1 };
+          graph[`m-${name}`] = [...shared.map((id) => row(id)), row(`own-${name}`, 10)];
+        }
+      }
+      await seed({ library, artists, graph });
+    });
+
+    const names = async (q: string) =>
+      (await (await suggestions.GET(sreq(q))).json()).suggestions.map((s: { members: string[] }) => [...s.members].sort());
+
+    it("reports the linkage it used, the default when none is given", async () => {
+      expect((await (await suggestions.GET(sreq(""))).json()).linkage).toBe(0.13);
+      expect((await (await suggestions.GET(sreq("?linkage=0.07"))).json()).linkage).toBe(0.07);
+    });
+
+    it("leaves out artists named in skip", async () => {
+      expect(await names("?skip=a0&skip=a1&skip=a2")).toEqual([["b0", "b1", "b2"]]);
+    });
+
+    it("merges weakly related groups at a lower linkage", async () => {
+      // Both scenes share "z" (similarity about 0.08: apart by default, together when loosened); other lists keep its IDF above zero.
+      const artists: State["artists"] = {};
+      const graph: State["graph"] = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`bg${i}`, [row(`only-${i}`)]]));
+      const library: string[] = [];
+      for (const [scene, shared] of [["a", ["x1", "x2", "x3"]], ["b", ["y1", "y2", "y3"]]] as const) {
+        for (let i = 0; i < 3; i++) {
+          const name = `${scene}${i}`;
+          library.push(name);
+          artists[name] = { mbid: `m-${name}`, at: 1 };
+          graph[`m-${name}`] = [...shared.map((id) => row(id)), row("z")];
+        }
+      }
+      await seed({ library, artists, graph });
+
+      expect(await names("")).toHaveLength(2);
+      expect(await names("?linkage=0.02")).toHaveLength(1);
+    });
+
+    it.each(["abc", "0", "0.01", "0.51", "-1", "NaN"])("rejects linkage=%s", async (value) => {
+      expect((await suggestions.GET(sreq(`?linkage=${value}`))).status).toBe(400);
+    });
+
+    it("rejects an unreasonable number of skipped artists", async () => {
+      const many = Array.from({ length: 501 }, (_, i) => `skip=x${i}`).join("&");
+      expect((await suggestions.GET(sreq(`?${many}`))).status).toBe(400);
+    });
   });
 });
 

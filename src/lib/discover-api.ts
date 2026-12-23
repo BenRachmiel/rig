@@ -56,7 +56,14 @@ export const discoverApi = {
 
   albums: (mbid: string) => json<{ albums: TopAlbum[] }>(`/albums?mbid=${encodeURIComponent(mbid)}`).then((r) => r.albums),
 
-  suggestions: () => json<{ suggestions: Suggestion[] }>("/suggestions").then((r) => r.suggestions),
+  /** `linkage` loosens the grouping when lower; `skip` names library artists to leave out. */
+  suggestions: (opts: { linkage?: number; skip?: string[] } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.linkage !== undefined) q.set("linkage", String(opts.linkage));
+    for (const artist of opts.skip ?? []) q.append("skip", artist);
+    const query = q.toString();
+    return json<{ suggestions: Suggestion[]; linkage: number }>(`/suggestions${query && `?${query}`}`);
+  },
 
   dismissed: () => json<{ dismissed: DismissedItem[] }>("/dismiss").then((r) => r.dismissed),
 

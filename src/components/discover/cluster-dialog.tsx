@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Sparkles } from "lucide-react";
+import { useRef, useState } from "react";
+import { EyeOff, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { deleteCluster, saveCluster } from "@/components/discover/helpers";
+import { atLinkageFloor, deleteCluster, nextLinkage, saveCluster } from "@/components/discover/helpers";
 import { discoverApi, type Clusters } from "@/lib/discover-api";
 import type { Suggestion } from "@/lib/discover/suggest";
 
@@ -26,7 +26,7 @@ interface Props {
   onSaved: (clusters: Clusters) => void;
 }
 
-/** Create, edit or delete named sets of library artists to recommend from. */
+/** Create, edit or delete named sets of library artists to recommend from, with suggestions to start from. */
 export function ClusterDialog({ library, clusters, onSaved }: Props) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(NEW);
@@ -34,8 +34,14 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
   const [members, setMembers] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState("");
   const [saving, setSaving] = useState(false);
+
+  // Suggestions live only as long as this dialog does: hiding one is temporary.
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
+  const [hidden, setHidden] = useState<Suggestion[]>([]);
+  const [linkage, setLinkage] = useState<number | null>(null);
+  const [using, setUsing] = useState<Suggestion | null>(null);
   const [finding, setFinding] = useState(false);
+  const editor = useRef<HTMLDivElement>(null);
 
   const pick = (key: string) => {
     setEditing(key);
@@ -43,12 +49,38 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
     setMembers(new Set(clusters[key] ?? []));
   };
 
+  /** Artists already in a saved cluster are never suggested again. */
+  const clustered = () => Object.values(clusters).flat();
+
   const find = async () => {
     setFinding(true);
     try {
-      setSuggestions(await discoverApi.suggestions());
+      const result = await discoverApi.suggestions({ skip: clustered() });
+      setSuggestions(result.suggestions);
+      setHidden([]);
+      setLinkage(result.linkage);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not find clusters");
+    } finally {
+      setFinding(false);
+    }
+  };
+
+  /** Look for looser groups among the artists that are in no saved, shown or hidden cluster. */
+  const findMore = async () => {
+    if (!suggestions || linkage === null) return;
+    setFinding(true);
+    try {
+      const taken = [...clustered(), ...[...suggestions, ...hidden].flatMap((s) => s.members)];
+      const result = await discoverApi.suggestions({ linkage: nextLinkage(linkage), skip: taken });
+      setLinkage(result.linkage);
+      if (result.suggestions.length === 0) {
+        toast.info(atLinkageFloor(result.linkage) ? "No more groups to find" : "Nothing new yet; try again for a looser search");
+      } else {
+        setSuggestions([...suggestions, ...result.suggestions]);
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not find more clusters");
     } finally {
       setFinding(false);
     }
@@ -59,6 +91,18 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
     setEditing(NEW);
     setName(s.name);
     setMembers(new Set(s.members));
+    setUsing(s);
+    editor.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const hide = (s: Suggestion) => {
+    setSuggestions((list) => list && list.filter((x) => x !== s));
+    setHidden((list) => [...list, s]);
+  };
+
+  const showHidden = () => {
+    setSuggestions((list) => [...(list ?? []), ...hidden]);
+    setHidden([]);
   };
 
   const toggle = (artist: string, on: boolean) =>
@@ -86,6 +130,8 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
   const save = async () => {
     if (await submit(saveCluster(clusters, editing === NEW ? null : editing, name, [...members]))) {
       toast.success(`Saved "${name.trim()}"`);
+      if (using) setSuggestions((list) => list && list.filter((x) => x !== using));
+      setUsing(null);
       pick(name.trim());
     }
   };
@@ -102,7 +148,8 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="secondary" size="sm" />}>Clusters</DialogTrigger>
-      <DialogContent className="max-h-[85vh] overflow-y-auto">
+      {/* One column pinned to the card's width, or long names stretch the grid past the card's edge. */}
+      <DialogContent className="max-h-[85vh] grid-cols-[minmax(0,1fr)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Clusters</DialogTitle>
         </DialogHeader>
@@ -119,51 +166,84 @@ export function ClusterDialog({ library, clusters, onSaved }: Props) {
         </div>
 
         <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <Label>Suggestions</Label>
-            <Button size="sm" variant="secondary" onClick={find} disabled={finding}>
-              <Sparkles className="size-3.5" />
-              {finding ? "Finding..." : suggestions ? "Find again" : "Find clusters"}
-            </Button>
+            <div className="flex gap-1.5">
+              {suggestions && (
+                <Button size="sm" variant="ghost" onClick={find} disabled={finding}>
+                  Start over
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={suggestions ? findMore : find}
+                disabled={finding || (suggestions !== null && linkage !== null && atLinkageFloor(linkage))}
+              >
+                <Sparkles className="size-3.5" />
+                {finding ? "Finding..." : suggestions ? "Find more" : "Find clusters"}
+              </Button>
+            </div>
           </div>
+
           {suggestions &&
             (suggestions.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Nothing found yet. Refresh the library first.</p>
+              <p className="text-xs text-muted-foreground">
+                {hidden.length > 0
+                  ? "All suggestions are hidden."
+                  : "Nothing found. Refresh the library first, or try Find more."}
+              </p>
             ) : (
-              <ul className="max-h-44 overflow-y-auto flex flex-col gap-1.5">
+              <ul className="flex flex-col gap-1.5">
                 {suggestions.map((s) => (
-                  <li key={s.name} className="rounded-md border px-2.5 py-1.5 flex items-center gap-2">
+                  <li key={s.name} className="rounded-md border px-2.5 py-1.5 flex items-center gap-1.5">
                     <div className="min-w-0 flex-1">
                       <div className="text-sm truncate">{s.name}</div>
                       <div className="text-xs text-muted-foreground truncate">
-                        {s.members.length} artists: {s.members.slice(3, 8).join(", ")}
-                        {s.members.length > 8 && "…"}
+                        {s.members.length} artists: {s.members.slice(3, 9).join(", ")}
+                        {s.members.length > 9 && "…"}
                       </div>
                     </div>
                     <Button size="sm" variant="outline" onClick={() => use(s)}>
                       Use
                     </Button>
+                    <Button size="icon-sm" variant="ghost" aria-label={`Hide ${s.name}`} onClick={() => hide(s)}>
+                      <X className="size-4" />
+                    </Button>
                   </li>
                 ))}
               </ul>
             ))}
+
+          {hidden.length > 0 && (
+            <button
+              type="button"
+              onClick={showHidden}
+              className="flex items-center gap-1.5 self-start text-xs text-muted-foreground hover:text-foreground"
+            >
+              <EyeOff className="size-3.5" />
+              {hidden.length} hidden. Show again
+            </button>
+          )}
         </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="cluster-name">Name</Label>
-          <Input id="cluster-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Emo" />
-        </div>
+        <div ref={editor} className="flex scroll-mt-2 flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="cluster-name">Name</Label>
+            <Input id="cluster-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Emo" />
+          </div>
 
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="cluster-filter">Artists ({members.size} selected)</Label>
-          <Input id="cluster-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter" />
-          <div className="max-h-56 overflow-y-auto rounded-md border p-2 grid grid-cols-1 sm:grid-cols-2 gap-1">
-            {shown.map((artist) => (
-              <label key={artist} className="flex items-center gap-2 text-sm py-1 min-w-0">
-                <Checkbox checked={members.has(artist)} onCheckedChange={(v) => toggle(artist, v === true)} />
-                <span className="truncate">{artist}</span>
-              </label>
-            ))}
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="cluster-filter">Artists ({members.size} selected)</Label>
+            <Input id="cluster-filter" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter" />
+            <div className="max-h-56 overflow-y-auto rounded-md border p-2 grid grid-cols-1 sm:grid-cols-2 gap-1">
+              {shown.map((artist) => (
+                <label key={artist} className="flex items-center gap-2 text-sm py-1 min-w-0">
+                  <Checkbox checked={members.has(artist)} onCheckedChange={(v) => toggle(artist, v === true)} />
+                  <span className="truncate">{artist}</span>
+                </label>
+              ))}
+            </div>
           </div>
         </div>
 
