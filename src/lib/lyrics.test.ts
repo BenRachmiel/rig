@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { activeLineIndex, lyricWindow } from "./lyrics";
+import { activeLineIndex, followIndex, lyricWindow } from "./lyrics";
 
 const lines = [
   { start: 1000, value: "one" },
@@ -50,5 +50,30 @@ describe("lyricWindow", () => {
 
   it("is empty without lines", () => {
     expect(lyricWindow([], 0)).toEqual({ index: -1, current: "", next: "" });
+  });
+});
+
+describe("followIndex", () => {
+  const lines = [{ start: 0, value: "one" }, { start: 1000, value: "two" }, { start: 2000, value: "" }, { start: 3000, value: "  " }, { start: 4000, value: "five" }];
+
+  it("is the sung line itself when it has words", () => {
+    expect(followIndex(lines, 0)).toBe(0);
+    expect(followIndex(lines, 1)).toBe(1);
+    expect(followIndex(lines, 4)).toBe(4);
+  });
+
+  it("holds on the last sung line through blank lines", () => {
+    expect(followIndex(lines, 2)).toBe(1);
+    expect(followIndex(lines, 3)).toBe(1);
+  });
+
+  it("is -1 before the first line, or when no line has words", () => {
+    expect(followIndex(lines, -1)).toBe(-1);
+    expect(followIndex([{ start: 0, value: "" }, { start: 1, value: " " }], 1)).toBe(-1);
+    expect(followIndex([], 0)).toBe(-1);
+  });
+
+  it("copes with an index past the end", () => {
+    expect(followIndex(lines, 99)).toBe(4);
   });
 });

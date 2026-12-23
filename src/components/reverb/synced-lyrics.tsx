@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { activeLineIndex, lyricWindow } from "@/lib/lyrics";
+import { activeLineIndex, followIndex, lyricWindow } from "@/lib/lyrics";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSettingsStore, type LyricsView } from "@/stores/settings-store";
 import { reverbApi } from "@/lib/reverb-api";
@@ -114,17 +114,20 @@ export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
 }
 
 /** Every line in view, the sung one lit and centred, the rest receding by distance. */
-function ScrollLyrics({ lines, active, large }: { lines: StructuredLyric["line"]; active: number; large?: boolean }) {
+export function ScrollLyrics({ lines, active, large }: { lines: StructuredLyric["line"]; active: number; large?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  const activeEl = useRef<HTMLDivElement>(null);
+  // Through an instrumental gap, stay on the line just sung rather than jumping away
+  const followed = followIndex(lines, active);
 
   useEffect(() => {
-    const el = activeEl.current;
+    // Found by attribute each time: motion keeps the `ref` an element had when it mounted, so a ref
+    // handed to whichever line is active never reaches the later ones and the view stopped following.
+    const el = box.current?.querySelector<HTMLElement>(`[data-line="${followed}"]`);
     box.current?.scrollTo({
       top: el ? el.offsetTop - box.current.clientHeight / 2 + el.clientHeight / 2 : 0,
       behavior: "smooth",
     });
-  }, [active]);
+  }, [followed]);
 
   return (
     <div
@@ -136,7 +139,7 @@ function ScrollLyrics({ lines, active, large }: { lines: StructuredLyric["line"]
           line.value.trim() ? (
             <motion.div
               key={i}
-              ref={i === active ? activeEl : undefined}
+              data-line={i}
               animate={{
                 opacity: i === active ? 1 : Math.max(0.15, 0.5 - Math.abs(i - active) * 0.1),
                 scale: i === active ? (large ? 1.04 : 1.06) : 1,

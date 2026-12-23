@@ -23,3 +23,14 @@ export function lyricWindow(lines: StructuredLyric["line"], ms: number) {
     next: text(lines.slice(index + 1).find(text)),
   };
 }
+
+/**
+ * The line to keep on screen at `active`: the latest line with words at or before it, so an
+ * instrumental gap (an empty line) holds the view on the line just sung. -1 before the first one.
+ */
+export function followIndex(lines: StructuredLyric["line"], active: number): number {
+  for (let i = Math.min(active, lines.length - 1); i >= 0; i--) {
+    if (lines[i].value.trim()) return i;
+  }
+  return -1;
+}
