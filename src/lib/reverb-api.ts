@@ -1,4 +1,4 @@
-import type { SongID3, AlbumSummary, AlbumWithSongsID3, SubsonicResponse, StructuredLyric } from "@/types/api";
+import type { SongID3, AlbumSummary, ArtistSummary, AlbumWithSongsID3, SubsonicResponse, StructuredLyric } from "@/types/api";
 
 import { cleanFilename } from "@/lib/folder-name";
 import { trackRequest } from "@/stores/net-store";
@@ -21,13 +21,8 @@ const send = async (path: string): Promise<void> => {
   await read(await fetch(`${API}${path}`));
 };
 
-interface Named {
-  id: string;
-  name: string;
-}
-
 /** preamp's names are unique only case-sensitively, so an exact match wins. A folder name matches last. */
-function byName<T extends Named>(items: T[], name: string): T | undefined {
+function byName<T extends { name: string }>(items: T[], name: string): T | undefined {
   const lower = name.toLowerCase();
   return (
     items.find((i) => i.name === name) ??
@@ -98,22 +93,32 @@ export const reverbApi = {
     await send(`/setRating?id=${encodeURIComponent(songId)}&rating=${rating}`);
   },
 
-  /** An artist's albums, by browsing from the artist's name; empty when preamp has no such artist. */
-  getArtistAlbums: async (artist: string): Promise<AlbumSummary[]> => {
-    const { "subsonic-response": library } = await json<SubsonicResponse<{ artists: { index?: { artist: Named[] }[] } }>>(
-      `/getArtists`,
-    );
-    const found = byName((library.artists.index ?? []).flatMap((i) => i.artist), artist);
-    if (!found) return [];
+  getArtists: async (): Promise<ArtistSummary[]> => {
+    const data = await json<SubsonicResponse<{ artists: { index?: { artist: ArtistSummary[] }[] } }>>(`/getArtists`);
+    return (data["subsonic-response"].artists.index ?? []).flatMap((i) => i.artist);
+  },
 
-    const { "subsonic-response": discography } = await json<SubsonicResponse<{ artist: { album?: AlbumSummary[] } }>>(
+  /** Artist name, and the folder named after it -> the id of their photo. */
+  artistPhotos: async (): Promise<Map<string, string>> => {
+    const artists = await reverbApi.getArtists();
+    const by = (key: (name: string) => string) =>
+      artists.flatMap(({ name, coverArt }): [string, string][] => (coverArt ? [[key(name), coverArt]] : []));
+    // Last wins: a name spelled exactly so comes before a folder's version of another
+    return new Map([...by(cleanFilename), ...by((name) => name)]);
+  },
+
+  /** An artist and their albums, by name or folder name; null when preamp has no such artist. */
+  findArtist: async (name: string): Promise<(ArtistSummary & { album?: AlbumSummary[] }) | null> => {
+    const found = byName(await reverbApi.getArtists(), name);
+    if (!found) return null;
+    const data = await json<SubsonicResponse<{ artist: ArtistSummary & { album?: AlbumSummary[] } }>>(
       `/getArtist?id=${encodeURIComponent(found.id)}`,
     );
-    return discography.artist.album ?? [];
+    return data["subsonic-response"].artist;
   },
 
   findAlbum: async (artist: string, album: string): Promise<AlbumWithSongsID3 | null> => {
-    const found = byName(await reverbApi.getArtistAlbums(artist), album);
+    const found = byName((await reverbApi.findArtist(artist))?.album ?? [], album);
     return found ? reverbApi.getAlbum(found.id) : null;
   },
 };

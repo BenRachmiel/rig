@@ -233,6 +233,14 @@ describe("reverbApi", () => {
     });
   });
 
+  it("artistPhotos finds a photo by name or by folder", async () => {
+    const artist = [{ id: "1", name: "AC/DC", coverArt: "ar-1" }, { id: "2", name: "Björk" }];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      Response.json({ "subsonic-response": { status: "ok", artists: { index: [{ name: "A", artist }] } } }),
+    ));
+    expect(await reverbApi.artistPhotos()).toEqual(new Map([["ACDC", "ar-1"], ["AC/DC", "ar-1"]]));
+  });
+
   describe("findAlbum", () => {
     const artists = (...list: { id: string; name: string }[]) => ({ artists: { index: [{ name: "A", artist: list }] } });
     const albums = (...list: { id: string; name: string }[]) => ({ artist: { album: list } });

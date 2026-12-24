@@ -106,6 +106,13 @@ export interface AlbumWithSongsID3 {
 
 export type AlbumSummary = Omit<AlbumWithSongsID3, "song">;
 
+export interface ArtistSummary {
+  id: string;
+  name: string;
+  /** Their photo, else one of their album covers. */
+  coverArt?: string;
+}
+
 export interface SubsonicResponse<T> {
   "subsonic-response": T & { status: string };
 }

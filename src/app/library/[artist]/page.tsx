@@ -9,15 +9,16 @@ import { reportError } from "@/lib/report-error";
 import { artistFolderFor } from "@/lib/artist-folder";
 import { cleanFilename } from "@/lib/folder-name";
 import { reverbApi } from "@/lib/reverb-api";
+import { ArtistPhoto } from "@/components/library/artist-photo";
 import { FadeImage } from "@/components/ui/fade-image";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { LibraryEntry } from "@/types/api";
+import type { AlbumSummary, LibraryEntry } from "@/types/api";
 
 const COVER_PX = 384;
+const PHOTO_PX = 384;
 
 /** Album folder name -> preamp's cover id, which it can serve resized. */
-async function coverIds(artist: string): Promise<Map<string, string>> {
-  const albums = await reverbApi.getArtistAlbums(artist);
+function coverIds(albums: AlbumSummary[]): Map<string, string> {
   return new Map(albums.filter((a) => a.coverArt).map((a) => [cleanFilename(a.name), a.coverArt]));
 }
 
@@ -30,6 +31,7 @@ export default function ArtistPage({
   const artistName = decodeURIComponent(artist);
   const [albums, setAlbums] = useState<LibraryEntry[]>([]);
   const [covers, setCovers] = useState<Map<string, string>>(new Map());
+  const [photo, setPhoto] = useState<string>();
   const [loading, setLoading] = useState(true);
   // Links made from tags, such as search results, need not spell the folder the same way
   const [folder, setFolder] = useState(artistName);
@@ -37,15 +39,16 @@ export default function ArtistPage({
   useEffect(() => {
     artistFolderFor(artistName)
       .then(async (found) => {
-        const [{ entries }, ids] = await Promise.all([
+        const [{ entries }, indexed] = await Promise.all([
           libraryApi.browse(found),
           // Not worth failing the page for: the full-size covers in the folders still work
-          coverIds(artistName).catch((e) => {
-            console.warn("no resized covers", e);
-            return new Map<string, string>();
+          reverbApi.findArtist(artistName).catch((e) => {
+            console.warn("no artist photo or resized covers", e);
+            return null;
           }),
         ]);
-        setCovers(ids);
+        setCovers(coverIds(indexed?.album ?? []));
+        setPhoto(indexed?.coverArt);
         setFolder(found);
         setAlbums(entries.filter((e) => e.type === "directory"));
       })
@@ -55,17 +58,20 @@ export default function ArtistPage({
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-4 md:px-6 md:py-6 flex flex-col gap-6">
-      <div className="space-y-1">
-        <nav className="flex items-center gap-1 text-sm text-muted-foreground">
-          <Link href="/library" className="hover:text-foreground transition-colors">
-            Library
-          </Link>
-          <ChevronRight className="h-3 w-3" />
-          <span className="text-foreground">{artistName}</span>
-        </nav>
-        <p className="text-xs text-muted-foreground">
-          {albums.length} album{albums.length !== 1 ? "s" : ""}
-        </p>
+      <div className="flex items-center gap-4">
+        <ArtistPhoto coverArt={photo} px={PHOTO_PX} className="size-20 sm:size-28" />
+        <div className="space-y-1 min-w-0">
+          <nav className="flex items-center gap-1 text-sm text-muted-foreground">
+            <Link href="/library" className="hover:text-foreground transition-colors">
+              Library
+            </Link>
+            <ChevronRight className="h-3 w-3" />
+            <span className="text-foreground">{artistName}</span>
+          </nav>
+          <p className="text-xs text-muted-foreground">
+            {albums.length} album{albums.length !== 1 ? "s" : ""}
+          </p>
+        </div>
       </div>
 
       {loading ? (

@@ -12,6 +12,7 @@ import { LibrarySearch } from "@/components/library/library-search";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { preampApi } from "@/lib/preamp-api";
+import { reverbApi } from "@/lib/reverb-api";
 import { reportError } from "@/lib/report-error";
 import * as libraryApi from "@/lib/library-api";
 import { cn } from "@/lib/utils";
@@ -168,9 +169,12 @@ function Albums({ sort }: { sort: AlbumSort }) {
 
 function Artists({ filter }: { filter: string }) {
   const [artists, setArtists] = useState<LibraryEntry[] | null>(null);
+  const [photos, setPhotos] = useState<Map<string, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    // The list is just as usable without them
+    reverbApi.artistPhotos().then(setPhotos, (e) => console.warn("no artist photos", e));
     libraryApi.browse("").then(
       (r) => setArtists(r.entries.filter((e) => e.type === "directory")),
       (e) => setError(e instanceof Error ? e.message : "Could not load artists"),
@@ -178,5 +182,5 @@ function Artists({ filter }: { filter: string }) {
   }, []);
 
   if (error) return <p className="text-sm text-destructive text-center">{error}</p>;
-  return <ArtistsList artists={artists} filter={filter} />;
+  return <ArtistsList artists={artists} filter={filter} photos={photos} />;
 }
