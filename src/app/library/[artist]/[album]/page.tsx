@@ -12,6 +12,7 @@ import * as libraryApi from "@/lib/library-api";
 import { reportError } from "@/lib/report-error";
 import { artistFolder } from "@/lib/folder-name";
 import { artistChanges, type TaggedFile } from "@/lib/rename-artist";
+import { compareTracks } from "@/lib/album-order";
 import { browseTracks } from "@/lib/browse-tracks";
 import { editTags, isValidEdit } from "@/lib/track-edits";
 import { AlbumHero } from "@/components/library/album-hero";
@@ -87,6 +88,9 @@ export default function AlbumPage({
         })
       );
 
+      loaded.sort((a, b) =>
+        compareTracks({ tags: a.tags, path: a.entry.path }, { tags: b.tags, path: b.entry.path }),
+      );
       setTracks(loaded);
 
       const firstTags = loaded.find((t) => t.tags)?.tags;

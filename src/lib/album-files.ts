@@ -2,6 +2,7 @@
  * The files behind one of preamp's albums. Tags do not spell out folder names, so this goes by
  * the paths preamp indexed, and checks them against the library before anything is written.
  */
+import { albumArtistOf } from "@/lib/album-order";
 import * as libraryApi from "@/lib/library-api";
 import { reverbApi } from "@/lib/reverb-api";
 
@@ -26,7 +27,7 @@ async function albumTag(path: string): Promise<{ album: string; artist: string }
   return {
     // preamp falls back to the folder name and to "Unknown Artist" in the same way
     album: tags.album?.trim() || folder.slice(folder.lastIndexOf("/") + 1),
-    artist: tags.artist?.trim() || UNKNOWN_ARTIST,
+    artist: albumArtistOf(tags) ?? UNKNOWN_ARTIST,
   };
 }
 

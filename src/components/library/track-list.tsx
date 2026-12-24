@@ -1,5 +1,6 @@
 "use client";
 
+import { albumArtistOf } from "@/lib/album-order";
 import Link from "next/link";
 import { Play, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -111,7 +112,7 @@ export function TrackList({
         return (
           <Link
             key={track.entry.path}
-            href={`/reverb?artist=${encodeURIComponent(track.tags?.artist ?? artistName)}&album=${encodeURIComponent(track.tags?.album ?? albumName)}&track=${idx + 1}`}
+            href={`/reverb?artist=${encodeURIComponent(albumArtistOf(track.tags) ?? artistName)}&album=${encodeURIComponent(track.tags?.album ?? albumName)}&track=${idx + 1}`}
             className="group flex items-center gap-3 px-4 py-2.5 pointer-coarse:py-3.5 transition-colors hover:bg-accent"
             title="Play in Reverb"
           >

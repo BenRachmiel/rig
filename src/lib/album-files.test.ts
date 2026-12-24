@@ -4,7 +4,7 @@ import * as libraryApi from "./library-api";
 import { reverbApi } from "./reverb-api";
 
 /** Path on rig's side → the tags of that file. */
-let library: Record<string, { artist: string | null; album: string | null }>;
+let library: Record<string, { artist: string | null; albumArtist?: string; album: string | null }>;
 
 const found = (albums: object[]) =>
   new Response(JSON.stringify({ "subsonic-response": { status: "ok", searchResult3: { album: albums } } }));
@@ -39,6 +39,13 @@ describe("albumFiles", () => {
 
     expect(await albumFiles("AC/DC", "What?")).toEqual(["ACDC/What/01.mp3", "ACDC/What/02.mp3"]);
     expect(getAlbum).toHaveBeenCalledWith("mine");
+  });
+
+  it("goes by the album artist when tracks have their own performers", async () => {
+    preampHas("/data/music/ACDC/What/01.mp3");
+    library["ACDC/What/01.mp3"] = { artist: "A Guest", albumArtist: "AC/DC", album: "What?" };
+
+    expect(await albumFiles("AC/DC", "What?")).toEqual(["ACDC/What/01.mp3"]);
   });
 
   it("refuses when preamp has no album of exactly that artist and name", async () => {

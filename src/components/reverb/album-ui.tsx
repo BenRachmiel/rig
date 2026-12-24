@@ -230,6 +230,9 @@ export function AlbumUI({
           {currentSong && (
             <p className="text-sm opacity-80">{currentSong.title}</p>
           )}
+          {currentSong && currentSong.artist !== album.artist && (
+            <p className="text-xs opacity-60">{currentSong.artist}</p>
+          )}
         </div>
 
         {currentSong && (

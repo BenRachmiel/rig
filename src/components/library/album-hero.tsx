@@ -1,5 +1,6 @@
 "use client";
 
+import { albumArtistOf } from "@/lib/album-order";
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { ExternalLink, Headphones, Image as ImageIcon, MoreHorizontal, Pencil, Save, Upload } from "lucide-react";
@@ -123,7 +124,7 @@ export function AlbumHero({
         <div className="flex flex-wrap items-center gap-2 mt-1.5">
           {/* By tag, which is what preamp indexes; folder names can differ */}
           <Link
-            href={`/reverb?artist=${encodeURIComponent(tags?.artist ?? artistName)}&album=${encodeURIComponent(tags?.album ?? albumName)}`}
+            href={`/reverb?artist=${encodeURIComponent(albumArtistOf(tags) ?? artistName)}&album=${encodeURIComponent(tags?.album ?? albumName)}`}
             className={cn(buttonVariants({ size: "sm" }))}
           >
             <Headphones className="h-3.5 w-3.5 mr-1.5" />
