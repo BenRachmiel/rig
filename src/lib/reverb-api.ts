@@ -97,8 +97,6 @@ export const reverbApi = {
     const albums = data["subsonic-response"].searchResult3?.album ?? [];
     const match = albums.find(
       (a) => a.artist.toLowerCase() === artist.toLowerCase() && a.name.toLowerCase() === album.toLowerCase(),
-    ) ?? albums.find(
-      (a) => a.name.toLowerCase() === album.toLowerCase(),
     ) ?? null;
 
     if (!match) return null;

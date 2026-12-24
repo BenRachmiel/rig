@@ -318,6 +318,24 @@ describe("reverbApi", () => {
       expect(searchFetch).toHaveBeenCalledTimes(1);
     });
 
+    it("does not play another artist's album of the same name", async () => {
+      const searchFetch = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            "subsonic-response": {
+              status: "ok",
+              searchResult3: { album: [{ id: "a3", name: "Album", artist: "Someone Else" }] },
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+      vi.stubGlobal("fetch", searchFetch);
+
+      expect(await reverbApi.searchAlbum("Artist", "Album")).toBeNull();
+      expect(searchFetch).toHaveBeenCalledTimes(1);
+    });
+
     it("returns null when no results", async () => {
       vi.stubGlobal(
         "fetch",
