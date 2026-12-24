@@ -121,7 +121,7 @@ export function AlbumHero({
         )}
 
         <div className="flex flex-wrap items-center gap-2 mt-1.5">
-          {/* By tag, which is what Reverb searches; folder names can differ */}
+          {/* By tag, which is what preamp indexes; folder names can differ */}
           <Link
             href={`/reverb?artist=${encodeURIComponent(tags?.artist ?? artistName)}&album=${encodeURIComponent(tags?.album ?? albumName)}`}
             className={cn(buttonVariants({ size: "sm" }))}

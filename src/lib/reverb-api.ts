@@ -20,6 +20,17 @@ const send = async (path: string): Promise<void> => {
   await read(await fetch(`${API}${path}`));
 };
 
+interface Named {
+  id: string;
+  name: string;
+}
+
+/** preamp's names are unique only case-sensitively, so an exact match wins. */
+function byName(items: Named[], name: string): Named | undefined {
+  const lower = name.toLowerCase();
+  return items.find((i) => i.name === name) ?? items.find((i) => i.name.toLowerCase() === lower);
+}
+
 export const reverbApi = {
   getRandomSongs: async (count = 20): Promise<SongID3[]> => {
     const data = await json<SubsonicResponse<{ randomSongs: { song: SongID3[] } }>>(
@@ -89,18 +100,18 @@ export const reverbApi = {
     return data["subsonic-response"].starred2?.song ?? [];
   },
 
-  searchAlbum: async (artist: string, album: string): Promise<AlbumWithSongsID3 | null> => {
-    const query = encodeURIComponent(album);
-    const data = await json<SubsonicResponse<{ searchResult3?: { album?: AlbumWithSongsID3[] } }>>(
-      `/search3?query=${query}&artistCount=0&songCount=0&albumCount=10`,
+  /** The standard Subsonic way to an album: browse from artist to album, then fetch by id. */
+  findAlbum: async (artist: string, album: string): Promise<AlbumWithSongsID3 | null> => {
+    const { "subsonic-response": library } = await json<SubsonicResponse<{ artists: { index?: { artist: Named[] }[] } }>>(
+      `/getArtists`,
     );
-    const albums = data["subsonic-response"].searchResult3?.album ?? [];
-    const match = albums.find(
-      (a) => a.artist.toLowerCase() === artist.toLowerCase() && a.name.toLowerCase() === album.toLowerCase(),
-    ) ?? null;
+    const foundArtist = byName((library.artists.index ?? []).flatMap((i) => i.artist), artist);
+    if (!foundArtist) return null;
 
-    if (!match) return null;
-    // Fetch full album with songs
-    return reverbApi.getAlbum(match.id);
+    const { "subsonic-response": discography } = await json<SubsonicResponse<{ artist: { album?: Named[] } }>>(
+      `/getArtist?id=${encodeURIComponent(foundArtist.id)}`,
+    );
+    const foundAlbum = byName(discography.artist.album ?? [], album);
+    return foundAlbum ? reverbApi.getAlbum(foundAlbum.id) : null;
   },
 };

@@ -54,7 +54,7 @@ describe("ReverbSessionProvider", () => {
   });
 
   it("keeps a chosen album when the user leaves Reverb", async () => {
-    vi.spyOn(reverbApi, "searchAlbum").mockResolvedValue({ song: songs } as never);
+    vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ song: songs } as never);
     await act(async () => session.loadAlbum("A", "X", 0));
     engine.stop.mockClear();
     path = "/library";
@@ -64,7 +64,7 @@ describe("ReverbSessionProvider", () => {
   });
 
   it.each(["/reverb", "/library"])("ends the session, without starting clips, when an album finishes on %s", async (at) => {
-    vi.spyOn(reverbApi, "searchAlbum").mockResolvedValue({ song: songs } as never);
+    vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ song: songs } as never);
     await act(async () => session.loadAlbum("A", "X", 0));
     path = at;
     render();

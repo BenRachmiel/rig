@@ -5,7 +5,7 @@ const COVER_MAX_AGE_S = 3600;
 
 /** What the UI calls. The shared key could otherwise reach the whole Subsonic API. */
 const ENDPOINTS = new Set([
-  "ping", "getRandomSongs", "getAlbum", "getAlbumList2", "getStarred2", "search3", "getLyricsBySongId",
+  "ping", "getArtists", "getArtist", "getRandomSongs", "getAlbum", "getAlbumList2", "getStarred2", "search3", "getLyricsBySongId",
   "stream", "getCoverArt", "scrobble", "star", "unstar", "setRating",
 ]);
 

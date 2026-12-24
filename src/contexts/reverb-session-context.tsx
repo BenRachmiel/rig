@@ -66,14 +66,14 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
     stop();
     directLoadRef.current = true;
     dispatch({ type: "DIRECT_ALBUM_LOADING" });
-    reverbApi.searchAlbum(artist, album).then(
+    reverbApi.findAlbum(artist, album).then(
       (found) => {
         if (sessionRef.current !== session) return;
         if (found) dispatch({ type: "DIRECT_ALBUM", album: found, startIndex });
         else dispatch({ type: "ERROR", message: `Album "${album}" by "${artist}" not found` });
       },
       (e) => {
-        if (sessionRef.current === session) dispatch({ type: "ERROR", message: message(e, "Search failed") });
+        if (sessionRef.current === session) dispatch({ type: "ERROR", message: message(e, "Failed to load album") });
       },
     );
   }, [stop]);

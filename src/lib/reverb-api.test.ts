@@ -270,90 +270,68 @@ describe("reverbApi", () => {
     });
   });
 
-  describe("searchAlbum", () => {
-    it("finds album by artist and name match", async () => {
-      const album = { id: "a1", name: "Album", artist: "Artist" };
-      const fullAlbum = { ...album, song: [], songCount: 0 };
-      const searchFetch = vi.fn()
-        .mockResolvedValueOnce(
-          new Response(
-            JSON.stringify({
-              "subsonic-response": {
-                status: "ok",
-                searchResult3: { album: [album] },
-              },
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          ),
-        )
-        .mockResolvedValueOnce(
-          new Response(
-            JSON.stringify({
-              "subsonic-response": { status: "ok", album: fullAlbum },
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          ),
-        );
-      vi.stubGlobal("fetch", searchFetch);
+  describe("findAlbum", () => {
+    const artists = (...list: { id: string; name: string }[]) => ({ artists: { index: [{ name: "A", artist: list }] } });
+    const albums = (...list: { id: string; name: string }[]) => ({ artist: { album: list } });
 
-      const result = await reverbApi.searchAlbum("Artist", "Album");
-      expect(result).toEqual(fullAlbum);
-    });
+    /** Answers each call with the next body, and records the paths asked for. */
+    function stubSubsonic(...bodies: object[]) {
+      const fetchMock = vi.fn();
+      for (const body of bodies) {
+        fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ "subsonic-response": { status: "ok", ...body } })));
+      }
+      vi.stubGlobal("fetch", fetchMock);
+      return () => fetchMock.mock.calls.map(([url]) => url);
+    }
 
-    it("does not return an unrelated album when nothing matches the name", async () => {
-      const searchFetch = vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            "subsonic-response": {
-              status: "ok",
-              searchResult3: { album: [{ id: "a2", name: "Album (Deluxe)", artist: "Artist" }] },
-            },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-      );
-      vi.stubGlobal("fetch", searchFetch);
-
-      expect(await reverbApi.searchAlbum("Artist", "Album")).toBeNull();
-      expect(searchFetch).toHaveBeenCalledTimes(1);
-    });
-
-    it("does not play another artist's album of the same name", async () => {
-      const searchFetch = vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            "subsonic-response": {
-              status: "ok",
-              searchResult3: { album: [{ id: "a3", name: "Album", artist: "Someone Else" }] },
-            },
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-      );
-      vi.stubGlobal("fetch", searchFetch);
-
-      expect(await reverbApi.searchAlbum("Artist", "Album")).toBeNull();
-      expect(searchFetch).toHaveBeenCalledTimes(1);
-    });
-
-    it("returns null when no results", async () => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockResolvedValue(
-          new Response(
-            JSON.stringify({
-              "subsonic-response": {
-                status: "ok",
-                searchResult3: { album: [] },
-              },
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          ),
-        ),
+    it("browses from artist to album by id", async () => {
+      const full = { id: "al1", name: "U", song: [] };
+      const paths = stubSubsonic(
+        artists({ id: "ar1", name: "underscores" }),
+        albums({ id: "al0", name: "Wallsocket" }, { id: "al1", name: "U" }),
+        { album: full },
       );
 
-      const result = await reverbApi.searchAlbum("Artist", "Album");
-      expect(result).toBeNull();
+      expect(await reverbApi.findAlbum("underscores", "U")).toEqual(full);
+      expect(paths()).toEqual(["/api/reverb/getArtists", "/api/reverb/getArtist?id=ar1", "/api/reverb/getAlbum?id=al1"]);
+    });
+
+    it("prefers the name in the same case", async () => {
+      const paths = stubSubsonic(
+        artists({ id: "ar1", name: "ABBA" }, { id: "ar2", name: "Abba" }),
+        albums({ id: "al1", name: "gold" }, { id: "al2", name: "Gold" }),
+        { album: {} },
+      );
+
+      await reverbApi.findAlbum("Abba", "Gold");
+      expect(paths().slice(1)).toEqual(["/api/reverb/getArtist?id=ar2", "/api/reverb/getAlbum?id=al2"]);
+    });
+
+    it("ignores case when there is no exact match", async () => {
+      const paths = stubSubsonic(artists({ id: "ar1", name: "ABBA" }), albums({ id: "al1", name: "Gold" }), { album: {} });
+
+      await reverbApi.findAlbum("abba", "gold");
+      expect(paths()).toHaveLength(3);
+    });
+
+    it("returns null for an unknown artist", async () => {
+      const paths = stubSubsonic(artists({ id: "ar1", name: "Someone Else" }));
+
+      expect(await reverbApi.findAlbum("Artist", "Album")).toBeNull();
+      expect(paths()).toHaveLength(1);
+    });
+
+    it("returns null when the artist has no album of that name", async () => {
+      const paths = stubSubsonic(artists({ id: "ar1", name: "Artist" }), albums({ id: "al1", name: "Album (Deluxe)" }));
+
+      expect(await reverbApi.findAlbum("Artist", "Album")).toBeNull();
+      expect(paths()).toHaveLength(2);
+    });
+
+    it("returns null for an empty library", async () => {
+      stubSubsonic({ artists: {} });
+
+      expect(await reverbApi.findAlbum("Artist", "Album")).toBeNull();
     });
   });
 });

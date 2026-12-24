@@ -13,6 +13,8 @@ const AUDIO_PATHS = ["/api/reverb/stream"];
 
 // Metadata endpoints — network-first with cache fallback.
 const META_PATHS = [
+  // Prefix match: covers getArtists too
+  "/api/reverb/getArtist",
   "/api/reverb/getAlbum",
   "/api/reverb/getRandomSongs",
   "/api/reverb/getStarred2",
