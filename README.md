@@ -34,19 +34,23 @@ docker pull ghcr.io/benrachmiel/rig:latest
 |----------|---------|---------|
 | `PREAMP_ADMIN_URL` | `http://localhost:4534` | Preamp admin API |
 | `PREAMP_URL` | `http://localhost:4533` | Preamp Subsonic API |
-| `MUSIC_DIR` | `/music` | Path to music library |
-| `DATA_DIR` | `/data` | Writable state for recommendations (`discover.json`) |
+| `MUSIC_DIR` | `/music` | Path to music library, writable |
+| `DATA_DIR` | `/data` | Writable state for recommendations and artist photos (`discover.json`) |
 | `LISTENBRAINZ_TOKEN` | unset | ListenBrainz user token; required to refresh recommendations |
 
 ### Outbound requests
 
-Rig calls MusicBrainz (and, for recommendations, ListenBrainz) from the server. Every such request sends
+Rig calls MusicBrainz (and, for recommendations, ListenBrainz; for artist photos, Wikidata and Wikimedia Commons) from the server. Every such request sends
 
 ```
 User-Agent: rig/1.0 (https://github.com/BenRachmiel/rig)
 ```
 
 MusicBrainz throttles anonymous or generic User-Agents together in one shared bucket and answers `503`, so keep this string specific to the project and don't put personal contact details in it. MusicBrainz also allows about one request per second.
+
+### Artist photos
+
+After each refresh on the Discover tab, Rig looks for a photo of every matched artist and saves it as `artist.jpg` or `artist.png` in the artist's folder, where Preamp finds it. Each artist is looked up once, and again after 30 days if there was no photo. Correcting an artist's match replaces the photo on the next refresh. A photo you put there yourself is never touched.
 
 ## Development
 

@@ -1,5 +1,5 @@
 import { trackRequest } from "@/stores/net-store";
-import type { CrawlResult } from "@/lib/discover/crawl";
+import type { RefreshStatus } from "@/lib/discover/service";
 import type { TopAlbum } from "@/lib/discover/listenbrainz";
 import type { ArtistCandidate } from "@/lib/discover/artist-search";
 import type { DismissedItem } from "@/lib/discover/overview";
@@ -8,14 +8,13 @@ import type { Recommendations } from "@/lib/discover/recommend";
 
 const API = "/api/discover";
 
-export interface RefreshState {
-  running: boolean;
-  result: CrawlResult | null;
-  error: string | null;
+export interface RefreshState extends RefreshStatus {
   /** Artist folders in the library, how many have an MBID, how many similar-artist lists are held. */
   library: number;
   resolved: number;
   listsFetched: number;
+  /** Artist photos rig has saved. */
+  photosHeld: number;
   /** Library artists with no ListenBrainz match, so they take no part in recommendations. */
   unmatched: string[];
   /** Hand-set matches: library artist folder -> MusicBrainz ID. */

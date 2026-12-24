@@ -4,6 +4,11 @@ import { nextRequest } from "@/test-helpers";
 
 vi.mock("@/lib/env", async () => (await import("@/lib/discover/test-env")).env);
 vi.mock("@/lib/discover/artist-search", () => ({ searchArtists: vi.fn() }));
+vi.mock("@/lib/server-helpers", () => ({
+  remoteUserHeader: async () => ({ "remote-user": "alice" }),
+  triggerRescan: vi.fn(),
+}));
+vi.mock("@/lib/discover/photos", () => ({ fetchPhotos: vi.fn() }));
 vi.mock("@/lib/discover/listenbrainz", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/discover/listenbrainz")>()),
   lookupArtist: vi.fn(),
@@ -12,6 +17,8 @@ vi.mock("@/lib/discover/listenbrainz", async (importOriginal) => ({
 }));
 
 import { lookupArtist, RateLimited, similarArtists, topAlbums } from "@/lib/discover/listenbrainz";
+import { fetchPhotos } from "@/lib/discover/photos";
+import { triggerRescan } from "@/lib/server-helpers";
 import { searchArtists } from "@/lib/discover/artist-search";
 import { addTrack, resetService, stateFile } from "@/lib/discover/test-env";
 import { emptyState, saveState, type State } from "@/lib/discover/store";
@@ -28,6 +35,7 @@ const lookup = vi.mocked(lookupArtist);
 const similar = vi.mocked(similarArtists);
 const top = vi.mocked(topAlbums);
 const search = vi.mocked(searchArtists);
+const photos = vi.mocked(fetchPhotos);
 const row = (id: string, score = 100) => ({ artist_mbid: id, name: id, score });
 const json = (method: string, body: unknown) =>
   new Request("http://localhost/api", { method, body: JSON.stringify(body) });
@@ -40,6 +48,7 @@ async function seed(state: Partial<State>) {
 beforeEach(() => {
   vi.resetAllMocks();
   resetService();
+  photos.mockResolvedValue({ saved: 0, failed: [] });
 });
 
 describe("POST/GET /api/discover/refresh", () => {
@@ -86,6 +95,39 @@ describe("POST/GET /api/discover/refresh", () => {
       error: "ListenBrainz returned 503",
       result: null,
     });
+  });
+
+  it("then fetches photos on their own, and rescans as the user who asked", async () => {
+    addTrack("A/Album/01 - Song.mp3");
+    lookup.mockResolvedValue({ mbid: "m1", credit: "A" });
+    similar.mockResolvedValue([]);
+    let release!: () => void;
+    photos.mockReturnValueOnce(new Promise((r) => (release = () => r({ saved: 2, failed: [] }))));
+    const status = async () => (await refresh.GET()).json();
+
+    await refresh.POST();
+    await vi.waitFor(async () => expect(await status()).toMatchObject({ running: false, photos: { running: true } }));
+    expect(triggerRescan).not.toHaveBeenCalled();
+    // Another refresh can run meanwhile, and its photos wait their turn
+    expect((await refresh.POST()).status).toBe(202);
+    await vi.waitFor(async () => expect((await status()).running).toBe(false));
+    expect(photos).toHaveBeenCalledTimes(1);
+
+    release();
+    await vi.waitFor(() => expect(photos).toHaveBeenCalledTimes(2));
+    await vi.waitFor(async () => expect((await status()).photos.running).toBe(false));
+    expect(triggerRescan).toHaveBeenCalledTimes(1);
+    expect(triggerRescan).toHaveBeenCalledWith({ "remote-user": "alice" });
+  });
+
+  it("reports what stopped the photos", async () => {
+    addTrack("A/Album/01 - Song.mp3");
+    lookup.mockResolvedValue(null);
+    photos.mockRejectedValue(new Error("EACCES"));
+    await refresh.POST();
+    await vi.waitFor(async () =>
+      expect(await (await refresh.GET()).json()).toMatchObject({ error: null, photos: { running: false, error: "EACCES" } }),
+    );
   });
 
   it("answers 503 when there is no token", async () => {

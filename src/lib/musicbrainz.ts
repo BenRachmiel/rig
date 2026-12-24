@@ -21,6 +21,11 @@ export function buildArtistSearchUrl(name: string, limit: number): string {
   return `${MB_BASE}/artist?query=${encodeURIComponent(escapeLucene(name))}&fmt=json&limit=${limit}`;
 }
 
+/** An artist with links to other sites, a picture and Wikidata among them. */
+export function buildArtistLinksUrl(mbid: string): string {
+  return `${MB_BASE}/artist/${mbid}?inc=url-rels&fmt=json`;
+}
+
 export class MusicBrainzError extends Error {
   constructor(readonly status: number) {
     super(`MusicBrainz returned ${status}`);

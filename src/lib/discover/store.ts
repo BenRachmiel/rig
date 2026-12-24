@@ -9,6 +9,14 @@ export interface Resolved {
   at: number;
 }
 
+export interface Photo {
+  /** The artist it was looked up for; a corrected match makes it out of date. */
+  mbid: string;
+  at: number;
+  /** SHA-256 of the file as saved, which tells it from one the user put there. null records a miss. */
+  hash: string | null;
+}
+
 export interface State {
   /** Artist folders found in the library at the last refresh. */
   library: string[];
@@ -26,6 +34,8 @@ export interface State {
   fetched: Record<string, number>;
   /** Artist MBID -> its top albums, fetched when someone opens that artist. */
   albums: Record<string, { at: number; items: TopAlbum[] }>;
+  /** Library artist folder name -> its picture. */
+  photos: Record<string, Photo>;
 }
 
 export const emptyState = (): State => ({
@@ -37,6 +47,7 @@ export const emptyState = (): State => ({
   graph: {},
   fetched: {},
   albums: {},
+  photos: {},
 });
 
 /** Load the state file; a missing file is a fresh start, anything else (corrupt JSON, I/O) throws. */

@@ -20,6 +20,15 @@ const POLL_MS = 2000;
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : "Request failed");
 const fail = (e: unknown) => toast.error(messageOf(e));
 
+/** Saved artist photos, and how the last run went. */
+function photosText({ photos, photosHeld }: RefreshState): string {
+  const held = `${photosHeld} artist photos`;
+  if (photos.running) return `${held}, fetching more`;
+  if (photos.error) return `${held} (stopped: ${photos.error})`;
+  const failed = photos.result?.failed ?? [];
+  return failed.length ? `${held} (${failed.length} failed: ${failed[0].error})` : held;
+}
+
 export default function DiscoverPage() {
   const [state, setState] = useState<RefreshState | null>(null);
   const [clusters, setClusters] = useState<Clusters>({});
@@ -70,11 +79,12 @@ export default function DiscoverPage() {
   }, [loadClusters, loadRecs]);
 
   const running = state?.running ?? false;
+  const polling = running || (state?.photos.running ?? false);
   useEffect(() => {
-    if (!running) return;
+    if (!polling) return;
     const id = setInterval(() => discoverApi.refreshState().then(setState).catch(fail), POLL_MS);
     return () => clearInterval(id);
-  }, [running]);
+  }, [polling]);
 
   useEffect(() => {
     if (wasRunning.current && state && !state.running) {
@@ -142,7 +152,7 @@ export default function DiscoverPage() {
           <h1 className="text-lg font-semibold">Discover</h1>
           {state && (
             <p className="text-xs text-muted-foreground">
-              {state.resolved}/{state.library} artists matched · {state.listsFetched} similarity lists
+              {state.resolved}/{state.library} artists matched · {state.listsFetched} similarity lists · {photosText(state)}
             </p>
           )}
         </div>

@@ -5,7 +5,7 @@ import type { State } from "./store";
 /** How long a resolution or similar-artist list is trusted before it is fetched again. */
 export const REFRESH_MS = 30 * 24 * 60 * 60 * 1000;
 
-const isStale = (at: number | undefined, now: number) => at === undefined || now - at > REFRESH_MS;
+export const isStale = (at: number | undefined, now: number) => at === undefined || now - at > REFRESH_MS;
 
 export interface CrawlResult {
   /** Artists looked up this run. */

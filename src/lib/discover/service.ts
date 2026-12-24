@@ -1,18 +1,25 @@
 import path from "node:path";
 import { DATA_DIR, LISTENBRAINZ_TOKEN, MUSIC_DIR } from "@/lib/env";
+import { triggerRescan } from "@/lib/server-helpers";
 import { crawl, REFRESH_MS, type CrawlResult } from "./crawl";
 import { topAlbums, type TopAlbum } from "./listenbrainz";
 import { sampleLibrary } from "./library";
+import { fetchPhotos, type PhotoResult } from "./photos";
 import { loadState, saveState, type State } from "./store";
 import { StateError } from "./state-error";
 
 const STATE_FILE = path.join(DATA_DIR, "discover.json");
 
-export interface RefreshStatus {
+interface JobStatus<T> {
   running: boolean;
-  /** Last finished refresh: its result, or the error that stopped it. */
-  result: CrawlResult | null;
+  /** Last finished run: its result, or the error that stopped it. */
+  result: T | null;
   error: string | null;
+}
+
+export interface RefreshStatus extends JobStatus<CrawlResult> {
+  /** Photos follow each refresh as a job of their own: they take seconds per artist. */
+  photos: JobStatus<PhotoResult>;
 }
 
 interface Service {
@@ -20,13 +27,19 @@ interface Service {
   state?: Promise<State>;
   /** Saves run one at a time: they share a temp file. */
   writes: Promise<unknown>;
-  status: RefreshStatus;
+  status: JobStatus<CrawlResult>;
+  photos: JobStatus<PhotoResult>;
+  /** Photo runs, one at a time. */
+  photoRuns: Promise<unknown>;
 }
 
 // Kept on globalThis so every route bundle sees the same instance.
 const g = globalThis as typeof globalThis & { __discover?: Service };
+const idle = { running: false, result: null, error: null };
 const service = (): Service =>
-  (g.__discover ??= { writes: Promise.resolve(), status: { running: false, result: null, error: null } });
+  (g.__discover ??= { writes: Promise.resolve(), status: idle, photos: idle, photoRuns: Promise.resolve() });
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function getState(): Promise<State> {
   const s = service();
@@ -44,10 +57,25 @@ export function persist(): Promise<void> {
   return write;
 }
 
-export const refreshStatus = (): RefreshStatus => service().status;
+export const refreshStatus = (): RefreshStatus => ({ ...service().status, photos: service().photos });
 
-/** Start a refresh in the background. "busy" when one is already running; throws without a token. */
-export function startRefresh(): "started" | "busy" {
+/** Fetch missing artist photos after any run in progress, then have preamp index them. */
+function queuePhotos(user: Record<string, string>) {
+  const s = service();
+  s.photoRuns = s.photoRuns.then(async () => {
+    s.photos = { running: true, result: null, error: null };
+    try {
+      const result = await fetchPhotos(MUSIC_DIR, await getState(), persist);
+      if (result.saved) triggerRescan(user);
+      s.photos = { running: false, result, error: null };
+    } catch (e) {
+      s.photos = { running: false, result: null, error: messageOf(e) };
+    }
+  });
+}
+
+/** Start a refresh in the background, for `user`. "busy" when one is already running; throws without a token. */
+export function startRefresh(user: Record<string, string>): "started" | "busy" {
   const s = service();
   if (s.status.running) return "busy";
   if (!LISTENBRAINZ_TOKEN) throw new Error("LISTENBRAINZ_TOKEN is not set");
@@ -60,8 +88,11 @@ export function startRefresh(): "started" | "busy" {
     await persist();
     return result;
   })().then(
-    (result) => (s.status = { running: false, result, error: null }),
-    (e) => (s.status = { running: false, result: null, error: e instanceof Error ? e.message : String(e) }),
+    (result) => {
+      s.status = { running: false, result, error: null };
+      queuePhotos(user);
+    },
+    (e) => (s.status = { running: false, result: null, error: messageOf(e) }),
   );
   return "started";
 }

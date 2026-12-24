@@ -1,6 +1,7 @@
 import { getState, refreshStatus, startRefresh } from "@/lib/discover/service";
 import { mbidOf } from "@/lib/discover/crawl";
 import { unmatchedArtists } from "@/lib/discover/overview";
+import { remoteUserHeader } from "@/lib/server-helpers";
 import { reportStateError } from "@/lib/discover/state-error";
 
 export const GET = reportStateError(async () => {
@@ -12,6 +13,7 @@ export const GET = reportStateError(async () => {
     library: state.library.length,
     resolved,
     listsFetched,
+    photosHeld: state.library.filter((a) => state.photos[a]?.hash).length,
     unmatched: unmatchedArtists(state),
     overrides: state.overrides,
   });
@@ -19,7 +21,7 @@ export const GET = reportStateError(async () => {
 
 export async function POST() {
   try {
-    const outcome = startRefresh();
+    const outcome = startRefresh(await remoteUserHeader());
     return Response.json({ status: outcome }, { status: outcome === "started" ? 202 : 409 });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : "Refresh failed" }, { status: 503 });
