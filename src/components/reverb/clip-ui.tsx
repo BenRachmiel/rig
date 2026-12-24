@@ -149,8 +149,8 @@ export function ClipUI({
     <div {...swipeHandlers} className="relative flex flex-col items-center w-full">
       {/* Skip direction indicator */}
       <div className={`absolute inset-0 flex items-center justify-center z-20 pointer-events-none transition-opacity duration-500 ${skipFlash ? "opacity-100" : "opacity-0"}`}>
-        {skipFlash === "prev" && <ChevronsLeft className="size-10 text-white/70" />}
-        {skipFlash === "next" && <ChevronsRight className="size-10 text-white/70" />}
+        {skipFlash === "prev" && <ChevronsLeft className="size-10 text-foreground/70" />}
+        {skipFlash === "next" && <ChevronsRight className="size-10 text-foreground/70" />}
       </div>
 
       {/* First-visit gesture hints */}

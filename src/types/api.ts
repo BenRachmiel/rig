@@ -90,11 +90,6 @@ export interface StructuredLyric {
   line: { start?: number; value: string }[];
 }
 
-export interface StarredResponse {
-  song?: SongID3[];
-  album?: AlbumWithSongsID3[];
-}
-
 export interface AlbumWithSongsID3 {
   id: string;
   name: string;

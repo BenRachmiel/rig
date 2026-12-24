@@ -21,7 +21,7 @@ function ReverbPageInner() {
   const searchParams = useSearchParams();
   const engine = usePlayback();
   const { state, dispatch, commit, loadAlbum, retry } = useReverbSession();
-  const reactivityRef = useAudioReactivity(engine.analyserNode);
+  const reactivityRef = useAudioReactivity(engine.analyserNode, engine.isPlaying);
   const lastDirectParamsRef = useRef<string>("");
 
   // Direct album load from URL params (?artist=...&album=...)
@@ -143,6 +143,8 @@ function ReverbPageInner() {
               onNextTrack={() => engine.playAlbumTrack(engine.albumTrackIndex + 1)}
               onPrevTrack={() => engine.playAlbumTrack(Math.max(0, engine.albumTrackIndex - 1))}
               onAbandon={handleAbandon}
+              annotations={state.annotations}
+              onAnnotate={(songId, change) => dispatch({ type: "ANNOTATE", songId, change })}
               analyserNode={engine.analyserNode}
               normalizationEnabled={engine.normalizationEnabled}
               onNormalizationToggle={() => engine.setNormalizationEnabled(!engine.normalizationEnabled)}

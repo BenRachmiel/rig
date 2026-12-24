@@ -1,5 +1,6 @@
 import type { SongID3, AlbumSummary, AlbumWithSongsID3, SubsonicResponse, StructuredLyric } from "@/types/api";
 
+import { cleanFilename } from "@/lib/folder-name";
 import { trackRequest } from "@/stores/net-store";
 
 const API = "/api/reverb";
@@ -25,10 +26,14 @@ interface Named {
   name: string;
 }
 
-/** preamp's names are unique only case-sensitively, so an exact match wins. */
-function byName(items: Named[], name: string): Named | undefined {
+/** preamp's names are unique only case-sensitively, so an exact match wins. A folder name matches last. */
+function byName<T extends Named>(items: T[], name: string): T | undefined {
   const lower = name.toLowerCase();
-  return items.find((i) => i.name === name) ?? items.find((i) => i.name.toLowerCase() === lower);
+  return (
+    items.find((i) => i.name === name) ??
+    items.find((i) => i.name.toLowerCase() === lower) ??
+    items.find((i) => cleanFilename(i.name) === name)
+  );
 }
 
 export const reverbApi = {
@@ -93,25 +98,22 @@ export const reverbApi = {
     await send(`/setRating?id=${encodeURIComponent(songId)}&rating=${rating}`);
   },
 
-  getStarred: async (): Promise<SongID3[]> => {
-    const data = await json<SubsonicResponse<{ starred2?: { song?: SongID3[] } }>>(
-      `/getStarred2`,
-    );
-    return data["subsonic-response"].starred2?.song ?? [];
-  },
-
-  /** The standard Subsonic way to an album: browse from artist to album, then fetch by id. */
-  findAlbum: async (artist: string, album: string): Promise<AlbumWithSongsID3 | null> => {
+  /** An artist's albums, by browsing from the artist's name; empty when preamp has no such artist. */
+  getArtistAlbums: async (artist: string): Promise<AlbumSummary[]> => {
     const { "subsonic-response": library } = await json<SubsonicResponse<{ artists: { index?: { artist: Named[] }[] } }>>(
       `/getArtists`,
     );
-    const foundArtist = byName((library.artists.index ?? []).flatMap((i) => i.artist), artist);
-    if (!foundArtist) return null;
+    const found = byName((library.artists.index ?? []).flatMap((i) => i.artist), artist);
+    if (!found) return [];
 
-    const { "subsonic-response": discography } = await json<SubsonicResponse<{ artist: { album?: Named[] } }>>(
-      `/getArtist?id=${encodeURIComponent(foundArtist.id)}`,
+    const { "subsonic-response": discography } = await json<SubsonicResponse<{ artist: { album?: AlbumSummary[] } }>>(
+      `/getArtist?id=${encodeURIComponent(found.id)}`,
     );
-    const foundAlbum = byName(discography.artist.album ?? [], album);
-    return foundAlbum ? reverbApi.getAlbum(foundAlbum.id) : null;
+    return discography.artist.album ?? [];
+  },
+
+  findAlbum: async (artist: string, album: string): Promise<AlbumWithSongsID3 | null> => {
+    const found = byName(await reverbApi.getArtistAlbums(artist), album);
+    return found ? reverbApi.getAlbum(found.id) : null;
   },
 };

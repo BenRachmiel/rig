@@ -8,6 +8,12 @@ export interface Clip {
 
 export type Phase = "idle" | "loading" | "clip" | "album_loading" | "album";
 
+/** A star or rating set this session, newer than what the album was loaded with. */
+export interface Annotation {
+  starred?: boolean;
+  rating?: number;
+}
+
 export interface ReverbState {
   phase: Phase;
   pool: SongID3[];
@@ -21,6 +27,8 @@ export interface ReverbState {
   refillFailed: boolean;
   /** The queue ran out: move on as soon as more arrives. */
   awaitingClip: boolean;
+  /** By song id. */
+  annotations: Record<string, Annotation>;
   /** Why loading stopped; only set when idle. */
   error: string | null;
 }
@@ -34,6 +42,7 @@ export type ReverbAction =
   | { type: "COMMIT" }
   | { type: "ALBUM_LOADED"; album: AlbumWithSongsID3 }
   | { type: "TRACK_CHANGE"; index: number }
+  | { type: "ANNOTATE"; songId: string; change: Annotation }
   | { type: "RESTART" }
   | { type: "RESET" }
   | { type: "ABANDON_ALBUM" }
@@ -66,6 +75,7 @@ export const initialState: ReverbState = {
   needsRefill: false,
   refillFailed: false,
   awaitingClip: false,
+  annotations: {},
   error: null,
 };
 
@@ -155,6 +165,11 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
     case "TRACK_CHANGE": {
       if (state.phase !== "album") return state;
       return { ...state, albumTrackIndex: action.index };
+    }
+
+    case "ANNOTATE": {
+      const { songId, change } = action;
+      return { ...state, annotations: { ...state.annotations, [songId]: { ...state.annotations[songId], ...change } } };
     }
 
     case "RESET": {

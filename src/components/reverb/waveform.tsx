@@ -64,16 +64,16 @@ const FADE_DURATION_MS = 1500;
 interface OscilloscopeProps {
   analyserNode: AnalyserNode | null;
   isPlaying: boolean;
-  progress?: number;
   generation?: number;
 }
 
-export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: OscilloscopeProps) {
+export function Oscilloscope({ analyserNode, isPlaying, generation }: OscilloscopeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rafRef = useRef<number | null>(null);
+  /** Starts the frame loop if it has gone idle. */
+  const wakeRef = useRef(() => {});
   const analyserRef = useRef(analyserNode);
   const isPlayingRef = useRef(isPlaying);
-  const progressRef = useRef(progress);
   const generationRef = useRef(generation);
   const timeBuf = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const rows = useRef<Row[]>([]);
@@ -89,11 +89,6 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
   // Cached dimensions (updated via ResizeObserver, not per-frame)
   const dimsRef = useRef({ w: 0, h: 0, dpr: 1 });
 
-  // Cached gradient (reused when prog hasn't changed enough)
-  const gradCache = useRef<{ prog: number; w: number; grad: CanvasGradient | null }>({
-    prog: -1, w: 0, grad: null,
-  });
-
   // Theme-aware colors (rebuilt on theme change)
   const colorsRef = useRef<ThemeColors | null>(null);
 
@@ -101,7 +96,6 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
   useEffect(() => {
     analyserRef.current = analyserNode;
     isPlayingRef.current = isPlaying;
-    progressRef.current = progress;
     generationRef.current = generation;
   });
 
@@ -114,10 +108,18 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
     // Read initial theme colors
     colorsRef.current = readThemeColors();
 
+    let lastFrameTime = 0;
+    const wake = () => {
+      if (rafRef.current !== null) return;
+      lastFrameTime = performance.now(); // the time spent idle is not part of any fade
+      rafRef.current = requestAnimationFrame(draw);
+    };
+    wakeRef.current = wake;
+
     // Watch for theme changes via MutationObserver on <html> class
     const observer = new MutationObserver(() => {
       colorsRef.current = readThemeColors();
-      gradCache.current.prog = -1; // invalidate gradient cache
+      wake();
     });
     observer.observe(document.documentElement, {
       attributes: true,
@@ -129,37 +131,30 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
       const rect = canvas.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
       dimsRef.current = { w: rect.width, h: rect.height, dpr };
+      wake();
     };
-    updateDims();
 
     const ro = new ResizeObserver(updateDims);
     ro.observe(canvas);
 
-    let lastFrameTime = performance.now();
 
     const draw = () => {
+      rafRef.current = null;
       const analyser = analyserRef.current;
       const playing = isPlayingRef.current;
-      const prog = progressRef.current ?? 0;
       const now = performance.now();
       const dt = now - lastFrameTime;
       lastFrameTime = now;
 
       const colors = colorsRef.current;
-      if (!colors) {
-        rafRef.current = requestAnimationFrame(draw);
-        return;
-      }
+      if (!colors) return;
       const { fg, bg, lut } = colors;
 
       const opacityStr = (val: number): string =>
         lut[Math.min(255, Math.max(0, (val * 255) | 0))];
 
       const { w, h, dpr } = dimsRef.current;
-      if (w === 0 || h === 0) {
-        rafRef.current = requestAnimationFrame(draw);
-        return;
-      }
+      if (w === 0 || h === 0) return; // the ResizeObserver wakes it
 
       // Handle generation changes: fade out → clear → fade in
       if (lastGen.current !== undefined && lastGen.current !== generationRef.current) {
@@ -186,7 +181,6 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
       if (canvas.width !== pw || canvas.height !== ph) {
         canvas.width = pw;
         canvas.height = ph;
-        gradCache.current.prog = -1; // invalidate gradient cache on resize
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -246,25 +240,6 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
       }
       rowHead.current = newHead;
 
-      // Determine if we need a progress gradient
-      const needsGrad = prog > 0 && prog < 1;
-
-      // Cache/reuse the base gradient shape (only depends on prog and w)
-      if (needsGrad) {
-        const gc = gradCache.current;
-        if (Math.abs(gc.prog - prog) > 0.003 || gc.w !== w) {
-          const grad = ctx.createLinearGradient(0, 0, w, 0);
-          const stopProg = Math.max(0, prog - 0.002);
-          grad.addColorStop(0, `rgba(${fg.r},${fg.g},${fg.b},1)`);
-          grad.addColorStop(stopProg, `rgba(${fg.r},${fg.g},${fg.b},1)`);
-          grad.addColorStop(prog, `rgba(${fg.r},${fg.g},${fg.b},0.25)`);
-          grad.addColorStop(1, `rgba(${fg.r},${fg.g},${fg.b},0.25)`);
-          gc.grad = grad;
-          gc.prog = prog;
-          gc.w = w;
-        }
-      }
-
       // Draw drifting rows (back-to-front: oldest first, newest last)
       const travel = h * TRAVEL_FRAC;
       const len = allRows.length;
@@ -301,13 +276,7 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
           else ctx.lineTo(px, py);
         }
 
-        if (needsGrad) {
-          ctx.globalAlpha = opacity * fadeRef.current;
-          ctx.strokeStyle = gradCache.current.grad!;
-        } else {
-          ctx.globalAlpha = fadeRef.current;
-          ctx.strokeStyle = opacityStr(opacity);
-        }
+        ctx.strokeStyle = opacityStr(opacity);
 
         ctx.lineWidth = 1.2;
         ctx.stroke();
@@ -337,13 +306,7 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
           else ctx.lineTo(px, py);
         }
 
-        if (needsGrad) {
-          ctx.globalAlpha = MAX_OPACITY * fadeRef.current;
-          ctx.strokeStyle = gradCache.current.grad!;
-        } else {
-          ctx.globalAlpha = fadeRef.current;
-          ctx.strokeStyle = opacityStr(MAX_OPACITY);
-        }
+        ctx.strokeStyle = opacityStr(MAX_OPACITY);
         ctx.lineWidth = 1.5;
         ctx.stroke();
       } else {
@@ -357,16 +320,21 @@ export function Oscilloscope({ analyserNode, isPlaying, progress, generation }: 
       }
 
       ctx.globalAlpha = 1;
-      rafRef.current = requestAnimationFrame(draw);
+      // Paused with every row faded out: the flat line just drawn stays until something changes
+      const settled = !playing && newHead >= len && fadeRef.current === fadeTarget.current;
+      if (!settled) rafRef.current = requestAnimationFrame(draw);
     };
 
-    rafRef.current = requestAnimationFrame(draw);
+    updateDims();
     return () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
       ro.disconnect();
       observer.disconnect();
     };
   }, []);
+
+  useEffect(() => wakeRef.current(), [analyserNode, isPlaying, generation]);
 
   return (
     <canvas

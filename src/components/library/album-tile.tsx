@@ -16,7 +16,7 @@ export function AlbumTile({ album }: { album: AlbumSummary }) {
         whileHover={{ y: -3 }}
         whileTap={{ scale: 0.97 }}
         transition={{ type: "spring", stiffness: 400, damping: 28 }}
-        className="relative aspect-square rounded-lg overflow-hidden border bg-muted group-hover:shadow-[0_12px_32px_-12px_rgba(255,255,255,0.15)]"
+        className="relative aspect-square rounded-lg overflow-hidden border bg-muted group-hover:shadow-[0_12px_32px_-12px_oklch(var(--rv-fg-oklch)/0.15)]"
       >
         <Disc3 className="absolute inset-0 m-auto size-8 text-muted-foreground/50" />
         {album.coverArt && (

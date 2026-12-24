@@ -181,6 +181,17 @@ describe("reverbReducer", () => {
     });
   });
 
+  describe("ANNOTATE", () => {
+    it("merges changes per song and leaves the album itself alone", () => {
+      const state: ReverbState = { ...initialState, phase: "album", album: fakeAlbum() };
+      let next = reverbReducer(state, { type: "ANNOTATE", songId: "s1", change: { starred: true } });
+      next = reverbReducer(next, { type: "ANNOTATE", songId: "s1", change: { rating: 4 } });
+      expect(next.annotations).toEqual({ s1: { starred: true, rating: 4 } });
+      // A new album object would start playback over
+      expect(next.album).toBe(state.album);
+    });
+  });
+
   describe("RESTART", () => {
     it("resets to loading state", () => {
       const state: ReverbState = {

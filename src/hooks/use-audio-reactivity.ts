@@ -6,7 +6,8 @@ const SMOOTHING = 0.85;
 const DECAY = 0.92;
 const BIN_COUNT = 1024;
 
-export function useAudioReactivity(analyserNode: AnalyserNode | null) {
+/** Drives --rv-energy and --rv-peak on the element. Settles to 0 and stops while nothing plays. */
+export function useAudioReactivity(analyserNode: AnalyserNode | null, isPlaying: boolean) {
   const targetRef = useRef<HTMLDivElement>(null);
   const bufferRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const smoothed = useRef({ energy: 0, peak: 0 });
@@ -22,11 +23,11 @@ export function useAudioReactivity(analyserNode: AnalyserNode | null) {
 
       const s = smoothed.current;
 
-      if (!analyserNode) {
+      if (!analyserNode || !isPlaying) {
         s.energy *= DECAY;
         s.peak *= DECAY;
 
-        if (s.energy > 0.001) {
+        if (Math.max(s.energy, s.peak) > 0.001) {
           writeProps(el, s);
           rafRef.current = requestAnimationFrame(tick);
         } else {
@@ -63,7 +64,7 @@ export function useAudioReactivity(analyserNode: AnalyserNode | null) {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     };
-  }, [analyserNode]);
+  }, [analyserNode, isPlaying]);
 
   return targetRef;
 }

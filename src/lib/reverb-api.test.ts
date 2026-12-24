@@ -233,43 +233,6 @@ describe("reverbApi", () => {
     });
   });
 
-  describe("getStarred", () => {
-    it("returns starred songs", async () => {
-      const songs = [{ id: "s1", title: "Song 1" }];
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockResolvedValue(
-          new Response(
-            JSON.stringify({
-              "subsonic-response": { status: "ok", starred2: { song: songs } },
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          ),
-        ),
-      );
-
-      const result = await reverbApi.getStarred();
-      expect(result).toEqual(songs);
-    });
-
-    it("returns empty array when nothing starred", async () => {
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockResolvedValue(
-          new Response(
-            JSON.stringify({
-              "subsonic-response": { status: "ok", starred2: {} },
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          ),
-        ),
-      );
-
-      const result = await reverbApi.getStarred();
-      expect(result).toEqual([]);
-    });
-  });
-
   describe("findAlbum", () => {
     const artists = (...list: { id: string; name: string }[]) => ({ artists: { index: [{ name: "A", artist: list }] } });
     const albums = (...list: { id: string; name: string }[]) => ({ artist: { album: list } });

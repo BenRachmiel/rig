@@ -57,9 +57,9 @@ spec:
           readinessProbe:
             exec:
               command:
-                - node
-                - -e
-                - 'fetch("http://127.0.0.1:3000/").then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))'
+                - wget
+                - -qO/dev/null
+                - http://127.0.0.1:3000/
             initialDelaySeconds: 5
             periodSeconds: 10
           resources:

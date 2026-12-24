@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { activeLineIndex, followIndex, lyricWindow } from "@/lib/lyrics";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -113,8 +113,17 @@ export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
   );
 }
 
-/** Every line in view, the sung one lit and centred, the rest receding by distance. */
-export function ScrollLyrics({ lines, active, large }: { lines: StructuredLyric["line"]; active: number; large?: boolean }) {
+interface ScrollLyricsProps {
+  lines: StructuredLyric["line"];
+  active: number;
+  large?: boolean;
+}
+
+/**
+ * Every line in view, the sung one lit and centred, the rest receding by distance.
+ * Memoized: the position above it changes many times a second, the sung line every few.
+ */
+export const ScrollLyrics = memo(function ScrollLyrics({ lines, active, large }: ScrollLyricsProps) {
   const box = useRef<HTMLDivElement>(null);
   // Through an instrumental gap, stay on the line just sung rather than jumping away
   const followed = followIndex(lines, active);
@@ -157,4 +166,4 @@ export function ScrollLyrics({ lines, active, large }: { lines: StructuredLyric[
       </div>
     </div>
   );
-}
+});

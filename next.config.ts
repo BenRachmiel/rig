@@ -15,7 +15,7 @@ const nextConfig: NextConfig = {
       ],
     },
   ],
-  serverExternalPackages: ["music-metadata", "node-id3"],
+  serverExternalPackages: ["music-metadata"],
   allowedDevOrigins: ["192.168.108.108", "0.0.0.0"],
 };
 

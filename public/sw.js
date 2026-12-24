@@ -17,7 +17,6 @@ const META_PATHS = [
   "/api/reverb/getArtist",
   "/api/reverb/getAlbum",
   "/api/reverb/getRandomSongs",
-  "/api/reverb/getStarred2",
   "/api/reverb/search3",
   "/api/reverb/getLyricsBySongId",
 ];

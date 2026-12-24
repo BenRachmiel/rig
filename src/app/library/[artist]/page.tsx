@@ -7,8 +7,19 @@ import { ChevronRight } from "lucide-react";
 import * as libraryApi from "@/lib/library-api";
 import { reportError } from "@/lib/report-error";
 import { artistFolderFor } from "@/lib/artist-folder";
+import { cleanFilename } from "@/lib/folder-name";
+import { reverbApi } from "@/lib/reverb-api";
+import { FadeImage } from "@/components/ui/fade-image";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryEntry } from "@/types/api";
+
+const COVER_PX = 384;
+
+/** Album folder name -> preamp's cover id, which it can serve resized. */
+async function coverIds(artist: string): Promise<Map<string, string>> {
+  const albums = await reverbApi.getArtistAlbums(artist);
+  return new Map(albums.filter((a) => a.coverArt).map((a) => [cleanFilename(a.name), a.coverArt]));
+}
 
 export default function ArtistPage({
   params,
@@ -18,6 +29,7 @@ export default function ArtistPage({
   const { artist } = use(params);
   const artistName = decodeURIComponent(artist);
   const [albums, setAlbums] = useState<LibraryEntry[]>([]);
+  const [covers, setCovers] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   // Links made from tags, such as search results, need not spell the folder the same way
   const [folder, setFolder] = useState(artistName);
@@ -25,7 +37,15 @@ export default function ArtistPage({
   useEffect(() => {
     artistFolderFor(artistName)
       .then(async (found) => {
-        const { entries } = await libraryApi.browse(found);
+        const [{ entries }, ids] = await Promise.all([
+          libraryApi.browse(found),
+          // Not worth failing the page for: the full-size covers in the folders still work
+          coverIds(artistName).catch((e) => {
+            console.warn("no resized covers", e);
+            return new Map<string, string>();
+          }),
+        ]);
+        setCovers(ids);
         setFolder(found);
         setAlbums(entries.filter((e) => e.type === "directory"));
       })
@@ -59,26 +79,25 @@ export default function ArtistPage({
         </div>
       ) : (
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-        {albums.map((album) => (
+        {albums.map((album) => {
+          const cover = covers.get(album.name);
+          return (
           <Link
             key={album.path}
             href={`/library/${encodeURIComponent(folder)}/${encodeURIComponent(album.name)}`}
             className="group flex flex-col rounded-lg border bg-card hover:bg-accent transition-colors overflow-hidden"
           >
             <div className="aspect-square bg-muted relative">
-              <img
-                src={libraryApi.coverDirUrl(album.path)}
+              <FadeImage
+                src={cover ? reverbApi.coverArtUrl(cover, COVER_PX) : libraryApi.coverDirUrl(album.path)}
                 alt={album.name}
-                className="w-full h-full object-cover"
                 loading="lazy"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).style.display = "none";
-                }}
               />
             </div>
             <span className="px-3 py-2 text-sm truncate">{album.name}</span>
           </Link>
-        ))}
+          );
+        })}
       </div>
       )}
     </div>

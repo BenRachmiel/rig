@@ -11,6 +11,8 @@ import { StarRating } from "./star-rating";
 import { isPageShortcut } from "@/lib/shortcut";
 import { formatTime } from "@/lib/utils";
 import { reverbApi } from "@/lib/reverb-api";
+import { reportError } from "@/lib/report-error";
+import type { Annotation } from "@/app/reverb/reducer";
 import { useNavStore } from "@/stores/nav-store";
 import { LYRICS_VIEWS, useSettingsStore } from "@/stores/settings-store";
 import type { AlbumWithSongsID3 } from "@/types/api";
@@ -28,6 +30,8 @@ interface AlbumUIProps {
   onNextTrack: () => void;
   onPrevTrack: () => void;
   onAbandon?: () => void;
+  annotations: Record<string, Annotation>;
+  onAnnotate: (songId: string, change: Annotation) => void;
   analyserNode: AnalyserNode | null;
   normalizationEnabled?: boolean;
   onNormalizationToggle?: () => void;
@@ -46,15 +50,14 @@ export function AlbumUI({
   onNextTrack,
   onPrevTrack,
   onAbandon,
+  annotations,
+  onAnnotate,
   analyserNode,
   normalizationEnabled,
   onNormalizationToggle,
 }: AlbumUIProps) {
   const [skipFlash, setSkipFlash] = useState<"prev" | "next" | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [starredSet, setStarredSet] = useState<Set<string>>(new Set());
-  // Ratings set this session; anything else falls back to the song's own userRating
-  const [ratings, setRatings] = useState<Map<string, number>>(new Map());
   const [abandonConfirm, setAbandonConfirm] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abandonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -77,15 +80,6 @@ export function AlbumUI({
     if (expanded) useNavStore.getState().showMobileNav();
     else useNavStore.getState().hideMobileNav();
   }, [expanded]);
-
-  // Load starred status for album songs
-  useEffect(() => {
-    reverbApi.getStarred().then((songs) => {
-      const albumSongIds = new Set(album.song.map((s) => s.id));
-      const starred = new Set(songs.filter((s) => albumSongIds.has(s.id)).map((s) => s.id));
-      setStarredSet(starred);
-    }).catch(() => {});
-  }, [album]);
 
   const swipeHandlers = useSwipeable({
     onSwipedLeft: () => { flashSkip("next"); onNextTrack(); },
@@ -112,42 +106,28 @@ export function AlbumUI({
 
   const currentSong = album.song[currentTrackIndex];
   const songId = currentSong?.id;
-  const isStarred = songId ? starredSet.has(songId) : false;
-  const currentRating = songId ? (ratings.get(songId) ?? currentSong?.userRating ?? 0) : 0;
+  const annotation = songId ? annotations[songId] : undefined;
+  const isStarred = annotation?.starred ?? !!currentSong?.starred;
+  const currentRating = annotation?.rating ?? currentSong?.userRating ?? 0;
 
-  const handleToggleStar = useCallback(() => {
+  // Both show the change at once and take it back if it fails
+  const handleToggleStar = () => {
     if (!songId) return;
-    const wasStarred = starredSet.has(songId);
-    // Optimistic update
-    setStarredSet((prev) => {
-      const next = new Set(prev);
-      if (wasStarred) next.delete(songId);
-      else next.add(songId);
-      return next;
+    onAnnotate(songId, { starred: !isStarred });
+    (isStarred ? reverbApi.unstar : reverbApi.star)(songId).catch((e) => {
+      onAnnotate(songId, { starred: isStarred });
+      reportError("Could not change the favorite")(e);
     });
-    const api = wasStarred ? reverbApi.unstar : reverbApi.star;
-    api(songId).catch(() => {
-      // Revert on error
-      setStarredSet((prev) => {
-        const next = new Set(prev);
-        if (wasStarred) next.add(songId);
-        else next.delete(songId);
-        return next;
-      });
-    });
-  }, [songId, starredSet]);
+  };
 
-  const handleSetRating = useCallback(
-    (rating: number) => {
-      if (!songId) return;
-      const prevRating = ratings.get(songId) ?? currentSong?.userRating ?? 0;
-      setRatings((prev) => new Map(prev).set(songId, rating));
-      reverbApi.setRating(songId, rating).catch(() => {
-        setRatings((prev) => new Map(prev).set(songId, prevRating));
-      });
-    },
-    [songId, ratings, currentSong],
-  );
+  const handleSetRating = (rating: number) => {
+    if (!songId) return;
+    onAnnotate(songId, { rating });
+    reverbApi.setRating(songId, rating).catch((e) => {
+      onAnnotate(songId, { rating: currentRating });
+      reportError("Could not save the rating")(e);
+    });
+  };
 
   const lyricsView = useLyricsView();
   const side = lyricsView === "side";
@@ -178,8 +158,8 @@ export function AlbumUI({
     >
       {/* Skip direction indicator */}
       <div className={`absolute inset-0 flex items-center justify-center z-20 pointer-events-none transition-opacity duration-500 ${skipFlash ? "opacity-100" : "opacity-0"}`}>
-        {skipFlash === "prev" && <ChevronsLeft className="size-10 text-white/70" />}
-        {skipFlash === "next" && <ChevronsRight className="size-10 text-white/70" />}
+        {skipFlash === "prev" && <ChevronsLeft className="size-10 text-foreground/70" />}
+        {skipFlash === "next" && <ChevronsRight className="size-10 text-foreground/70" />}
       </div>
 
       {/* Desktop ghost buttons */}
