@@ -24,6 +24,8 @@ export interface InboxTrack extends InboxFile {
   kbps: number;
   tags: TrackTags;
   hasArt: boolean;
+  /** Already in the file. */
+  lyrics: "synced" | "plain" | null;
 }
 
 export interface InboxFolder {
@@ -81,6 +83,12 @@ export interface CoverOption {
   url: string | null;
 }
 
+export interface TrackLyrics {
+  state: "synced" | "plain" | "instrumental" | "missing" | "failed";
+  /** What gets written: LRC when synced. Empty when the file keeps what it has. */
+  text: string;
+}
+
 export interface StagedTrack {
   id: string;
   /** Relative to the inbox. */
@@ -91,6 +99,8 @@ export interface StagedTrack {
   after: TrackTags;
   sec: number;
   expectedSec: number;
+  /** null until they have been looked up. */
+  lyrics: TrackLyrics | null;
 }
 
 export interface StagedAlbum {

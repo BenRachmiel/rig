@@ -19,6 +19,13 @@ describe("AlbumReview", () => {
     expect(html()).toContain("<del class=\"text-muted-foreground\">Tow</del>");
   });
 
+  it("shows each track's lyrics", () => {
+    const [one, two] = album.tracks;
+    const shown = html({ tracks: [{ ...one, lyrics: { state: "synced", text: "[00:01.00] La" } }, { ...two, lyrics: { state: "missing", text: "" } }] });
+    expect(shown).toContain("[00:01.00] La");
+    expect(shown).toContain("No lyrics found");
+  });
+
   it("cannot be approved while there is a problem", () => {
     const approve = /<button[^>]*>Approve/;
     expect(html().match(approve)![0]).not.toContain("disabled=\"\"");

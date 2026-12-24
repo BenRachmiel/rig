@@ -34,3 +34,20 @@ export function followIndex(lines: StructuredLyric["line"], active: number): num
   }
   return -1;
 }
+
+const LRC_TIMES = /^\s*((?:\[\d+:\d+(?:\.\d+)?\]\s*)+)(.*)$/;
+
+/** The timed lines of LRC text, in order. A line sung twice may carry two times. */
+export function parseLrc(text: string): { start: number; value: string }[] {
+  return text
+    .split(/\r?\n/)
+    .flatMap((line) => {
+      const match = LRC_TIMES.exec(line);
+      if (!match) return [];
+      return [...match[1].matchAll(/\[(\d+):([\d.]+)\]/g)].map(([, min, sec]) => ({
+        start: Math.round((Number(min) * 60 + Number(sec)) * 1000),
+        value: match[2].trim(),
+      }));
+    })
+    .sort((a, b) => a.start - b.start);
+}

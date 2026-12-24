@@ -212,6 +212,7 @@ async function stageAlbum(
         after,
         sec: track.sec,
         expectedSec: target.sec,
+        lyrics: null,
       };
     });
   if (tracks.some((t) => Buffer.byteLength(t.to) > 255)) problems.push("A file name is too long");

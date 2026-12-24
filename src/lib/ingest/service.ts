@@ -3,6 +3,7 @@ import path from "node:path";
 import { INGEST_DIR, MUSIC_DIR } from "@/lib/env";
 import { findExisting, importAlbum } from "./apply";
 import { addCandidates, guessAlbum, type AlbumQuery } from "./candidates";
+import { addLyrics, type LyricsCache } from "./lyrics";
 import { chat, modelConfigured, type ChatMessage } from "./model";
 import { checkPlan, describeChanges, leftFolders, mergePlan, stagePlan } from "./plan";
 import { describeInbox, parseAnswer, SYSTEM_PROMPT, type Answer } from "./prompt";
@@ -28,6 +29,7 @@ interface Session {
   plan: Plan | null;
   edits: Record<string, AlbumEdits>;
   albums: StagedAlbum[];
+  lyrics: LyricsCache;
   /** Imported since the scan. */
   finished: StagedAlbum[];
   transcript: TranscriptEntry[];
@@ -39,7 +41,7 @@ interface Session {
 
 const fresh = (): Session => ({
   phase: "idle", detail: "", error: null, revision: 0, survey: null, candidates: [], plan: null,
-  edits: {}, albums: [], finished: [], transcript: [], queue: [], abort: null,
+  edits: {}, albums: [], lyrics: new Map(), finished: [], transcript: [], queue: [], abort: null,
   editing: Promise.resolve(),
 });
 
@@ -103,7 +105,7 @@ function run(phase: Session["phase"], job: (signal: AbortSignal) => Promise<void
 
 const inLibrary = async (artist: string, album: string) => (await findExisting(artist, album)) !== null;
 
-async function restage(plan: Plan, compare: boolean) {
+async function restage(plan: Plan, compare: boolean, signal?: AbortSignal) {
   const s = session();
   const inbox = { folders: s.survey!.folders, candidates: s.candidates };
   const albums = await stagePlan(plan, inbox, s.edits, findExisting, INGEST_DIR);
@@ -114,6 +116,10 @@ async function restage(plan: Plan, compare: boolean) {
   // The cover now in use, so that the model sees it and a later plan can keep it
   plan.imports.forEach((entry, i) => (entry.cover = albums[i].cover));
   Object.assign(s, { plan, albums, revision: s.revision + 1 });
+  if (!albums.length) return;
+  s.detail = "Looking up lyrics";
+  await addLyrics(albums, s.survey!.folders.flatMap((f) => f.tracks), s.lyrics, signal);
+  s.revision++;
 }
 
 /** Corrected names do not outlive a switch to another album. A picked cover does. */
@@ -169,7 +175,7 @@ async function think(message: string | null, signal: AbortSignal) {
         history.push({ role: "assistant", content: raw }, { role: "user", content: result });
         continue;
       }
-      complaints = await accept(answer.plan, attempt);
+      complaints = await accept(answer.plan, attempt, signal);
     } catch (e) {
       if (signal.aborted) throw e;
       if (answer) throw e;
@@ -190,7 +196,7 @@ async function think(message: string | null, signal: AbortSignal) {
 }
 
 /** Stages what the model wants changed, or says what is wrong with it. */
-async function accept(change: Plan | null, attempt: number): Promise<string[]> {
+async function accept(change: Plan | null, attempt: number, signal: AbortSignal): Promise<string[]> {
   const s = session();
   if (!change) {
     if (!s.plan) return ["A plan is needed"];
@@ -207,7 +213,7 @@ async function accept(change: Plan | null, attempt: number): Promise<string[]> {
   const before = s.albums;
   dropStaleEdits(plan, s.plan);
   const compare = s.plan !== null;
-  await restage(plan, compare);
+  await restage(plan, compare, signal);
   const gone = before.filter((a) => !s.albums.some((b) => b.id === a.id));
   for (const { folders: [id], cover } of change.imports) {
     const picked = s.edits[id]?.cover;

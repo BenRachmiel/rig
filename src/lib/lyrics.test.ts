@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { activeLineIndex, followIndex, lyricWindow } from "./lyrics";
+import { activeLineIndex, followIndex, lyricWindow, parseLrc } from "./lyrics";
 
 const lines = [
   { start: 1000, value: "one" },
@@ -75,5 +75,13 @@ describe("followIndex", () => {
 
   it("copes with an index past the end", () => {
     expect(followIndex(lines, 99)).toBe(4);
+  });
+});
+
+describe("parseLrc", () => {
+  it("reads times, repeated lines and gaps, in order", () => {
+    expect(parseLrc("[ar:Someone]\n[00:20.5][00:01.25] Chorus\r\n[01:00.00]\nuntimed")).toEqual([
+      { start: 1250, value: "Chorus" }, { start: 20500, value: "Chorus" }, { start: 60000, value: "" },
+    ]);
   });
 });

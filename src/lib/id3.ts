@@ -118,6 +118,28 @@ export function toV23(tag: Buffer): Buffer {
   return buildTag(frames, 3);
 }
 
+const LYRICS_FRAMES = ["SYLT", "USLT"];
+
+/** Replaces the lyrics. With `lines` they are synced too, and `text` is the same in LRC. */
+export function setLyrics(tag: Buffer, text: string, lines: { start: number; value: string }[]): Buffer {
+  const major = tag.length ? tag[3] : 3;
+  const kept = tag.length ? parseFrames(tag, major).filter((f) => !LYRICS_FRAMES.includes(f.id)) : [];
+  const utf16 = (s: string) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(s, "utf16le")]);
+  const end = Buffer.alloc(2);
+  const opening = [Buffer.from([1]), Buffer.from("eng")];
+  const frames = [makeFrame("USLT", Buffer.concat([...opening, utf16(""), end, utf16(text)]), major)];
+  if (lines.length) {
+    const timed = lines.flatMap(({ start, value }) => {
+      const time = Buffer.alloc(4);
+      time.writeUInt32BE(start);
+      return [utf16(value), end, time];
+    });
+    // 2: times in milliseconds, 1: lyrics
+    frames.unshift(makeFrame("SYLT", Buffer.concat([...opening, Buffer.from([2, 1]), utf16(""), end, ...timed]), major));
+  }
+  return buildTag([...kept, ...frames], major);
+}
+
 /** Make `image` the tag's cover, keeping any other pictures (back, booklet) after it. */
 export function setCover(tag: Buffer, image: Buffer, mime: string): Buffer {
   const major = tag.length ? tag[3] : 3;

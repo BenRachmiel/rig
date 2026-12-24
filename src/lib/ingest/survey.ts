@@ -19,6 +19,8 @@ export interface Survey {
   ignored: { path: string; reason: string }[];
 }
 
+const LRC_LINE = /^\s*\[\d+:\d+/m;
+
 export const isDiscFolder = (name: string) => DISC_FOLDER.test(name);
 const extension = (name: string) => path.extname(name).toLowerCase();
 
@@ -36,6 +38,9 @@ async function readTrack(dir: string, file: string): Promise<Omit<InboxTrack, "i
     sec: Math.round(format.duration ?? 0),
     kbps: Math.round((format.bitrate ?? 0) / 1000),
     hasArt: !!common.picture?.length,
+    lyrics: !common.lyrics?.length
+      ? null
+      : common.lyrics.some((l) => l.syncText.length || LRC_LINE.test(l.text ?? "")) ? "synced" : "plain",
     tags: {
       title: common.title ?? null,
       artist: common.artist ?? null,

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseFile } from "music-metadata";
-import { editTag, setCover } from "@/lib/id3";
+import { editTag, setCover, setLyrics } from "@/lib/id3";
 import { AUDIO } from "@/lib/id3-fixtures";
 import type { Plan } from "./types";
 
@@ -27,6 +27,9 @@ let replies: string[];
 let sent: { role: string; content: string }[][];
 /** Holds the model's answer back until released. */
 let gate: Promise<void>;
+/** What LRCLIB has for "Even the Losers"; nothing for the rest. */
+let lrclib: () => Response;
+const LRC = "[00:00.10] Two gone\n[00:00.20] It’s all right";
 
 beforeEach(async () => {
   delete (globalThis as { __ingest?: unknown }).__ingest;
@@ -44,6 +47,7 @@ beforeEach(async () => {
   replies = [];
   sent = [];
   gate = Promise.resolve();
+  lrclib = () => Response.json({ trackName: "Even the Losers", artistName: "TP", duration: 0, instrumental: false, plainLyrics: "x", syncedLyrics: LRC });
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (url.includes("/release-group?")) {
       return Response.json({ "release-groups": [{ id: "rg", title: "Torpedoes", score: 100, "first-release-date": "1979" }] });
@@ -51,6 +55,10 @@ beforeEach(async () => {
     if (url.includes("/release?")) {
       const tracks = ["Refugee", "Even the Losers"].map((title) => ({ title, length: 0 }));
       return Response.json({ releases: [{ "artist-credit": [{ name: "TP" }], media: [{ tracks }] }] });
+    }
+    if (url.startsWith("https://lrclib.net")) {
+      if (url.includes("/get?") && url.includes("Even+the+Losers")) return lrclib();
+      return url.includes("/search?") ? Response.json([]) : new Response("{}", { status: 404 });
     }
     sent.push(JSON.parse(String(init!.body)).messages);
     await gate;
@@ -111,6 +119,41 @@ describe("the import session", () => {
     expect(bytes.subarray(-AUDIO.length - 3)).toEqual(Buffer.concat([AUDIO, Buffer.from("two")]));
     expect(Buffer.from((await parseFile(second)).common.picture![0].data)).toEqual(jpeg(1));
     expect(await fs.readdir(inbox)).toEqual([]);
+  });
+
+  it("stages lyrics, flags tracks without, and writes them", async () => {
+    await scan(answer("One album", PLAN));
+    const [album] = view().albums;
+    expect(album.tracks.map((t) => t.lyrics)).toEqual([{ state: "missing", text: "" }, { state: "synced", text: LRC }]);
+    expect(album.warnings).toContain("No lyrics found for Refugee");
+    startImport(view().revision, ["F1"], vi.fn());
+    await idle();
+    expect(view().albums[0].error).toBeNull();
+    const { common } = await parseFile(path.join(music, "TP", "Torpedoes", "02 - Even the Losers.mp3"));
+    expect(common.lyrics![0].syncText).toEqual([{ text: "Two gone", timestamp: 100 }, { text: "It’s all right", timestamp: 200 }]);
+  });
+
+  it("tells a failed lookup from missing lyrics, and still imports", async () => {
+    lrclib = () => new Response("", { status: 503 });
+    await scan(answer("One album", PLAN));
+    expect(view().albums[0].warnings.join()).toContain("could not be looked up (scan again to retry) for Even the Losers");
+    startImport(view().revision, ["F1"], vi.fn());
+    await idle();
+    expect(view().albums[0].status).toBe("imported");
+  });
+
+  it("leaves synced lyrics that a file already has", async () => {
+    const file = at("Torpedoes", "02 Evn the Losers.mp3");
+    const had = setLyrics(Buffer.alloc(0), "[00:00.05] Mine", [{ start: 50, value: "Mine" }]);
+    await fs.writeFile(file, Buffer.concat([had, AUDIO]));
+    const old = new Date(Date.now() - 60 * 60 * 1000);
+    await fs.utimes(at("Torpedoes"), old, old);
+    await scan(answer("One album", PLAN));
+    expect(view().albums[0].tracks[1].lyrics).toEqual({ state: "synced", text: "" });
+    startImport(view().revision, ["F1"], vi.fn());
+    await idle();
+    const { common } = await parseFile(path.join(music, "TP", "Torpedoes", "02 - Even the Losers.mp3"));
+    expect(common.lyrics![0].syncText[0].text).toBe("Mine");
   });
 
   it("leaves everything in place when a file changed after the scan", async () => {

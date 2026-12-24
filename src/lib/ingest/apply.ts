@@ -7,6 +7,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { MUSIC_DIR } from "@/lib/env";
 import { imageType } from "@/lib/image-type";
+import { parseLrc } from "@/lib/lyrics";
 import { resolveSafe } from "@/lib/safe-path";
 import { copyTagged } from "@/lib/tag-file";
 import { pathName } from "./names";
@@ -54,13 +55,17 @@ async function loadCover(album: StagedAlbum, folders: InboxFolder[], inbox: stri
 }
 
 /** Reads the finished file back with a different parser than the one that wrote it. */
-async function verifyTags(file: string, { after }: StagedTrack, cover: Buffer | null) {
+async function verifyTags(file: string, { after, lyrics }: StagedTrack, cover: Buffer | null) {
   const mm = await import("music-metadata");
   const { common } = await mm.parseFile(file);
+  const [written] = common.lyrics ?? [];
+  const lines = parseLrc(lyrics?.text ?? "");
   const good =
     common.title === after.title && common.artist === after.artist && common.album === after.album &&
     common.albumartist === after.albumArtist && (common.year ?? null) === after.year &&
     `${common.track.no}/${common.track.of}` === after.track && `${common.disk.no}/${common.disk.of}` === after.disc &&
+    (!lines.length || written?.syncText.length === lines.length) &&
+    (!lyrics?.text || lines.length > 0 || written?.text === lyrics.text) &&
     (!cover || Buffer.from(common.picture?.[0]?.data ?? []).equals(cover));
   if (!good) throw new Error(`The tags of ${path.basename(file)} did not come out as planned`);
 }
@@ -95,7 +100,7 @@ export async function importAlbum(
       const source = path.join(inbox, track.from);
       const target = path.join(work, track.to);
       await assertUnchanged(source, seen.get(track.from)!);
-      await copyTagged(source, target, { ...track.after }, cover);
+      await copyTagged(source, target, { ...track.after }, cover, track.lyrics?.text || null);
       await verifyTags(target, track, cover?.image ?? null);
     }
     if (cover) await fs.writeFile(path.join(work, "cover.jpg"), cover.image, { flush: true });

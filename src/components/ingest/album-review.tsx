@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import type { AlbumEdits, CoverOption, StagedAlbum, StagedTrack, TrackTags } from "@/lib/ingest/types";
+import type { AlbumEdits, CoverOption, StagedAlbum, StagedTrack, TrackLyrics, TrackTags } from "@/lib/ingest/types";
 
 interface Props {
   album: StagedAlbum;
@@ -203,6 +203,24 @@ function TagList({ track, keys }: { track: StagedTrack; keys: (keyof TrackTags)[
   );
 }
 
+const LYRICS: Record<TrackLyrics["state"], string> = {
+  synced: "Synced lyrics", plain: "Lyrics without timing", instrumental: "Instrumental", missing: "No lyrics found",
+  failed: "Lyrics lookup failed",
+};
+
+function Lyrics({ lyrics }: { lyrics: TrackLyrics | null }) {
+  const label = lyrics ? LYRICS[lyrics.state] : "Lyrics not looked up yet";
+  const gap = lyrics && lyrics.state !== "synced" && lyrics.state !== "instrumental";
+  const tone = cn("text-xs", gap ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground");
+  if (!lyrics?.text) return <p className={tone}>{label}{(lyrics?.state === "synced" || lyrics?.state === "plain") && " already in the file"}</p>;
+  return (
+    <details className={tone}>
+      <summary className="cursor-pointer">{label}</summary>
+      <p className="mt-1 max-h-60 overflow-y-auto whitespace-pre-wrap text-muted-foreground">{lyrics.text}</p>
+    </details>
+  );
+}
+
 function Tracks({ album, disabled, onEdit }: Pick<Props, "album" | "disabled" | "onEdit">) {
   const [all, setAll] = useState(false);
   const shared = sharedChanges(album.tracks);
@@ -239,6 +257,7 @@ function Tracks({ album, disabled, onEdit }: Pick<Props, "album" | "disabled" | 
                 {duration(track.sec)}
                 {track.expectedSec > 0 && <> · MusicBrainz {duration(track.expectedSec)}</>}
               </p>
+              <Lyrics lyrics={track.lyrics} />
             </div>
             <TagList track={track} keys={keysFor(track)} />
           </li>

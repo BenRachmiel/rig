@@ -6,7 +6,7 @@ const NO_TAGS: TrackTags = {
 };
 
 export const track = (id: string, file: string, sec: number, tags: Partial<TrackTags> = {}, more: Partial<InboxTrack> = {}): InboxTrack => ({
-  id, file, sec, kbps: 320, size: 1, mtimeMs: 1, hasArt: false, tags: { ...NO_TAGS, ...tags }, ...more,
+  id, file, sec, kbps: 320, size: 1, mtimeMs: 1, hasArt: false, lyrics: null, tags: { ...NO_TAGS, ...tags }, ...more,
 });
 
 export const folder = (id: string, path: string, tracks: InboxTrack[], images: string[] = [], other: string[] = []): InboxFolder => ({

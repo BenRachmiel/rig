@@ -4,7 +4,8 @@ import { chmod, open, rename, rm, stat } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import { dirname, join } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
-import { editTag, setCover, tagLength, toV23, HEADER_SIZE, type TagChanges } from "@/lib/id3";
+import { editTag, setCover, setLyrics, tagLength, toV23, HEADER_SIZE, type TagChanges } from "@/lib/id3";
+import { parseLrc } from "@/lib/lyrics";
 
 /** Larger than any real tag with artwork; the size is whatever the file claims. */
 const MAX_TAG_BYTES = 32 * 1024 * 1024;
@@ -79,16 +80,18 @@ async function audioHash(filePath: string): Promise<string> {
 
 /**
  * Copies a track with a new ID3v2.3 tag and reads the copy back: the audio must be identical.
- * The source is only read. `dest` must not exist.
+ * The source is only read. `dest` must not exist. Lyrics may be plain text or LRC; null keeps the old ones.
  */
 export async function copyTagged(
   source: string,
   dest: string,
   changes: TagChanges,
   cover: { image: Buffer; mime: string } | null,
+  lyrics: string | null = null,
 ): Promise<void> {
   const oldTag = await readTag(source);
   let tag = editTag(toV23(oldTag), changes);
+  if (lyrics) tag = setLyrics(tag, lyrics, parseLrc(lyrics));
   if (cover) tag = setCover(tag, cover.image, cover.mime);
   const rs = createReadStream(source, { start: oldTag.length });
   await pipeline(async function* () {

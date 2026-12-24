@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { editTag, tagLength, toV23 } from "./id3";
+import { editTag, setLyrics, tagLength, toV23 } from "./id3";
 import { parseBuffer } from "music-metadata";
 import { AUDIO, tag, textFrame, frame, frameIds } from "./id3-fixtures";
 
@@ -44,6 +44,25 @@ describe("lyrics frames", () => {
     expect(out.includes(uslt)).toBe(true);
     expect(out.includes(sylt)).toBe(true);
     expect(frameIds(out)).toEqual(["TIT2", "TCON", "SYLT", "USLT", "APIC"]);
+  });
+});
+
+describe("setLyrics", () => {
+  const read = async (t: Buffer) => (await parseBuffer(Buffer.concat([t, AUDIO]), "audio/mpeg")).common.lyrics;
+
+  it("replaces old lyrics with synced and LRC ones, before the artwork", async () => {
+    const old = tag(3, [textFrame("TIT2", "T"), frame("USLT", Buffer.from("\0eng\0old")), frame("APIC", Buffer.from("\0image/png\0\x03\0x"))]);
+    const out = setLyrics(old, "[00:01.50] Doin’ it", [{ start: 1500, value: "Doin’ it" }]);
+    expect(frameIds(out)).toEqual(["TIT2", "SYLT", "USLT", "APIC"]);
+    const lyrics = await read(out);
+    expect(lyrics?.[0].syncText).toEqual([{ text: "Doin’ it", timestamp: 1500 }]);
+    expect(JSON.stringify(lyrics)).not.toContain("old");
+  });
+
+  it("writes plain text without times", async () => {
+    const out = setLyrics(Buffer.alloc(0), "a\nb", []);
+    expect(frameIds(out)).toEqual(["USLT"]);
+    expect((await read(out))?.[0].text).toBe("a\nb");
   });
 });
 
