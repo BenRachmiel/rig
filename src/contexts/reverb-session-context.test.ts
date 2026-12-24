@@ -73,6 +73,40 @@ describe("ReverbSessionProvider", () => {
     expect(engine.playClip).not.toHaveBeenCalled();
   });
 
+  it("fetches again on retry after the first clips fail to load", async () => {
+    vi.mocked(reverbApi.getRandomSongs).mockRejectedValueOnce(new Error("down"));
+    await act(async () => session.dispatch({ type: "RESTART" }));
+    expect(session.state).toMatchObject({ phase: "idle", error: "down" });
+    await act(async () => session.retry());
+    expect(session.state).toMatchObject({ phase: "clip", error: null });
+  });
+
+  it("retries the album that failed, not the clips", async () => {
+    const find = vi.spyOn(reverbApi, "findAlbum").mockRejectedValueOnce(new Error("down"));
+    await act(async () => session.loadAlbum("A", "X", 2));
+    find.mockResolvedValue({ song: songs } as never);
+    await act(async () => session.retry());
+    expect(find).toHaveBeenLastCalledWith("A", "X");
+    expect(session.state).toMatchObject({ phase: "album", albumTrackIndex: 2 });
+  });
+
+  it("retries a clip's album", async () => {
+    await act(async () => session.dispatch({ type: "RESTART" }));
+    vi.spyOn(reverbApi, "getAlbum").mockRejectedValueOnce(new Error("down")).mockResolvedValue({ song: songs } as never);
+    await act(async () => session.commit());
+    expect(session.state).toMatchObject({ phase: "idle", error: "down" });
+    await act(async () => session.retry());
+    expect(session.state.phase).toBe("album");
+  });
+
+  it("can begin again while a dropped session's fetch is still running", async () => {
+    vi.mocked(reverbApi.getRandomSongs).mockReturnValueOnce(new Promise(() => {}));
+    act(() => session.dispatch({ type: "RESTART" }));
+    act(() => session.end());
+    await act(async () => session.dispatch({ type: "RESTART" }));
+    expect(session.state.phase).toBe("clip");
+  });
+
   it("drops a response that arrives after the session ended", async () => {
     let finish!: (s: SongID3[]) => void;
     vi.mocked(reverbApi.getRandomSongs).mockReturnValue(new Promise((r) => { finish = r; }));

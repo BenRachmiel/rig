@@ -6,6 +6,7 @@ import { useSwipeable } from "react-swipeable";
 import { ReverbStage } from "./stage";
 import { BufferBar } from "./buffer-bar";
 import { CLIP_DURATION } from "@/app/reverb/reducer";
+import { isPageShortcut } from "@/lib/shortcut";
 import { formatTime } from "@/lib/utils";
 
 interface ClipUIProps {
@@ -130,8 +131,7 @@ export function ClipUI({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if ((e.target as HTMLElement).isContentEditable) return;
+      if (!isPageShortcut(e)) return;
       switch (e.key) {
         case "ArrowLeft": e.preventDefault(); handleBack(); break;
         case "ArrowRight": e.preventDefault(); handleSkip(); break;

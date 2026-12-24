@@ -8,6 +8,7 @@ import { BufferBar } from "./buffer-bar";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { DESKTOP_QUERY, SyncedLyrics, useLyricsView } from "./synced-lyrics";
 import { StarRating } from "./star-rating";
+import { isPageShortcut } from "@/lib/shortcut";
 import { formatTime } from "@/lib/utils";
 import { reverbApi } from "@/lib/reverb-api";
 import { useNavStore } from "@/stores/nav-store";
@@ -96,8 +97,7 @@ export function AlbumUI({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if ((e.target as HTMLElement).isContentEditable) return;
+      if (!isPageShortcut(e)) return;
       switch (e.key) {
         case "ArrowLeft": e.preventDefault(); flashSkip("prev"); onPrevTrack(); break;
         case "ArrowRight": e.preventDefault(); flashSkip("next"); onNextTrack(); break;

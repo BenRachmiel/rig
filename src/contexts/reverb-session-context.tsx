@@ -13,6 +13,8 @@ interface ReverbSession {
   commit: () => void;
   /** Play a named album, replacing whatever is on. */
   loadAlbum: (artist: string, album: string, startIndex: number) => void;
+  /** Repeat the load that ended in `state.error`. */
+  retry: () => void;
   /** Stop and forget the session. */
   end: () => void;
 }
@@ -25,10 +27,12 @@ const message = (e: unknown, fallback: string) => (e instanceof Error ? e.messag
 export function ReverbSessionProvider({ children }: { children: React.ReactNode }) {
   const engine = usePlayback();
   const [state, dispatch] = useReducer(reverbReducer, initialState);
-  const fetchingRef = useRef(false);
+  /** The session a fetch is running for, or null. */
+  const fetchingRef = useRef<number | null>(null);
   /** Bumped when the session is replaced, so that late responses are dropped. */
   const sessionRef = useRef(0);
-  const directLoadRef = useRef(false);
+  /** The album asked for by name, or null when albums come from clips. */
+  const directLoadRef = useRef<{ artist: string; album: string; startIndex: number } | null>(null);
   const onReverb = usePathname().startsWith("/reverb");
 
   const { setCallbacks, clearCallbacks, stop } = engine;
@@ -57,14 +61,14 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
 
   const commit = useCallback(() => {
     stop();
-    directLoadRef.current = false;
+    directLoadRef.current = null;
     dispatch({ type: "COMMIT" });
   }, [stop]);
 
   const loadAlbum = useCallback((artist: string, album: string, startIndex: number) => {
     const session = ++sessionRef.current;
     stop();
-    directLoadRef.current = true;
+    directLoadRef.current = { artist, album, startIndex };
     dispatch({ type: "DIRECT_ALBUM_LOADING" });
     reverbApi.findAlbum(artist, album).then(
       (found) => {
@@ -79,21 +83,23 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
   }, [stop]);
 
   const fetchPool = useCallback(async () => {
-    if (fetchingRef.current) return;
-    fetchingRef.current = true;
     const session = sessionRef.current;
+    if (fetchingRef.current === session) return;
+    fetchingRef.current = session;
     try {
       const songs = await reverbApi.getRandomSongs(20);
       if (sessionRef.current === session) dispatch({ type: "POOL_LOADED", songs });
     } catch (e) {
-      if (sessionRef.current === session) dispatch({ type: "ERROR", message: message(e, "Failed to fetch songs") });
+      if (sessionRef.current === session) dispatch({ type: "POOL_FAILED", message: message(e, "Failed to fetch songs") });
     } finally {
-      fetchingRef.current = false;
+      if (fetchingRef.current === session) fetchingRef.current = null;
     }
   }, []);
 
   useEffect(() => {
-    if (state.phase === "loading") fetchPool();
+    if (state.phase !== "loading") return;
+    directLoadRef.current = null;
+    fetchPool();
   }, [state.phase, fetchPool]);
 
   useEffect(() => {
@@ -126,7 +132,15 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.album]);
 
-  const value = useMemo(() => ({ state, dispatch, commit, loadAlbum, end }), [state, commit, loadAlbum, end]);
+  const canRetryAlbum = state.currentClip !== null;
+  const retry = useCallback(() => {
+    const direct = directLoadRef.current;
+    if (direct) loadAlbum(direct.artist, direct.album, direct.startIndex);
+    else if (canRetryAlbum) commit();
+    else dispatch({ type: "RESTART" });
+  }, [canRetryAlbum, commit, loadAlbum]);
+
+  const value = useMemo(() => ({ state, dispatch, commit, loadAlbum, retry, end }), [state, commit, loadAlbum, retry, end]);
   return <ReverbSessionContext value={value}>{children}</ReverbSessionContext>;
 }
 

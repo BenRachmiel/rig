@@ -250,6 +250,25 @@ describe("useAudioEngine network state", () => {
   });
 });
 
+describe("useAudioEngine wake lock", () => {
+  it("asks again when the page comes back, since hiding it drops the lock", async () => {
+    const locks: EventTarget[] = [];
+    const request = vi.fn(async () => {
+      const lock = Object.assign(new EventTarget(), { release: vi.fn() });
+      locks.push(lock);
+      return lock;
+    });
+    Object.defineProperty(navigator, "wakeLock", { value: { request }, configurable: true });
+    await act(async () => { engine.playAlbum(songs, 0); });
+    await finishLoading();
+    expect(request).toHaveBeenCalledTimes(1);
+    locks[0].dispatchEvent(new Event("release"));
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(request).toHaveBeenCalledTimes(2);
+    delete (navigator as { wakeLock?: unknown }).wakeLock;
+  });
+});
+
 describe("useAudioEngine media controls", () => {
   const tracks = [
     { id: "1", title: "One", artist: "A", album: "X", coverArt: "al-1" },

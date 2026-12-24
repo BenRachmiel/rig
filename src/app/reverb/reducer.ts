@@ -17,11 +17,18 @@ export interface ReverbState {
   album: AlbumWithSongsID3 | null;
   albumTrackIndex: number;
   needsRefill: boolean;
+  /** The last refill failed. What is queued still plays. */
+  refillFailed: boolean;
+  /** The queue ran out: move on as soon as more arrives. */
+  awaitingClip: boolean;
+  /** Why loading stopped; only set when idle. */
   error: string | null;
 }
 
 export type ReverbAction =
   | { type: "POOL_LOADED"; songs: SongID3[] }
+  | { type: "POOL_FAILED"; message: string }
+  | { type: "REFILL" }
   | { type: "SKIP" }
   | { type: "BACK" }
   | { type: "COMMIT" }
@@ -57,6 +64,8 @@ export const initialState: ReverbState = {
   album: null,
   albumTrackIndex: 0,
   needsRefill: false,
+  refillFailed: false,
+  awaitingClip: false,
   error: null,
 };
 
@@ -65,18 +74,19 @@ const REFILL_THRESHOLD = 5;
 export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbState {
   switch (action.type) {
     case "POOL_LOADED": {
-      // Don't overwrite album/album_loading phases with clip view
-      if (state.phase === "album" || state.phase === "album_loading") {
-        return state;
-      }
       const pool = [...state.pool, ...action.songs];
+      // Don't overwrite album/album_loading phases with clip view, but keep a refill for the way back
+      if (state.phase === "album" || state.phase === "album_loading") {
+        return state.currentClip ? { ...state, pool, needsRefill: false } : state;
+      }
       if (pool.length === 0) {
         return { ...state, phase: "idle", error: "No songs found in library" };
       }
       // Only create a clip if we don't already have one (first load).
       // Refills just extend the pool — the current clip stays as-is.
       if (state.currentClip) {
-        return { ...state, pool, needsRefill: false, error: null };
+        const refilled = { ...state, pool, needsRefill: false, refillFailed: action.songs.length === 0, awaitingClip: false };
+        return state.awaitingClip && !refilled.refillFailed ? reverbReducer(refilled, { type: "SKIP" }) : refilled;
       }
       const clip = makeClip(pool[state.poolIndex]);
       return {
@@ -89,11 +99,21 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
       };
     }
 
+    case "POOL_FAILED": {
+      if (state.phase === "loading") return { ...state, phase: "idle", error: action.message };
+      // Cleared, so that the next skip asks again
+      return { ...state, needsRefill: false, refillFailed: true };
+    }
+
+    case "REFILL": {
+      return { ...state, needsRefill: true, refillFailed: false };
+    }
+
     case "SKIP": {
       if (state.phase !== "clip" || !state.currentClip) return state;
       const nextIndex = state.poolIndex + 1;
       if (nextIndex >= state.pool.length) {
-        return { ...state, needsRefill: true };
+        return { ...state, needsRefill: true, refillFailed: false, awaitingClip: true };
       }
       const clip = makeClip(state.pool[nextIndex]);
       return {
@@ -102,6 +122,7 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
         previousClip: state.currentClip,
         currentClip: clip,
         needsRefill: state.pool.length - nextIndex <= REFILL_THRESHOLD,
+        refillFailed: false,
       };
     }
 
@@ -112,12 +133,14 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
         poolIndex: Math.max(0, state.poolIndex - 1),
         currentClip: state.previousClip,
         previousClip: null,
+        awaitingClip: false,
       };
     }
 
     case "COMMIT": {
-      if (state.phase !== "clip" || !state.currentClip) return state;
-      return { ...state, phase: "album_loading" };
+      // Idle with a clip: loading its album failed, and this is the retry
+      if ((state.phase !== "clip" && state.phase !== "idle") || !state.currentClip) return state;
+      return { ...state, phase: "album_loading", awaitingClip: false, error: null };
     }
 
     case "ALBUM_LOADED": {
@@ -155,7 +178,7 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
     }
 
     case "DIRECT_ALBUM_LOADING": {
-      return { ...state, phase: "album_loading" };
+      return { ...state, phase: "album_loading", error: null };
     }
 
     case "DIRECT_ALBUM": {
@@ -172,8 +195,7 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
     }
 
     case "ERROR": {
-      // A failed refill must not block the next one
-      return { ...state, error: action.message, needsRefill: false };
+      return { ...state, phase: "idle", error: action.message };
     }
 
     default:

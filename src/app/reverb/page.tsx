@@ -20,7 +20,7 @@ export default function ReverbPage() {
 function ReverbPageInner() {
   const searchParams = useSearchParams();
   const engine = usePlayback();
-  const { state, dispatch, commit, loadAlbum } = useReverbSession();
+  const { state, dispatch, commit, loadAlbum, retry } = useReverbSession();
   const reactivityRef = useAudioReactivity(engine.analyserNode);
   const lastDirectParamsRef = useRef<string>("");
 
@@ -39,6 +39,8 @@ function ReverbPageInner() {
     lastDirectParamsRef.current = paramsKey;
 
     loadAlbum(artist, album, startIndex);
+    // Coming back to this entry must show the album where it is, not start it over
+    window.history.replaceState(null, "", "/reverb");
   }, [searchParams, loadAlbum]);
 
   const handlePauseToggle = useCallback(() => {
@@ -149,11 +151,18 @@ function ReverbPageInner() {
         )}
 
         {/* Low pool indicator */}
-        {state.phase === "clip" && state.needsRefill && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
-            <span className="text-[10px] tracking-widest uppercase opacity-50 animate-pulse">
-              loading more...
-            </span>
+        {state.phase === "clip" && (state.needsRefill || state.refillFailed) && (
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-[10px] tracking-widest uppercase">
+            {state.refillFailed ? (
+              <button
+                onClick={() => dispatch({ type: "REFILL" })}
+                className="min-h-11 px-4 whitespace-nowrap uppercase tracking-widest opacity-60 hover:opacity-100 transition-opacity"
+              >
+                couldn&apos;t load more · retry
+              </button>
+            ) : (
+              <span className="opacity-50 animate-pulse">loading more...</span>
+            )}
           </div>
         )}
 
@@ -162,7 +171,7 @@ function ReverbPageInner() {
           <div className="text-center space-y-3 animate-in fade-in duration-300">
             <p className="text-sm text-red-400/80">{state.error}</p>
             <button
-              onClick={handleStart}
+              onClick={retry}
               className="text-xs tracking-[0.2em] uppercase opacity-70 hover:opacity-100 transition-opacity"
             >
               retry

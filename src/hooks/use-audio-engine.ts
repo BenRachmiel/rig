@@ -283,8 +283,15 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   }, [releaseWakeLock, crossfadeIfDue]);
 
   useEffect(() => {
-    if (isPlaying) acquireWakeLock();
-    else releaseWakeLock();
+    if (!isPlaying) {
+      releaseWakeLock();
+      return;
+    }
+    acquireWakeLock();
+    // Hiding the page drops the lock
+    const onVisible = () => { if (document.visibilityState === "visible") acquireWakeLock(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [isPlaying, acquireWakeLock, releaseWakeLock]);
 
   const ensureAudioContext = useCallback(() => {

@@ -768,7 +768,7 @@ function AlbumInfoCard({ album }: { album: AlbumIssue }) {
       <p className="text-sm text-muted-foreground">
         {album.artist} &middot; {album.song_count} track
         {album.song_count !== 1 ? "s" : ""}
-        {album.year ? ` &middot; ${album.year}` : ""}
+        {album.year ? ` · ${album.year}` : ""}
       </p>
     </div>
   );

@@ -308,12 +308,47 @@ describe("reverbReducer", () => {
   });
 
   describe("ERROR", () => {
-    it("sets error message", () => {
-      const next = reverbReducer(initialState, {
-        type: "ERROR",
-        message: "Network failed",
-      });
+    it("replaces the loading state with the message", () => {
+      const state: ReverbState = { ...initialState, phase: "album_loading" };
+      const next = reverbReducer(state, { type: "ERROR", message: "Network failed" });
       expect(next.error).toBe("Network failed");
+      expect(next.phase).toBe("idle");
+    });
+  });
+
+  describe("POOL_FAILED", () => {
+    const clipState = (count: number) =>
+      reverbReducer(initialState, {
+        type: "POOL_LOADED",
+        songs: Array.from({ length: count }, (_, i) => fakeSong({ id: `s${i}` })),
+      });
+
+    it("leaves loading, so that a restart fetches again", () => {
+      const loading = reverbReducer(initialState, { type: "RESTART" });
+      const next = reverbReducer(loading, { type: "POOL_FAILED", message: "down" });
+      expect(next).toMatchObject({ phase: "idle", error: "down" });
+    });
+
+    it("keeps the clip playing when a refill fails, until retried", () => {
+      const state = reverbReducer(clipState(3), { type: "SKIP" });
+      const failed = reverbReducer(state, { type: "POOL_FAILED", message: "down" });
+      expect(failed).toMatchObject({ phase: "clip", error: null, needsRefill: false, refillFailed: true });
+      expect(failed.currentClip).toBe(state.currentClip);
+      expect(reverbReducer(failed, { type: "REFILL" })).toMatchObject({ needsRefill: true, refillFailed: false });
+    });
+
+    it("moves on once a refill arrives, if the queue had run out", () => {
+      const waiting = reverbReducer(clipState(1), { type: "SKIP" });
+      const next = reverbReducer(waiting, { type: "POOL_LOADED", songs: [fakeSong({ id: "new" })] });
+      expect(next.currentClip?.song.id).toBe("new");
+      expect(next.awaitingClip).toBe(false);
+    });
+
+    it("keeps a refill that lands after the clip was left for its album", () => {
+      const album = reverbReducer(reverbReducer(clipState(2), { type: "SKIP" }), { type: "COMMIT" });
+      const next = reverbReducer(album, { type: "POOL_LOADED", songs: [fakeSong({ id: "new" })] });
+      expect(next).toMatchObject({ phase: "album_loading", needsRefill: false });
+      expect(next.pool).toHaveLength(3);
     });
   });
 });
