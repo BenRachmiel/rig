@@ -31,6 +31,8 @@ gateway:
   host: ""
   gatewayName: main-gateway
   gatewayNamespace: kube-system
+  # Listener to attach to, such as the HTTPS one; empty for all.
+  sectionName: ""
 
 persistence:
   music:

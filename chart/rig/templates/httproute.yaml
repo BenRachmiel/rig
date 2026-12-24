@@ -13,6 +13,9 @@ spec:
       kind: Gateway
       name: {{ .Values.gateway.gatewayName }}
       namespace: {{ .Values.gateway.gatewayNamespace }}
+      {{- with .Values.gateway.sectionName }}
+      sectionName: {{ . }}
+      {{- end }}
   rules:
     - backendRefs:
         - kind: Service
