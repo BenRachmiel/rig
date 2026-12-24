@@ -20,6 +20,8 @@ export interface ReverbState {
   poolIndex: number;
   currentClip: Clip | null;
   previousClip: Clip | null;
+  /** The listener asked for the current clip, so it should start at once. */
+  quick: boolean;
   album: AlbumWithSongsID3 | null;
   albumTrackIndex: number;
   needsRefill: boolean;
@@ -37,7 +39,7 @@ export type ReverbAction =
   | { type: "POOL_LOADED"; songs: SongID3[] }
   | { type: "POOL_FAILED"; message: string }
   | { type: "REFILL" }
-  | { type: "SKIP" }
+  | { type: "SKIP"; manual?: boolean }
   | { type: "BACK" }
   | { type: "COMMIT" }
   | { type: "ALBUM_LOADED"; album: AlbumWithSongsID3 }
@@ -70,6 +72,7 @@ export const initialState: ReverbState = {
   poolIndex: 0,
   currentClip: null,
   previousClip: null,
+  quick: false,
   album: null,
   albumTrackIndex: 0,
   needsRefill: false,
@@ -96,7 +99,7 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
       // Refills just extend the pool — the current clip stays as-is.
       if (state.currentClip) {
         const refilled = { ...state, pool, needsRefill: false, refillFailed: action.songs.length === 0, awaitingClip: false };
-        return state.awaitingClip && !refilled.refillFailed ? reverbReducer(refilled, { type: "SKIP" }) : refilled;
+        return state.awaitingClip && !refilled.refillFailed ? reverbReducer(refilled, { type: "SKIP", manual: true }) : refilled;
       }
       const clip = makeClip(pool[state.poolIndex]);
       return {
@@ -131,6 +134,7 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
         poolIndex: nextIndex,
         previousClip: state.currentClip,
         currentClip: clip,
+        quick: !!action.manual,
         needsRefill: state.pool.length - nextIndex <= REFILL_THRESHOLD,
         refillFailed: false,
       };
@@ -143,6 +147,7 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
         poolIndex: Math.max(0, state.poolIndex - 1),
         currentClip: state.previousClip,
         previousClip: null,
+        quick: true,
         awaitingClip: false,
       };
     }

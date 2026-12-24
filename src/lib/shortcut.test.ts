@@ -20,6 +20,10 @@ describe("isPageShortcut", () => {
     expect(press("", { key: "ArrowLeft", [modifier]: true })).toBe(false);
   });
 
+  it("lets Space press the focused button", () => {
+    expect(press("<button data-at></button>", { key: " " })).toBe(false);
+  });
+
   it("leaves keys typed in fields and dialogs alone", () => {
     expect(press("<input data-at>", { key: " " })).toBe(false);
     expect(press('<div role="dialog"><button data-at></button></div>', { key: "ArrowLeft" })).toBe(false);

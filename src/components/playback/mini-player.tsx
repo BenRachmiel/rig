@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Play, Pause, X } from "lucide-react";
+import { Play, Pause, SkipForward, X } from "lucide-react";
 import { usePlaybackStore } from "@/stores/playback-store";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { MiniOscilloscope } from "./mini-oscilloscope";
+import { FadeImage } from "@/components/ui/fade-image";
+import { reverbApi } from "@/lib/reverb-api";
+
+const ART_PX = 96;
 
 export function MiniPlayer() {
   const pathname = usePathname();
@@ -16,7 +19,6 @@ export function MiniPlayer() {
   const track = usePlaybackStore((s) => s.track);
   const isPlaying = usePlaybackStore((s) => s.isPlaying);
   const progress = usePlaybackStore((s) => s.progress);
-  const analyserNode = usePlaybackStore((s) => s.analyserNode);
 
   const show = !pathname.startsWith("/reverb") && !!track;
 
@@ -40,17 +42,17 @@ export function MiniPlayer() {
           : "fixed bottom-6 right-6 z-35 w-80 rounded-lg border border-border bg-card shadow-2xl"
       }
     >
-      <div className="h-0.5 bg-white/5">
+      <div className="h-0.5 bg-foreground/10">
         <div
-          className="h-full bg-white/30 transition-[width] duration-300 ease-linear"
+          className="h-full bg-foreground/40 transition-[width] duration-300 ease-linear"
           style={{ width: `${(progress * 100).toFixed(1)}%` }}
         />
       </div>
 
       <div className="flex items-center gap-3 p-3">
         <Link href="/reverb" className="flex items-center gap-3 flex-1 min-w-0">
-          <div className="size-10 rounded shrink-0 overflow-hidden bg-black">
-            <MiniOscilloscope analyserNode={analyserNode} isPlaying={isPlaying} />
+          <div className="relative size-10 rounded shrink-0 overflow-hidden bg-muted">
+            {track.coverArt && <FadeImage key={track.coverArt} src={reverbApi.coverArtUrl(track.coverArt, ART_PX)} alt="" />}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm truncate">{track.title}</p>
@@ -65,6 +67,13 @@ export function MiniPlayer() {
             aria-label={isPlaying ? "Pause" : "Play"}
           >
             {isPlaying ? <Pause className="size-4" /> : <Play className="size-4 ml-0.5" />}
+          </button>
+          <button
+            onClick={() => usePlaybackStore.getState().controls.next()}
+            className="size-11 rounded-full flex items-center justify-center hover:bg-accent transition-colors"
+            aria-label="Next track"
+          >
+            <SkipForward className="size-4" />
           </button>
           <button
             onClick={end}

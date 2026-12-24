@@ -48,7 +48,7 @@ function ReverbPageInner() {
     else engine.resume();
   }, [engine]);
 
-  const handleSkip = useCallback(() => dispatch({ type: "SKIP" }), [dispatch]);
+  const handleSkip = useCallback(() => dispatch({ type: "SKIP", manual: true }), [dispatch]);
   const handleBack = useCallback(() => dispatch({ type: "BACK" }), [dispatch]);
   const handleAbandon = useCallback(() => {
     engine.stop();
@@ -59,6 +59,10 @@ function ReverbPageInner() {
   return (
     <div
       ref={reactivityRef}
+      onClick={(e) => {
+        // A clicked button (detail counts pointer clicks) keeps focus, and Space would press it again instead of pausing
+        if (e.detail > 0 && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+      }}
       className="relative bg-background text-foreground/90 overflow-hidden h-[100dvh]"
     >
       <ViewToggle />
@@ -114,12 +118,15 @@ function ReverbPageInner() {
               isStalled={engine.isStalled}
               buffered={engine.buffered}
               progress={engine.progress}
+              duration={state.currentClip?.duration ?? 0}
+              canGoBack={state.previousClip !== null}
               onSkip={handleSkip}
               onBack={handleBack}
               onCommit={commit}
               onPauseToggle={handlePauseToggle}
               analyserNode={engine.analyserNode}
               clipGeneration={state.poolIndex}
+              quick={state.quick}
               coverArt={state.currentClip?.song.coverArt}
               normalizationEnabled={engine.normalizationEnabled}
               onNormalizationToggle={() => engine.setNormalizationEnabled(!engine.normalizationEnabled)}
@@ -140,8 +147,10 @@ function ReverbPageInner() {
               buffered={engine.buffered}
               nextReady={engine.nextReady}
               onPauseToggle={handlePauseToggle}
-              onNextTrack={() => engine.playAlbumTrack(engine.albumTrackIndex + 1)}
-              onPrevTrack={() => engine.playAlbumTrack(Math.max(0, engine.albumTrackIndex - 1))}
+              onNextTrack={engine.nextTrack}
+              onPrevTrack={engine.previousTrack}
+              onSelectTrack={engine.playAlbumTrack}
+              onSeek={engine.seek}
               onAbandon={handleAbandon}
               annotations={state.annotations}
               onAnnotate={(songId, change) => dispatch({ type: "ANNOTATE", songId, change })}

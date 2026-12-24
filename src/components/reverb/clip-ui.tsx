@@ -1,11 +1,11 @@
 "use client";
 
 import { useRef, useState, useEffect, useCallback } from "react";
-import { Play, Pause, ChevronUp, SkipBack, SkipForward, ChevronsLeft, ChevronsRight, AudioLines } from "lucide-react";
+import { ChevronUp, ChevronsLeft, ChevronsRight, AudioLines } from "lucide-react";
 import { useSwipeable } from "react-swipeable";
 import { ReverbStage } from "./stage";
 import { BufferBar } from "./buffer-bar";
-import { CLIP_DURATION } from "@/app/reverb/reducer";
+import { Transport } from "./transport";
 import { isPageShortcut } from "@/lib/shortcut";
 import { formatTime } from "@/lib/utils";
 
@@ -16,12 +16,16 @@ interface ClipUIProps {
   isStalled?: boolean;
   buffered?: number;
   progress: number;
+  /** Clip length in seconds. */
+  duration: number;
+  canGoBack: boolean;
   onSkip: () => void;
   onBack: () => void;
   onCommit: () => void;
   onPauseToggle: () => void;
   analyserNode: AnalyserNode | null;
   clipGeneration?: number;
+  quick?: boolean;
   coverArt?: string;
   normalizationEnabled?: boolean;
   onNormalizationToggle?: () => void;
@@ -41,12 +45,15 @@ export function ClipUI({
   isStalled,
   buffered = 0,
   progress,
+  duration,
+  canGoBack,
   onSkip,
   onBack,
   onCommit,
   onPauseToggle,
   analyserNode,
   clipGeneration,
+  quick,
   coverArt,
   normalizationEnabled,
   onNormalizationToggle,
@@ -110,11 +117,11 @@ export function ClipUI({
   }, [tryNav, flashSkip, onSkip]);
 
   const handleBack = useCallback(() => {
-    if (!tryNav()) return;
+    if (!canGoBack || !tryNav()) return;
     flashSkip("prev");
     haptic();
     onBack();
-  }, [tryNav, flashSkip, onBack]);
+  }, [canGoBack, tryNav, flashSkip, onBack]);
 
   const handleCommit = useCallback(() => {
     if (!tryNav()) return;
@@ -143,7 +150,7 @@ export function ClipUI({
     return () => window.removeEventListener("keydown", handler);
   }, [handleSkip, handleBack, handleCommit, onPauseToggle, dismissHints]);
 
-  const elapsed = progress * CLIP_DURATION;
+  const loading = !!(isBuffering || isNormalizing);
 
   return (
     <div {...swipeHandlers} className="relative flex flex-col items-center w-full">
@@ -161,65 +168,47 @@ export function ClipUI({
         >
           <div className="text-center space-y-3 text-foreground/80 text-xs tracking-wider">
             <div className="space-y-3 pointer-coarse:hidden">
-              <p><kbd>← →</kbd> to skip</p>
-              <p><kbd>↑</kbd> to commit</p>
-              <p><kbd>space</kbd> to pause</p>
+              <p><kbd>→</kbd> skip, <kbd>←</kbd> back</p>
+              <p><kbd>↑</kbd> play the album</p>
+              <p><kbd>space</kbd> pause</p>
             </div>
             <div className="hidden space-y-3 pointer-coarse:block">
-              <p>swipe left or right to skip</p>
-              <p>swipe up to commit</p>
+              <p>swipe left to skip, right to go back</p>
+              <p>swipe up to play the album</p>
             </div>
             <p className="pt-2 text-[10px] opacity-60">tap to dismiss</p>
           </div>
         </div>
       )}
 
-      {/* Desktop ghost buttons */}
-      <button
-        onClick={handleBack}
-        className="hidden sm:flex absolute left-0 top-1/2 -translate-y-1/2 p-4 opacity-0 hover:opacity-35 transition-opacity"
-      >
-        <SkipBack className="size-4" />
-      </button>
-      <button
-        onClick={handleSkip}
-        className="hidden sm:flex absolute right-0 top-1/2 -translate-y-1/2 p-4 opacity-0 hover:opacity-35 transition-opacity"
-      >
-        <SkipForward className="size-4" />
-      </button>
-
       {/* Oscilloscope — brief opacity dip on clip transition */}
       <div
         className="w-full h-[50dvh] shrink-0 transition-opacity duration-150"
         style={{ opacity: scopeDip ? 0.4 : 1 }}
       >
-        <ReverbStage analyserNode={analyserNode} isPlaying={isPlaying} generation={clipGeneration} coverArt={coverArt} />
+        <ReverbStage analyserNode={analyserNode} isPlaying={isPlaying} generation={clipGeneration} quick={quick} coverArt={coverArt} />
       </div>
 
       {/* Controls */}
       <div className="flex flex-col items-center gap-6 pt-6 shrink-0">
         <div className="flex flex-col items-center gap-2">
           <span className="text-xs tabular-nums tracking-wider opacity-60">
-            {isBuffering ? "buffering" : isNormalizing ? "normalizing" : isStalled ? "waiting for network" : `${formatTime(elapsed)} / ${formatTime(CLIP_DURATION)}`}
+            {isBuffering ? "buffering" : isNormalizing ? "normalizing" : isStalled ? "waiting for network" : `${formatTime(progress * duration)} / ${formatTime(duration)}`}
           </span>
-          <BufferBar progress={progress} buffered={buffered} loading={!!(isBuffering || isNormalizing || isStalled)} />
+          <div className="w-48">
+            <BufferBar progress={progress} buffered={buffered} loading={loading || !!isStalled} />
+          </div>
         </div>
 
-        <button
-          onClick={onPauseToggle}
-          className={`size-16 rounded-full flex items-center justify-center transition-colors${isBuffering || isNormalizing ? " animate-pulse" : ""}`}
-          style={{
-            border: isBuffering || isNormalizing
-              ? "1px solid oklch(var(--rv-fg-oklch) / 0.3)"
-              : "1px solid oklch(var(--rv-fg-oklch) / calc(0.1 + var(--rv-peak) * 0.15))",
-          }}
-        >
-          {isPlaying ? (
-            <Pause className="size-6" style={{ opacity: "calc(0.6 + var(--rv-energy) * 0.4)" }} />
-          ) : (
-            <Play className="size-6 ml-0.5" style={{ opacity: "calc(0.6 + var(--rv-energy) * 0.4)" }} />
-          )}
-        </button>
+        <Transport
+          unit="clip"
+          isPlaying={isPlaying}
+          loading={loading}
+          onPauseToggle={onPauseToggle}
+          onPrevious={handleBack}
+          onNext={handleSkip}
+          canGoBack={canGoBack}
+        />
 
         <div className="flex items-center gap-4">
           <button
@@ -227,16 +216,15 @@ export function ClipUI({
             className="flex flex-col items-center gap-1 px-4 py-1.5 opacity-50 hover:opacity-100 transition-opacity"
           >
             <ChevronUp className="size-4" />
-            <span className="text-[10px] tracking-[0.2em] uppercase">
-              <span className="pointer-coarse:hidden">play album</span>
-              <span className="hidden pointer-coarse:inline">swipe up</span>
-            </span>
+            <span className="text-[10px] tracking-[0.2em] uppercase">play album</span>
           </button>
           {onNormalizationToggle && (
             <button
               onClick={onNormalizationToggle}
               className="size-11 flex items-center justify-center transition-opacity"
               title={normalizationEnabled ? "Volume normalization on" : "Volume normalization off"}
+              aria-label="Volume normalization"
+              aria-pressed={normalizationEnabled}
             >
               <AudioLines className={`size-4 ${normalizationEnabled ? "opacity-80" : "opacity-35"}`} />
             </button>

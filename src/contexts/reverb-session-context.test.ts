@@ -53,6 +53,15 @@ describe("ReverbSessionProvider", () => {
     expect(session.state.phase).toBe("idle");
   });
 
+  it("forgets an error when the user leaves Reverb", async () => {
+    vi.spyOn(reverbApi, "findAlbum").mockResolvedValue(null);
+    await act(async () => session.loadAlbum("A", "Gone", 0));
+    expect(session.state.error).toContain("not found");
+    path = "/library";
+    render();
+    expect(session.state.error).toBeNull();
+  });
+
   it("keeps a chosen album when the user leaves Reverb", async () => {
     vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ song: songs } as never);
     await act(async () => session.loadAlbum("A", "X", 0));
@@ -105,6 +114,14 @@ describe("ReverbSessionProvider", () => {
     act(() => session.end());
     await act(async () => session.dispatch({ type: "RESTART" }));
     expect(session.state.phase).toBe("clip");
+  });
+
+  it("starts a clip at once when the listener skipped to it", async () => {
+    await act(async () => session.dispatch({ type: "RESTART" }));
+    act(() => callbacks.onClipEnd(true));
+    expect(engine.playClip).toHaveBeenLastCalledWith(expect.objectContaining({ song: songs[1] }), true);
+    act(() => callbacks.onClipEnd(false));
+    expect(engine.playClip).toHaveBeenLastCalledWith(expect.objectContaining({ song: songs[2] }), false);
   });
 
   it("drops a response that arrives after the session ended", async () => {

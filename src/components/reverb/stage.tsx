@@ -14,6 +14,8 @@ interface StageProps {
   analyserNode: AnalyserNode | null;
   isPlaying: boolean;
   generation?: number;
+  /** The listener asked for this generation. */
+  quick?: boolean;
   coverArt?: string;
 }
 
@@ -42,12 +44,12 @@ function Art({ coverArt }: { coverArt: string }) {
 }
 
 /** Reverb's visual: the oscilloscope, the cover art, or both, per the persisted setting. */
-export function ReverbStage({ analyserNode, isPlaying, generation, coverArt }: StageProps) {
+export function ReverbStage({ analyserNode, isPlaying, generation, quick, coverArt }: StageProps) {
   const view = useSettingsStore((s) => s.reverbView);
   // Without art there is nothing to show but the scope
   const effective: ReverbView = coverArt ? view : "scope";
   const scope = (
-    <Oscilloscope analyserNode={analyserNode} isPlaying={isPlaying} generation={generation} />
+    <Oscilloscope analyserNode={analyserNode} isPlaying={isPlaying} generation={generation} quick={quick} />
   );
 
   return (

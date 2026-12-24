@@ -59,15 +59,20 @@ interface Row {
   birth: number;
 }
 
+/** As long as the crossfade it accompanies. */
 const FADE_DURATION_MS = 1500;
+/** When the change was asked for. */
+const QUICK_FADE_MS = 300;
 
 interface OscilloscopeProps {
   analyserNode: AnalyserNode | null;
   isPlaying: boolean;
   generation?: number;
+  /** Change generation without the long fade. */
+  quick?: boolean;
 }
 
-export function Oscilloscope({ analyserNode, isPlaying, generation }: OscilloscopeProps) {
+export function Oscilloscope({ analyserNode, isPlaying, generation, quick }: OscilloscopeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rafRef = useRef<number | null>(null);
   /** Starts the frame loop if it has gone idle. */
@@ -75,6 +80,7 @@ export function Oscilloscope({ analyserNode, isPlaying, generation }: Oscillosco
   const analyserRef = useRef(analyserNode);
   const isPlayingRef = useRef(isPlaying);
   const generationRef = useRef(generation);
+  const quickRef = useRef(quick);
   const timeBuf = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const rows = useRef<Row[]>([]);
   const rowHead = useRef(0);
@@ -97,6 +103,7 @@ export function Oscilloscope({ analyserNode, isPlaying, generation }: Oscillosco
     analyserRef.current = analyserNode;
     isPlayingRef.current = isPlaying;
     generationRef.current = generation;
+    quickRef.current = quick;
   });
 
   useEffect(() => {
@@ -163,7 +170,7 @@ export function Oscilloscope({ analyserNode, isPlaying, generation }: Oscillosco
       }
 
       // Animate fade toward target
-      const fadeSpeed = dt / FADE_DURATION_MS;
+      const fadeSpeed = dt / (quickRef.current ? QUICK_FADE_MS : FADE_DURATION_MS);
       if (fadeRef.current < fadeTarget.current) {
         fadeRef.current = Math.min(1, fadeRef.current + fadeSpeed);
       } else if (fadeRef.current > fadeTarget.current) {

@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import { keepTouches } from "@/lib/keep-touches";
 import { activeLineIndex, followIndex, lyricWindow } from "@/lib/lyrics";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSettingsStore, type LyricsView } from "@/stores/settings-store";
@@ -12,16 +13,6 @@ interface SyncedLyricsProps {
   songId: string;
   /** Playback position in seconds, from the audio element. */
   position: number;
-}
-
-// All three: react-swipeable acts on a move even when it never saw the start
-const TOUCH_EVENTS = ["touchstart", "touchmove", "touchend"] as const;
-
-/** Keeps the drawer's swipe gestures from swallowing a scroll that starts here. */
-function keepTouches(el: HTMLElement | null) {
-  const stop = (e: Event) => e.stopPropagation();
-  TOUCH_EVENTS.forEach((type) => el?.addEventListener(type, stop, { passive: true }));
-  return () => TOUCH_EVENTS.forEach((type) => el?.removeEventListener(type, stop));
 }
 
 /** Side-by-side needs room; phones get the scrolling drawer instead. */

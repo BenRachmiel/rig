@@ -13,7 +13,8 @@ import { clearPositionState, updatePositionState, useMediaSession, type NowPlayi
 import { computeGainFromBuffer, fetchAudioBuffer, gainFromReplayGain, getStoredGain, measureGain, normCacheKey } from "@/lib/normalize";
 
 export interface AudioEngineCallbacks {
-  onClipEnd: () => void;
+  /** The clip is over; `skipped` when the listener cut it short. */
+  onClipEnd: (skipped: boolean) => void;
   onCrossfadeStart: () => void;
   onAlbumTrackChange: (index: number) => void;
   onAlbumEnd: () => void;
@@ -21,6 +22,8 @@ export interface AudioEngineCallbacks {
 
 const TAPER_MS = 400;
 const CROSSFADE_S = 2;
+/** Past this point "previous" restarts the track instead of leaving it. */
+const RESTART_AFTER_S = 3;
 /** Time constant for easing into a gain measured after playback started. */
 const LATE_GAIN_TC_S = 0.5;
 
@@ -386,7 +389,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     el.onended = null;
     stopProgressTracking();
     setIsPlaying(false);
-    cbRef.current.onClipEnd();
+    cbRef.current.onClipEnd(false);
   }, [stopProgressTracking]);
 
   const startProgressTracking = useCallback(() => {
@@ -517,7 +520,8 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   );
 
   const playClip = useCallback(
-    async (clip: Clip) => {
+    /** `quick` trades the crossfade for a short taper, for a clip the listener asked for. */
+    async (clip: Clip, quick = false) => {
       listensRef.current.stop();
       ensureAudioContext();
       if (audioCtxRef.current?.state === "suspended") {
@@ -526,7 +530,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
       const ctx = audioCtxRef.current!;
       const wasPlaying = modeRef.current === "clip";
-      const useClipCrossfade = wasPlaying && clip.duration > CROSSFADE_S * 2;
+      const useClipCrossfade = wasPlaying && !quick && clip.duration > CROSSFADE_S * 2;
       const taperMs = useClipCrossfade ? CROSSFADE_S * 1000 : TAPER_MS;
 
       // Taper out old clip if one was playing
@@ -570,7 +574,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       const result = await loadTrack(el, clip.song, streamUrl, isClip, gen);
       if (result === "stale") return;
       if (result === "error") {
-        if (++loadErrorsRef.current < MAX_LOAD_ERRORS) cbRef.current.onClipEnd();
+        if (++loadErrorsRef.current < MAX_LOAD_ERRORS) cbRef.current.onClipEnd(false);
         else {
           setIsPlaying(false);
           toast.error(LOAD_ERRORS_MESSAGE);
@@ -800,14 +804,23 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     setProgress(el.currentTime / el.duration);
   }, [getActive]);
 
+  const nextTrack = useCallback(() => playAlbumTrack(albumIndexRef.current + 1), [playAlbumTrack]);
+
+  const previousTrack = useCallback(async () => {
+    // While loading, the element's position is still the old track's
+    const loading = loadingRef.current === loadGenRef.current;
+    if (!loading && (getActive()?.currentTime ?? 0) > RESTART_AFTER_S) seek(0);
+    else await playAlbumTrack(Math.max(0, albumIndexRef.current - 1));
+  }, [getActive, playAlbumTrack, seek]);
+
   useMediaSession(nowPlaying, isPlaying || ((isBuffering || isNormalizing) && !pauseRequested), {
     play: resume,
     pause,
     next: () => {
-      if (modeRef.current === "clip") cbRef.current.onClipEnd();
-      else playAlbumTrack(albumIndexRef.current + 1);
+      if (modeRef.current === "clip") cbRef.current.onClipEnd(true);
+      else nextTrack();
     },
-    previous: () => playAlbumTrack(Math.max(0, albumIndexRef.current - 1)),
+    previous: previousTrack,
     currentTime: () => getActive()?.currentTime ?? 0,
     seek,
   });
@@ -817,6 +830,9 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     playClip,
     playAlbum,
     playAlbumTrack,
+    nextTrack,
+    previousTrack,
+    seek,
     pause,
     resume,
     stop,

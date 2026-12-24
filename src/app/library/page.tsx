@@ -9,6 +9,7 @@ import { ArtistsList } from "@/components/library/artists-list";
 import { ALBUM_GRID, AlbumTile } from "@/components/library/album-tile";
 import { issueCount } from "@/components/library/issue-panel";
 import { LibrarySearch } from "@/components/library/library-search";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { preampApi } from "@/lib/preamp-api";
 import { reportError } from "@/lib/report-error";
@@ -28,6 +29,7 @@ const SCAN_POLL_MS = 2000;
 export default function LibraryPage() {
   const view = useLibraryStore((s) => s.view);
   const setView = useLibraryStore((s) => s.setView);
+  const [artistFilter, setArtistFilter] = useState("");
   const [issues, setIssues] = useState(0);
   const [scan, setScan] = useState<ScanStatus>({ scanning: false, count: 0 });
   const rootRef = useRef<HTMLDivElement>(null);
@@ -97,22 +99,33 @@ export default function LibraryPage() {
       </div>
 
       <LibrarySearch>
-        <div className="flex gap-1" role="tablist">
-          {VIEWS.map(({ value, label }) => (
-            <Button
-              key={value}
-              role="tab"
-              aria-selected={view === value}
-              variant={view === value ? "secondary" : "ghost"}
-              size="sm"
-              className="pointer-coarse:min-h-11 px-4"
-              onClick={() => setView(value)}
-            >
-              {label}
-            </Button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex gap-1" role="tablist">
+            {VIEWS.map(({ value, label }) => (
+              <Button
+                key={value}
+                role="tab"
+                aria-selected={view === value}
+                variant={view === value ? "secondary" : "ghost"}
+                size="sm"
+                className="pointer-coarse:min-h-11 px-4"
+                onClick={() => setView(value)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+          {view === "artists" && (
+            <Input
+              value={artistFilter}
+              onChange={(e) => setArtistFilter(e.target.value)}
+              placeholder="Filter artists..."
+              aria-label="Filter artists"
+              className="sm:w-56"
+            />
+          )}
         </div>
-        {view === "artists" ? <Artists /> : <Albums sort={view} />}
+        {view === "artists" ? <Artists filter={artistFilter} /> : <Albums sort={view} />}
       </LibrarySearch>
     </div>
   );
@@ -153,15 +166,17 @@ function Albums({ sort }: { sort: AlbumSort }) {
   );
 }
 
-function Artists() {
-  const [artists, setArtists] = useState<LibraryEntry[]>([]);
+function Artists({ filter }: { filter: string }) {
+  const [artists, setArtists] = useState<LibraryEntry[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     libraryApi.browse("").then(
       (r) => setArtists(r.entries.filter((e) => e.type === "directory")),
-      reportError("Could not load artists"),
+      (e) => setError(e instanceof Error ? e.message : "Could not load artists"),
     );
   }, []);
 
-  return <ArtistsList artists={artists} />;
+  if (error) return <p className="text-sm text-destructive text-center">{error}</p>;
+  return <ArtistsList artists={artists} filter={filter} />;
 }

@@ -333,7 +333,14 @@ describe("useAudioEngine media controls", () => {
     expect(handlers.seekto).toBeNull();
     expect(handlers.previoustrack).toBeNull();
     await run("nexttrack");
-    expect(callbacks.onClipEnd).toHaveBeenCalledTimes(1);
+    expect(callbacks.onClipEnd).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it.each([[false, 2], [true, 0.4]])("fades between clips, quick: %s", async (quick, seconds) => {
+    await start(() => engine.playClip(clip));
+    const incoming = gains[0].gain; // clips alternate: B, then A
+    await start(() => engine.playClip({ ...clip, song: tracks[1] }, quick));
+    expect(incoming.exponentialRampToValueAtTime).toHaveBeenLastCalledWith(1, seconds);
   });
 
   it("advances to the next track when one ends, with no frame loop to help", async () => {
@@ -450,6 +457,17 @@ describe("useAudioEngine media controls", () => {
   it("steps back a track", async () => {
     await start(() => engine.playAlbum(tracks, 1));
     await run("previoustrack");
+    await finishLoading();
+    expect(session.metadata).toMatchObject({ title: "One" });
+  });
+
+  it("restarts the track instead, once a few seconds in", async () => {
+    const el = await start(() => engine.playAlbum(tracks, 1));
+    el.currentTime = 10;
+    await act(() => engine.previousTrack());
+    expect(el.currentTime).toBe(0);
+    expect(session.metadata).toMatchObject({ title: "Two" });
+    await act(async () => { engine.previousTrack(); });
     await finishLoading();
     expect(session.metadata).toMatchObject({ title: "One" });
   });

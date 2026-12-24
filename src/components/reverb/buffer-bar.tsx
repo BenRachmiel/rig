@@ -13,13 +13,13 @@ interface BufferBarProps {
   nextReady?: boolean;
 }
 
-/** Played, buffered and loading in one hairline, so a slow link is visible before it bites. */
+/** Played, buffered and loading in one thin line as wide as its parent, so a slow link is visible before it bites. */
 export function BufferBar({ progress, buffered, loading, nextReady }: BufferBarProps) {
   const pct = (v: number) => `${(Math.min(1, Math.max(0, v)) * 100).toFixed(1)}%`;
 
   return (
-    <div className="flex items-center gap-2 w-48" aria-hidden>
-      <div className="relative h-px flex-1 overflow-hidden bg-foreground/10">
+    <div className="relative w-full" aria-hidden>
+      <div className="relative h-0.5 overflow-hidden rounded-full bg-foreground/10 transition-[height] group-hover:h-1">
         <motion.div
           className="absolute inset-y-0 left-0 bg-foreground/25"
           animate={{ width: pct(buffered) }}
@@ -45,7 +45,7 @@ export function BufferBar({ progress, buffered, loading, nextReady }: BufferBarP
       </div>
       {nextReady !== undefined && (
         <motion.span
-          className="size-1 rounded-full bg-foreground"
+          className="absolute left-full top-1/2 -translate-y-1/2 ml-2 size-1 rounded-full bg-foreground"
           animate={{ opacity: nextReady ? 0.6 : 0.12 }}
           title={nextReady ? "Next track ready" : "Next track loading"}
         />

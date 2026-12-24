@@ -140,6 +140,18 @@ describe("reverbReducer", () => {
     });
   });
 
+  describe("quick", () => {
+    it("marks clips the listener asked for, not ones that followed on", () => {
+      const songs = [fakeSong({ id: "s1" }), fakeSong({ id: "s2" }), fakeSong({ id: "s3" })];
+      const first = reverbReducer(initialState, { type: "POOL_LOADED", songs });
+      const skipped = reverbReducer(first, { type: "SKIP", manual: true });
+      expect(skipped.quick).toBe(true);
+      const followed = reverbReducer(skipped, { type: "SKIP" });
+      expect(followed.quick).toBe(false);
+      expect(reverbReducer(followed, { type: "BACK" }).quick).toBe(true);
+    });
+  });
+
   describe("COMMIT", () => {
     it("transitions to album_loading", () => {
       const songs = [fakeSong()];

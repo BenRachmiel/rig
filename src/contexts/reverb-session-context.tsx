@@ -45,12 +45,12 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
 
   // Clips are auditions, heard on the Reverb screen only. An album that was chosen carries on.
   useEffect(() => {
-    if (!onReverb && (state.phase === "clip" || state.phase === "loading")) end();
-  }, [onReverb, state.phase, end]);
+    if (!onReverb && (state.phase === "clip" || state.phase === "loading" || state.error)) end();
+  }, [onReverb, state.phase, state.error, end]);
 
   useEffect(() => {
     setCallbacks({
-      onClipEnd: () => dispatch({ type: "SKIP" }),
+      onClipEnd: (skipped) => dispatch({ type: "SKIP", manual: skipped }),
       onCrossfadeStart: () => dispatch({ type: "SKIP" }),
       onAlbumTrackChange: (index) => dispatch({ type: "TRACK_CHANGE", index }),
       // A finished album just ends; clips start when asked for
@@ -107,7 +107,7 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
   }, [state.needsRefill, fetchPool]);
 
   useEffect(() => {
-    if (state.phase === "clip" && state.currentClip) engine.playClip(state.currentClip);
+    if (state.phase === "clip" && state.currentClip) engine.playClip(state.currentClip, state.quick);
     // Only a new clip starts playback
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.currentClip]);

@@ -2,7 +2,7 @@ import { create } from "zustand";
 export interface PlaybackTrack {
   title: string;
   artist: string;
-  album: string;
+  coverArt: string;
 }
 
 interface PlaybackStore {
@@ -10,12 +10,12 @@ interface PlaybackStore {
   isPlaying: boolean;
   progress: number;
   isBuffering: boolean;
-  analyserNode: AnalyserNode | null;
 
   // Control callbacks — set by PlaybackProvider, called by mini-player
   controls: {
     pause: () => void;
     resume: () => Promise<void>;
+    next: () => Promise<void>;
   };
 
   setTrack: (track: PlaybackTrack | null) => void;
@@ -23,12 +23,12 @@ interface PlaybackStore {
   setProgress: (progress: number) => void;
   setIsBuffering: (buffering: boolean) => void;
   setControls: (controls: PlaybackStore["controls"]) => void;
-  setAnalyserNode: (node: AnalyserNode | null) => void;
 }
 
 const noopControls = {
   pause: () => {},
   resume: async () => {},
+  next: async () => {},
 };
 
 export const usePlaybackStore = create<PlaybackStore>((set, get) => ({
@@ -36,7 +36,6 @@ export const usePlaybackStore = create<PlaybackStore>((set, get) => ({
   isPlaying: false,
   progress: 0,
   isBuffering: false,
-  analyserNode: null,
   controls: noopControls,
 
   setTrack: (track) => set({ track }),
@@ -53,8 +52,4 @@ export const usePlaybackStore = create<PlaybackStore>((set, get) => ({
     set({ isBuffering: buffering });
   },
   setControls: (controls) => set({ controls }),
-  setAnalyserNode: (analyserNode) => {
-    if (get().analyserNode === analyserNode) return;
-    set({ analyserNode });
-  },
 }));

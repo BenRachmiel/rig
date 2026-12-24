@@ -14,9 +14,12 @@ const noopCallbacks: AudioEngineCallbacks = {
 };
 
 export interface PlaybackContextValue {
-  playClip: (clip: Clip) => Promise<void>;
+  playClip: (clip: Clip, quick?: boolean) => Promise<void>;
   playAlbum: (songs: SongID3[], startIndex: number) => Promise<void>;
   playAlbumTrack: (index: number) => Promise<void>;
+  nextTrack: () => Promise<void>;
+  previousTrack: () => Promise<void>;
+  seek: (time: number) => void;
   pause: () => void;
   resume: () => Promise<void>;
   stop: () => void;
@@ -45,7 +48,7 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
   const callbacksRef = useRef<AudioEngineCallbacks>(noopCallbacks);
 
   const engine = useAudioEngine({
-    onClipEnd: () => callbacksRef.current.onClipEnd(),
+    onClipEnd: (skipped) => callbacksRef.current.onClipEnd(skipped),
     onCrossfadeStart: () => callbacksRef.current.onCrossfadeStart(),
     onAlbumTrackChange: (i) => callbacksRef.current.onAlbumTrackChange(i),
     onAlbumEnd: () => callbacksRef.current.onAlbumEnd(),
@@ -64,19 +67,19 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     usePlaybackStore.getState().setControls({
       pause: engine.pause,
       resume: engine.resume,
+      next: engine.nextTrack,
     });
-  }, [engine.pause, engine.resume]);
+  }, [engine.pause, engine.resume, engine.nextTrack]);
 
   // Sync state to Zustand (cheap, infrequent changes)
   useEffect(() => { usePlaybackStore.getState().setIsPlaying(engine.isPlaying); }, [engine.isPlaying]);
   useEffect(() => { usePlaybackStore.getState().setIsBuffering(engine.isBuffering); }, [engine.isBuffering]);
-  useEffect(() => { usePlaybackStore.getState().setAnalyserNode(engine.analyserNode); }, [engine.analyserNode]);
 
   // Here rather than on the Reverb page, which is unmounted while the mini player shows
   useEffect(() => {
     // Clips stop on leaving Reverb, so only albums reach the mini player
     const song = engine.nowPlaying?.kind === "track" ? engine.nowPlaying.song : null;
-    usePlaybackStore.getState().setTrack(song && { title: song.title, artist: song.artist, album: song.album });
+    usePlaybackStore.getState().setTrack(song && { title: song.title, artist: song.artist, coverArt: song.coverArt });
   }, [engine.nowPlaying]);
 
   // Throttle progress sync — mini-player progress bar uses CSS transition anyway
@@ -93,6 +96,9 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     playClip: engine.playClip,
     playAlbum: engine.playAlbum,
     playAlbumTrack: engine.playAlbumTrack,
+    nextTrack: engine.nextTrack,
+    previousTrack: engine.previousTrack,
+    seek: engine.seek,
     pause: engine.pause,
     resume: engine.resume,
     stop: engine.stop,
@@ -100,6 +106,7 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     setCallbacks,
     clearCallbacks,
   }), [engine.playClip, engine.playAlbum, engine.playAlbumTrack,
+       engine.nextTrack, engine.previousTrack, engine.seek,
        engine.pause, engine.resume, engine.stop, engine.setNormalizationEnabled,
        setCallbacks, clearCallbacks]);
 

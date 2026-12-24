@@ -1,15 +1,16 @@
 "use client";
 
 import { useRef, useEffect, useCallback, useState } from "react";
-import { Play, Pause, SkipBack, SkipForward, ChevronsLeft, ChevronsRight, Heart, ChevronUp, ChevronDown, AudioLines, Captions } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, Heart, ChevronUp, ChevronDown, AudioLines, Captions } from "lucide-react";
 import { useSwipeable } from "react-swipeable";
 import { ReverbStage } from "./stage";
-import { BufferBar } from "./buffer-bar";
+import { SeekBar } from "./seek-bar";
+import { TrackList } from "./track-list";
+import { Transport } from "./transport";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { DESKTOP_QUERY, SyncedLyrics, useLyricsView } from "./synced-lyrics";
 import { StarRating } from "./star-rating";
 import { isPageShortcut } from "@/lib/shortcut";
-import { formatTime } from "@/lib/utils";
 import { reverbApi } from "@/lib/reverb-api";
 import { reportError } from "@/lib/report-error";
 import type { Annotation } from "@/app/reverb/reducer";
@@ -29,6 +30,8 @@ interface AlbumUIProps {
   onPauseToggle: () => void;
   onNextTrack: () => void;
   onPrevTrack: () => void;
+  onSelectTrack: (index: number) => void;
+  onSeek: (time: number) => void;
   onAbandon?: () => void;
   annotations: Record<string, Annotation>;
   onAnnotate: (songId: string, change: Annotation) => void;
@@ -36,6 +39,9 @@ interface AlbumUIProps {
   normalizationEnabled?: boolean;
   onNormalizationToggle?: () => void;
 }
+
+const TABS = ["lyrics", "tracks"] as const;
+type PanelTab = (typeof TABS)[number];
 
 export function AlbumUI({
   album,
@@ -49,6 +55,8 @@ export function AlbumUI({
   onPauseToggle,
   onNextTrack,
   onPrevTrack,
+  onSelectTrack,
+  onSeek,
   onAbandon,
   annotations,
   onAnnotate,
@@ -58,6 +66,7 @@ export function AlbumUI({
 }: AlbumUIProps) {
   const [skipFlash, setSkipFlash] = useState<"prev" | "next" | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [tab, setTab] = useState<PanelTab>("lyrics");
   const [abandonConfirm, setAbandonConfirm] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abandonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -132,6 +141,10 @@ export function AlbumUI({
   const lyricsView = useLyricsView();
   const side = lyricsView === "side";
   const desktop = useMediaQuery(DESKTOP_QUERY);
+  // Phones keep these in the drawer; a desktop has room to show them always
+  const showDetails = expanded || desktop;
+  const tabs: readonly PanelTab[] = lyricsView === "off" ? TABS.filter((t) => t !== "lyrics") : TABS;
+  const shownTab = tabs.includes(tab) ? tab : tabs[0];
   const cycleLyrics = () => {
     // "side" doesn't exist on phones, so the cycle skips it there
     const views = LYRICS_VIEWS.filter((v) => desktop || v !== "side");
@@ -150,6 +163,31 @@ export function AlbumUI({
     onAbandon();
   }, [onAbandon, abandonConfirm]);
 
+  const panel = (
+    <>
+      <div role="tablist" className="flex justify-center gap-2 pt-2 shrink-0">
+        {tabs.map((t) => (
+          <button
+            key={t}
+            role="tab"
+            aria-selected={t === shownTab}
+            onClick={() => setTab(t)}
+            className={`px-3 min-h-9 pointer-coarse:min-h-11 text-[10px] tracking-[0.2em] uppercase transition-opacity ${
+              t === shownTab ? "opacity-90" : "opacity-40 hover:opacity-70"
+            }`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      {shownTab === "tracks" ? (
+        <TrackList songs={album.song} current={currentTrackIndex} onSelect={onSelectTrack} />
+      ) : (
+        songId && <SyncedLyrics key={songId} songId={songId} position={position} />
+      )}
+    </>
+  );
+
   return (
     <div
       {...swipeHandlers}
@@ -162,27 +200,13 @@ export function AlbumUI({
         {skipFlash === "next" && <ChevronsRight className="size-10 text-foreground/70" />}
       </div>
 
-      {/* Desktop ghost buttons */}
-      <button
-        onClick={onPrevTrack}
-        className="hidden sm:flex absolute left-0 top-1/2 -translate-y-1/2 p-4 opacity-0 hover:opacity-20 transition-opacity z-10"
-      >
-        <SkipBack className="size-4" />
-      </button>
-      <button
-        onClick={onNextTrack}
-        className="hidden sm:flex absolute right-0 top-1/2 -translate-y-1/2 p-4 opacity-0 hover:opacity-20 transition-opacity z-10"
-      >
-        <SkipForward className="size-4" />
-      </button>
-
-      {/* Back to rediscover (visible when expanded) */}
-      {expanded && onAbandon && (
+      {/* Clear of the display toggle in the page's corner on phones */}
+      {showDetails && onAbandon && (
         <button
           onClick={handleAbandon}
-          className="absolute top-2 left-2 z-20 text-[10px] tracking-wider uppercase opacity-60 hover:opacity-100 transition-opacity flex items-center gap-1 min-h-11 px-2"
+          className="absolute top-1 left-6 min-[861px]:left-2 z-20 text-[10px] tracking-wider uppercase opacity-60 hover:opacity-100 transition-opacity flex items-center gap-1 min-h-11 px-2"
         >
-          {abandonConfirm ? "tap again to confirm" : "back to rediscover"}
+          {abandonConfirm ? "tap again to confirm" : "back to clips"}
         </button>
       )}
 
@@ -197,6 +221,7 @@ export function AlbumUI({
           analyserNode={analyserNode}
           isPlaying={isPlaying}
           generation={currentTrackIndex}
+          quick
           coverArt={currentSong?.coverArt || album.coverArt}
         />
       </div>
@@ -216,40 +241,40 @@ export function AlbumUI({
         </div>
 
         {currentSong && (
-          <div className="flex flex-col items-center gap-2">
-            <span className="text-xs tabular-nums tracking-wider opacity-55">
-              {formatTime(progress * currentSong.duration)} / {formatTime(currentSong.duration)}
-            </span>
-            <BufferBar progress={progress} buffered={buffered} loading={!!isLoading} nextReady={nextReady} />
-          </div>
+          <SeekBar
+            progress={progress}
+            duration={currentSong.duration}
+            buffered={buffered}
+            loading={!!isLoading}
+            nextReady={nextReady}
+            onSeek={onSeek}
+          />
         )}
 
         <p className="text-xs tracking-wider opacity-60 text-center">
           {album.artist} — {album.name}
         </p>
 
-        <button
-          onClick={onPauseToggle}
-          className="size-14 rounded-full flex items-center justify-center transition-colors"
-          style={{
-            border: "1px solid oklch(var(--rv-fg-oklch) / calc(0.1 + var(--rv-peak) * 0.15))",
-          }}
-        >
-          {isPlaying ? (
-            <Pause className="size-5" style={{ opacity: "calc(0.6 + var(--rv-energy) * 0.4)" }} />
-          ) : (
-            <Play className="size-5 ml-0.5" style={{ opacity: "calc(0.6 + var(--rv-energy) * 0.4)" }} />
-          )}
-        </button>
+        <Transport
+          unit="track"
+          isPlaying={isPlaying}
+          loading={isLoading}
+          onPauseToggle={onPauseToggle}
+          onPrevious={onPrevTrack}
+          onNext={onNextTrack}
+        />
 
-        {/* Favorite + Rating (visible when expanded) */}
+        {/* Favorite, rating, lyrics and volume */}
         <div
+          inert={!showDetails}
           className={`flex items-center gap-6 transition-all duration-300 overflow-hidden ${
-            expanded ? "opacity-100 h-auto pt-2" : "opacity-0 h-0"
+            showDetails ? "opacity-100 h-auto pt-2" : "opacity-0 h-0"
           }`}
         >
           <button
             onClick={handleToggleStar}
+            aria-label="Favorite"
+            aria-pressed={isStarred}
             className="size-11 flex items-center justify-center transition-colors"
           >
             <Heart
@@ -272,6 +297,8 @@ export function AlbumUI({
               onClick={onNormalizationToggle}
               className="size-11 flex items-center justify-center transition-opacity"
               title={normalizationEnabled ? "Volume normalization on" : "Volume normalization off"}
+              aria-label="Volume normalization"
+              aria-pressed={normalizationEnabled}
             >
               <AudioLines className={`size-5 ${normalizationEnabled ? "opacity-80" : "opacity-35"}`} />
             </button>
@@ -281,35 +308,24 @@ export function AlbumUI({
 
       </div>
 
-      {/* Side-by-side lyrics, desktop only */}
-      {side && (
-        <div className="w-1/2 h-[60dvh] min-w-0 flex flex-col animate-in fade-in duration-300">
-          {songId && <SyncedLyrics key={songId} songId={songId} position={position} />}
-        </div>
-      )}
+      {/* Lyrics and tracks: beside the controls on a desktop set to "side", in the drawer otherwise */}
+      {side && <div className="w-1/2 h-[60dvh] min-w-0 flex flex-col animate-in fade-in duration-300">{panel}</div>}
       </div>
 
-      {/* Lyrics (always rendered when expanded for stable layout) */}
       {expanded && !side && (
-        <div className="w-full max-w-lg min-h-0 max-h-[40dvh] flex flex-col animate-in fade-in duration-300">
-          {songId && (
-            <SyncedLyrics
-              key={songId}
-              songId={songId}
-              position={position}
-            />
-          )}
-        </div>
+        <div className="w-full max-w-lg min-h-0 h-[40dvh] flex flex-col animate-in fade-in duration-300">{panel}</div>
       )}
 
-      {/* Drawer expand/collapse hint */}
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="px-8 py-3 opacity-50 hover:opacity-100 transition-opacity"
-        aria-label={expanded ? "Hide track details" : "Show track details"}
-      >
-        {expanded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
-      </button>
+      {/* The drawer has nothing to add when the panel is already beside the controls */}
+      {!side && (
+        <button
+          onClick={() => setExpanded(!expanded)}
+          className="px-8 py-3 opacity-50 hover:opacity-100 transition-opacity"
+          aria-label={expanded ? "Hide lyrics and tracks" : "Show lyrics and tracks"}
+        >
+          {expanded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
+        </button>
+      )}
     </div>
   );
 }

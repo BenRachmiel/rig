@@ -14,7 +14,9 @@ export function StarRating({ rating, onChange }: StarRatingProps) {
         <button
           key={star}
           onClick={() => onChange(star === rating ? 0 : star)}
-          className="p-1 transition-colors"
+          className="p-1 pointer-coarse:py-3 transition-colors"
+          aria-label={`${star} ${star === 1 ? "star" : "stars"}`}
+          aria-pressed={star === rating}
         >
           <Star
             className={`size-5 ${
