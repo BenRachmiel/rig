@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { editTag, tagLength } from "./id3";
-import { tag, textFrame, frame, frameIds } from "./id3-fixtures";
+import { editTag, tagLength, toV23 } from "./id3";
+import { parseBuffer } from "music-metadata";
+import { AUDIO, tag, textFrame, frame, frameIds } from "./id3-fixtures";
 
 describe("editTag", () => {
   // Short frames encode the same as syncsafe, so the v2.3 fixtures serve for v2.4
@@ -43,5 +44,32 @@ describe("lyrics frames", () => {
     expect(out.includes(uslt)).toBe(true);
     expect(out.includes(sylt)).toBe(true);
     expect(frameIds(out)).toEqual(["TIT2", "TCON", "SYLT", "USLT", "APIC"]);
+  });
+});
+
+describe("toV23", () => {
+  it("re-encodes text, drops what v2.3 lacks and keeps other frames", async () => {
+    const v4 = editTag(tag(4, [textFrame("TDRC", "1991-07-02"), frame("USLT", Buffer.from("\0engx\0words"))]), {
+      title: "Makin’ Noise",
+      genre: "Rock\0Pop",
+    });
+    const out = toV23(v4);
+    expect(out[3]).toBe(3);
+    expect(frameIds(out)).toEqual(["TIT2", "TCON", "USLT"]);
+    const { common } = await parseBuffer(Buffer.concat([editTag(out, { year: 1991 }), AUDIO]), "audio/mpeg");
+    expect(common).toMatchObject({ title: "Makin’ Noise", genre: ["Rock; Pop"], year: 1991 });
+    expect(common.lyrics?.[0]?.text).toBe("words");
+  });
+
+  it("leaves a v2.3 tag and no tag alone", () => {
+    const v3 = tag(3, [textFrame("TIT2", "T")]);
+    expect(toV23(v3)).toBe(v3);
+    expect(toV23(Buffer.alloc(0))).toHaveLength(0);
+  });
+
+  it("refuses frames it would garble", () => {
+    const flagged = textFrame("TIT2", "T");
+    flagged[9] = 1;
+    expect(() => toV23(tag(4, [flagged]))).toThrow("TIT2");
   });
 });

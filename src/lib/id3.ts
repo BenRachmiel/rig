@@ -99,6 +99,25 @@ function buildTag(frames: Frame[], major: number): Buffer {
   return Buffer.concat([...header, body]);
 }
 
+/** Frames v2.3 does not have; the date comes back as TYER when the year is set. */
+const V24_ONLY = new Set([
+  "TDRC", "TDRL", "TDOR", "TDEN", "TDTG", "TIPL", "TMCL", "TMOO", "TPRO", "TSST", "ASPI", "EQU2", "RVA2", "SEEK", "SIGN",
+]);
+
+/** The same tag as ID3v2.3. Text frames are re-encoded; other frames keep their contents. */
+export function toV23(tag: Buffer): Buffer {
+  if (!tag.length || tag[3] === 3) return tag;
+  const frames = parseFrames(tag, tag[3])
+    .filter((f) => !V24_ONLY.has(f.id))
+    .map((f) => {
+      // Set for compression, encryption or a length prefix, which a copied body would not survive
+      if (f.bytes[9]) throw new Error("Unsupported flags on frame " + f.id);
+      if (f.id.startsWith("T") && f.id !== "TXXX") return textFrame(f.id, frameText(f).replaceAll("\0", "; "), 3);
+      return makeFrame(f.id, f.bytes.subarray(HEADER_SIZE), 3);
+    });
+  return buildTag(frames, 3);
+}
+
 /** Make `image` the tag's cover, keeping any other pictures (back, booklet) after it. */
 export function setCover(tag: Buffer, image: Buffer, mime: string): Buffer {
   const major = tag.length ? tag[3] : 3;

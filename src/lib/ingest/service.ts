@@ -1,0 +1,361 @@
+/** The one import session: what was scanned, the conversation, and what is staged. Server only. */
+import path from "node:path";
+import { INGEST_DIR, MUSIC_DIR } from "@/lib/env";
+import { findExisting, importAlbum } from "./apply";
+import { addCandidates, guessAlbum, type AlbumQuery } from "./candidates";
+import { chat, modelConfigured, type ChatMessage } from "./model";
+import { checkPlan, describeChanges, leftFolders, mergePlan, stagePlan } from "./plan";
+import { describeInbox, parseAnswer, SYSTEM_PROMPT, type Answer } from "./prompt";
+import { surveyInbox, type Survey } from "./survey";
+import type { AlbumEdits, Candidate, IngestView, Plan, StagedAlbum, TranscriptEntry } from "./types";
+
+const INBOX = path.join(/*turbopackIgnore: true*/ MUSIC_DIR, INGEST_DIR);
+/** How often a rejected answer goes back to the model, and how often it may search, per message. */
+const MAX_ATTEMPTS = 3;
+const MAX_SEARCHES = 2;
+/** Earlier messages the model gets to see again. */
+const REMEMBERED = 6;
+/** Said by the program, because the model at times claims a change it did not make. */
+const UNCHANGED = "Nothing staged has changed.";
+
+interface Session {
+  phase: IngestView["phase"];
+  detail: string;
+  error: string | null;
+  revision: number;
+  survey: Survey | null;
+  candidates: Candidate[];
+  plan: Plan | null;
+  edits: Record<string, AlbumEdits>;
+  albums: StagedAlbum[];
+  /** Imported since the scan. */
+  finished: StagedAlbum[];
+  transcript: TranscriptEntry[];
+  queue: string[];
+  abort: AbortController | null;
+  /** The owner's corrections, applied one after another. */
+  editing: Promise<void>;
+}
+
+const fresh = (): Session => ({
+  phase: "idle", detail: "", error: null, revision: 0, survey: null, candidates: [], plan: null,
+  edits: {}, albums: [], finished: [], transcript: [], queue: [], abort: null,
+  editing: Promise.resolve(),
+});
+
+// Kept on globalThis so every route bundle sees the same instance.
+const g = globalThis as typeof globalThis & { __ingest?: Session };
+const session = (): Session => (g.__ingest ??= fresh());
+
+/** For the caller to show; anything else is a fault. */
+export class IngestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export function view(): IngestView {
+  const s = session();
+  return {
+    configured: modelConfigured(),
+    phase: s.phase,
+    detail: s.detail,
+    error: s.error,
+    revision: s.revision,
+    scanned: !!s.survey,
+    albums: [...s.finished, ...s.albums],
+    left: s.survey ? [...(s.plan ? leftFolders(s.plan, s.survey.folders, s.albums) : []), ...s.survey.ignored] : [],
+    transcript: s.transcript,
+    queued: s.queue.length,
+  };
+}
+
+function say(role: TranscriptEntry["role"], content: string): TranscriptEntry {
+  const { transcript } = session();
+  const entry: TranscriptEntry = { id: (transcript.at(-1)?.id ?? 0) + 1, role, text: content };
+  transcript.push(entry);
+  return entry;
+}
+
+/** Runs one job at a time, then whatever the owner said meanwhile. */
+function run(phase: Session["phase"], job: (signal: AbortSignal) => Promise<void>) {
+  const s = session();
+  if (s.phase !== "idle") throw new IngestError("Busy: wait for the current step to finish", 409);
+  const abort = new AbortController();
+  Object.assign(s, { phase, detail: "", error: null, abort });
+  void s.editing
+    .then(() => job(abort.signal))
+    .catch((e) => {
+      if (abort.signal.aborted) say("note", "Stopped.");
+      else {
+        console.error("ingest:", e);
+        s.error = text(e);
+      }
+    })
+    .finally(() => {
+      Object.assign(s, { phase: "idle", detail: "", abort: null });
+      const next = s.queue.shift();
+      if (next !== undefined) converse(next);
+    });
+}
+
+const inLibrary = async (artist: string, album: string) => (await findExisting(artist, album)) !== null;
+
+async function restage(plan: Plan, compare: boolean) {
+  const s = session();
+  const inbox = { folders: s.survey!.folders, candidates: s.candidates };
+  const albums = await stagePlan(plan, inbox, s.edits, findExisting, INGEST_DIR);
+  for (const album of albums) {
+    const old = s.albums.find((a) => a.id === album.id);
+    album.changes = compare ? describeChanges(old, album) : (old?.changes ?? []);
+  }
+  // The cover now in use, so that the model sees it and a later plan can keep it
+  plan.imports.forEach((entry, i) => (entry.cover = albums[i].cover));
+  Object.assign(s, { plan, albums, revision: s.revision + 1 });
+}
+
+/** Corrected names do not outlive a switch to another album. A picked cover does. */
+function dropStaleEdits(plan: Plan, previous: Plan | null) {
+  for (const { folders, release } of previous?.imports ?? []) {
+    const now = plan.imports.find((i) => i.folders[0] === folders[0]);
+    const { edits } = session();
+    if (now && now.release !== release) edits[folders[0]] = { cover: edits[folders[0]]?.cover };
+  }
+}
+
+async function ask(earlier: TranscriptEntry[], history: ChatMessage[], signal: AbortSignal): Promise<{ raw: string; entry: TranscriptEntry }> {
+  const s = session();
+  const messages: ChatMessage[] = [
+    { role: "system", content: SYSTEM_PROMPT },
+    { role: "user", content: describeInbox(s.survey!.folders, s.candidates, s.plan, earlier) },
+    ...history,
+  ];
+  const entry = Object.assign(say("model", ""), { thinking: "", output: "", streaming: true });
+  try {
+    const raw = await chat(
+      messages,
+      { thinking: (t) => (entry.thinking += t), output: (t) => (entry.output += t) },
+      signal,
+    );
+    return { raw, entry };
+  } finally {
+    entry.streaming = false;
+  }
+}
+
+/** One turn with the model: ask, check, and ask again while the answer cannot be used. */
+async function think(message: string | null, signal: AbortSignal) {
+  const s = session();
+  s.phase = "thinking";
+  // Told apart from the new message, or the model carries out old requests again
+  const earlier = s.transcript.filter((e) => e.text).slice(-REMEMBERED);
+  if (message !== null) say("owner", message);
+  const history: ChatMessage[] = [{ role: "user", content: message ?? "Plan the import of this inbox." }];
+
+  let searches = 0;
+  for (let attempt = 1; ; ) {
+    s.detail = attempt > 1 ? `Asking again (${attempt} of ${MAX_ATTEMPTS})` : "";
+    const { raw, entry } = await ask(earlier, history, signal);
+    let answer: Answer | null = null;
+    let complaints: string[];
+    try {
+      answer = parseAnswer(raw);
+      entry.text = answer.reply;
+      if (answer.search.length && searches < MAX_SEARCHES) {
+        searches++;
+        const result = await search(answer.search, signal);
+        history.push({ role: "assistant", content: raw }, { role: "user", content: result });
+        continue;
+      }
+      complaints = await accept(answer.plan, attempt);
+    } catch (e) {
+      if (signal.aborted) throw e;
+      if (answer) throw e;
+      complaints = [text(e)];
+    }
+    if (!complaints.length) return;
+    if (attempt === MAX_ATTEMPTS) {
+      say("note", `The plan was rejected ${MAX_ATTEMPTS} times, so nothing changed: ${complaints.join("; ")}`);
+      return;
+    }
+    say("note", `Plan rejected, asking again: ${complaints.join("; ")}`);
+    history.push(
+      { role: "assistant", content: raw },
+      { role: "user", content: `The program rejected this:\n- ${complaints.join("\n- ")}\nReply with the corrected JSON object.` },
+    );
+    attempt++;
+  }
+}
+
+/** Stages what the model wants changed, or says what is wrong with it. */
+async function accept(change: Plan | null, attempt: number): Promise<string[]> {
+  const s = session();
+  if (!change) {
+    if (!s.plan) return ["A plan is needed"];
+    say("note", UNCHANGED);
+    return [];
+  }
+  const inbox = { folders: s.survey!.folders, candidates: s.candidates };
+  const plan = mergePlan(s.plan, change);
+  const known = s.plan ? checkPlan(s.plan, inbox).doubts : [];
+  const { errors, doubts: all } = checkPlan(plan, inbox);
+  const doubts = all.filter((d) => !known.includes(d));
+  // Doubts are worth asking about once. After that the owner sees them as warnings.
+  if (errors.length || (attempt === 1 && doubts.length)) return [...errors, ...doubts];
+  const before = s.albums;
+  dropStaleEdits(plan, s.plan);
+  const compare = s.plan !== null;
+  await restage(plan, compare);
+  const gone = before.filter((a) => !s.albums.some((b) => b.id === a.id));
+  for (const { folders: [id], cover } of change.imports) {
+    const picked = s.edits[id]?.cover;
+    if (cover && picked && cover !== picked) {
+      say("note", `Kept the cover you picked for ${s.albums.find((a) => a.id === id)!.album}. Only you can change it, on the album itself.`);
+    }
+  }
+  if (gone.length) say("note", `No longer staged: ${gone.map((a) => a.album).join(", ")}`);
+  if (compare && !gone.length && !s.albums.some((a) => a.changes.length)) say("note", UNCHANGED);
+  return [];
+}
+
+/** A failed lookup is said and passed over: the other albums can still be planned. */
+async function lookUp(query: AlbumQuery, signal: AbortSignal) {
+  const s = session();
+  s.detail = `Looking up ${query.album}`;
+  try {
+    await addCandidates(s.candidates, query, inLibrary, signal);
+  } catch (e) {
+    if (signal.aborted) throw e;
+    say("note", `Could not look up ${query.album}: ${text(e)}. Scan again to retry.`);
+  }
+}
+
+async function search(queries: Answer["search"], signal: AbortSignal): Promise<string> {
+  const s = session();
+  const first = s.candidates.length;
+  for (const { artist, album } of queries) await lookUp({ artist: artist || null, album }, signal);
+  const names = queries.map((q) => [q.artist, q.album].filter(Boolean).join(" - ")).join(", ");
+  const found = s.candidates.slice(first);
+  say("note", found.length ? `Looked up ${names}: ${found.length} more candidates` : `Looked up ${names}: nothing new`);
+  return found.length
+    ? `The inbox now lists ${found.map((c) => c.id).join(", ")} as well. Continue.`
+    : "The search found nothing new. Continue with what there is.";
+}
+
+function requireModel() {
+  if (!modelConfigured()) throw new IngestError("No model is set up: LLM_URL and LLM_MODEL are needed", 503);
+}
+
+/** Read the inbox from scratch and have the model plan it. */
+export function startScan() {
+  requireModel();
+  const s = session();
+  run("scanning", async (signal) => {
+    s.detail = "Reading the inbox";
+    const survey = await surveyInbox(INBOX);
+    Object.assign(s, { ...fresh(), phase: s.phase, detail: s.detail, abort: s.abort, revision: s.revision + 1, queue: s.queue, survey });
+    for (const folder of survey.folders.filter((f) => f.tracks.length)) {
+      await lookUp(guessAlbum(folder), signal);
+    }
+    if (survey.folders.some((f) => f.tracks.length)) await think(null, signal);
+    else await restage({ imports: [], leave: [] }, false);
+  });
+}
+
+function converse(message: string) {
+  run("thinking", (signal) => think(message, signal));
+}
+
+/** Something from the owner to the model. It waits its turn if the model is busy. */
+export function sendMessage(message: string) {
+  requireModel();
+  const s = session();
+  if (!s.survey && s.phase === "idle") throw new IngestError("Scan the inbox first", 409);
+  if (s.phase === "idle") converse(message);
+  else s.queue.push(message);
+}
+
+/** Stops the scan or the model. An import runs to its end, so no album is left half done. */
+export function stop() {
+  const s = session();
+  if (s.phase === "importing") throw new IngestError("An import cannot be stopped", 409);
+  s.queue = [];
+  s.abort?.abort();
+}
+
+/** The owner's own corrections. */
+export function editAlbum(id: string, edits: AlbumEdits): Promise<void> {
+  const s = session();
+  if (s.phase !== "idle") throw new IngestError("Busy: wait for the current step to finish", 409);
+  const edit = s.editing.then(() => applyEdit(id, edits));
+  s.editing = edit.catch(() => {});
+  return edit;
+}
+
+async function applyEdit(id: string, edits: AlbumEdits) {
+  const s = session();
+  const album = s.albums.find((a) => a.id === id);
+  if (!album) throw new IngestError("No such album", 404);
+  if (edits.cover !== undefined && !album.covers.some((c) => c.key === edits.cover)) throw new IngestError("No such cover", 400);
+  const old = s.edits[id] ?? {};
+  s.edits[id] = { ...old, ...edits, titles: { ...old.titles, ...edits.titles } };
+  await restage(s.plan!, false);
+  // Said in the conversation, so that the model knows and leaves it alone
+  const changes = describeChanges(album, s.albums.find((a) => a.id === id)!);
+  if (changes.length) say("note", `Changed by hand, ${album.album}: ${changes.join("; ")}`);
+}
+
+/** Import the albums the owner approved. `rescan` runs once something has arrived. */
+export function startImport(revision: number, ids: string[], rescan: () => void) {
+  const s = session();
+  if (revision !== s.revision) throw new IngestError("The staged albums have changed: look again", 409);
+  const approved = ids.map((id) => s.albums.find((a) => a.id === id));
+  if (!approved.length || approved.some((a) => !a || a.problems.length)) {
+    throw new IngestError("Not everything here can be imported", 400);
+  }
+  run("importing", async () => {
+    let imported = 0;
+    for (const album of approved as StagedAlbum[]) {
+      album.status = "importing";
+      album.error = null;
+      try {
+        const { leftovers } = await importAlbum(album, s.survey!.folders, INBOX, (done, total) => {
+          s.detail = `${album.album}: track ${done + 1} of ${total}`;
+        });
+        album.status = "imported";
+        if (leftovers.length) album.warnings.push(`Imported, but still in the inbox: ${leftovers.join(", ")}`);
+        imported++;
+        finish(album);
+        say("note", `Imported ${album.artist} - ${album.album}`);
+      } catch (e) {
+        console.error(`importing ${album.dest}:`, e);
+        album.status = "failed";
+        album.error = text(e);
+      }
+    }
+    s.revision++;
+    if (imported) rescan();
+  });
+}
+
+/** Takes an imported album out of the inbox the model sees, along with a cover it used up. */
+function finish(album: StagedAlbum) {
+  const s = session();
+  const gone = (path: string, images: string[], hasTracks: boolean) =>
+    album.sources.includes(path) || (!hasTracks && images.includes(album.cover));
+  s.survey!.folders = s.survey!.folders.filter((f) => !gone(f.path, f.images.map((i) => i.id), f.tracks.length > 0));
+  s.plan!.imports = s.plan!.imports.filter((i) => i.folders[0] !== album.id);
+  s.albums = s.albums.filter((a) => a !== album);
+  s.finished.push(album);
+}
+
+/** Where a loose picture from the scan is on disk. */
+export function imagePath(id: string): string | null {
+  for (const folder of session().survey?.folders ?? []) {
+    const image = folder.images.find((i) => i.id === id);
+    if (image) return path.join(/*turbopackIgnore: true*/ INBOX, folder.path, image.file);
+  }
+  return null;
+}

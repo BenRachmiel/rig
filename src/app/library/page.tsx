@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { RefreshCw, TriangleAlert } from "lucide-react";
+import { Import, RefreshCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ArtistsList } from "@/components/library/artists-list";
@@ -77,6 +77,14 @@ export default function LibraryPage() {
         {scan.scanning && (
           <span className="text-xs text-muted-foreground tabular-nums">Scanning… {scan.count}</span>
         )}
+        <Link
+          href="/ingest"
+          className={cn(buttonVariants({ variant: "ghost" }), "pointer-coarse:min-h-11 gap-1.5")}
+          title="Import rips"
+        >
+          <Import className="size-4" />
+          Import
+        </Link>
         <Link
           href="/library-maintenance"
           className={cn(buttonVariants({ variant: "ghost" }), "pointer-coarse:min-h-11 gap-1.5")}

@@ -51,6 +51,14 @@ secrets:
   oauthCookieSecret: ""
   # ListenBrainz user token for recommendations; optional.
   listenbrainzToken: ""
+  # Bearer token for llm.url; optional. In an existing secret: LLM_API_KEY.
+  llmApiKey: ""
+
+# OpenAI-compatible API that plans imports of ripped CDs. Off while empty.
+llm:
+  # Including the /v1.
+  url: ""
+  model: ""
 
 preamp:
   enabled: true

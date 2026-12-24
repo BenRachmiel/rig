@@ -1,0 +1,215 @@
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { parseFile } from "music-metadata";
+import { editTag, setCover } from "@/lib/id3";
+import { AUDIO } from "@/lib/id3-fixtures";
+import type { Plan } from "./types";
+
+const music = await fs.mkdtemp(path.join(os.tmpdir(), "rig-ingest-"));
+vi.stubEnv("MUSIC_DIR", music);
+vi.stubEnv("LLM_URL", "http://llm/v1");
+vi.stubEnv("LLM_MODEL", "m");
+const { startScan, sendMessage, editAlbum, startImport, stop, view, imagePath } = await import("./service");
+afterAll(() => fs.rm(music, { recursive: true, force: true }));
+
+const inbox = path.join(music, "_slskd");
+const jpeg = (n: number) => Buffer.from([0xff, 0xd8, 0xff, 0xe0, n]);
+const at = (...p: string[]) => path.join(inbox, ...p);
+const exists = (p: string) => fs.access(p).then(() => true, () => false);
+
+const PLAN: Plan = { imports: [{ folders: ["F1"], release: "R1", tracks: { T1: "1-1", T2: "1-2" }, cover: null }], leave: [] };
+const answer = (reply: string, plan: Plan | null = null, search: object[] = []) => JSON.stringify({ reply, search, plan });
+
+/** What the model says next, and what it was sent. */
+let replies: string[];
+let sent: { role: string; content: string }[][];
+/** Holds the model's answer back until released. */
+let gate: Promise<void>;
+
+beforeEach(async () => {
+  delete (globalThis as { __ingest?: unknown }).__ingest;
+  await fs.rm(music, { recursive: true, force: true });
+  await fs.mkdir(at("Torpedoes"), { recursive: true });
+  await fs.mkdir(at("[1979] Torpedoes [CD]"));
+  await fs.writeFile(at("[1979] Torpedoes [CD]", "cover.jpg"), jpeg(1));
+  const tagged = setCover(editTag(Buffer.alloc(0), { title: "Refugee", artist: "TP", album: "Torpedoes" }), jpeg(2), "image/jpeg");
+  await fs.writeFile(at("Torpedoes", "01.mp3"), Buffer.concat([tagged, AUDIO, Buffer.from("one")]));
+  await fs.writeFile(at("Torpedoes", "02 Evn the Losers.mp3"), Buffer.concat([AUDIO, Buffer.from("two")]));
+  await fs.writeFile(at("Torpedoes", "rip.log"), "log");
+  const old = new Date(Date.now() - 60 * 60 * 1000);
+  for (const dir of ["Torpedoes", "[1979] Torpedoes [CD]"]) await fs.utimes(at(dir), old, old);
+
+  replies = [];
+  sent = [];
+  gate = Promise.resolve();
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.includes("/release-group?")) {
+      return Response.json({ "release-groups": [{ id: "rg", title: "Torpedoes", score: 100, "first-release-date": "1979" }] });
+    }
+    if (url.includes("/release?")) {
+      const tracks = ["Refugee", "Even the Losers"].map((title) => ({ title, length: 0 }));
+      return Response.json({ releases: [{ "artist-credit": [{ name: "TP" }], media: [{ tracks }] }] });
+    }
+    sent.push(JSON.parse(String(init!.body)).messages);
+    await gate;
+    init!.signal!.throwIfAborted();
+    const content = replies.shift() ?? answer("Nothing more to say");
+    const chunk = (delta: object, finish_reason: string | null) => "data: " + JSON.stringify({ choices: [{ delta, finish_reason }] }) + "\n\n";
+    return new Response(chunk({ reasoning_content: "Hm" }, null) + chunk({ content }, "stop"));
+  }));
+});
+
+const idle = () => vi.waitFor(() => expect(view().phase).toBe("idle"), { timeout: 8000, interval: 5 });
+const notes = () => view().transcript.filter((e) => e.role === "note").map((e) => e.text).join("\n");
+async function scan(...said: string[]) {
+  replies = said;
+  startScan();
+  await idle();
+}
+
+describe("the import session", () => {
+  it("stages a plan, showing the thinking and touching nothing", async () => {
+    await scan(answer("One album", PLAN));
+    const v = view();
+    expect(v.error).toBeNull();
+    expect(v.albums).toMatchObject([{ dest: "TP/Torpedoes", cover: "C1", status: "staged", changes: [] }]);
+    expect(v.transcript[0]).toMatchObject({ role: "model", text: "One album", thinking: "Hm", streaming: false });
+    expect(await fs.readdir(music)).toEqual(["_slskd"]);
+    expect(await fs.readdir(at("Torpedoes"))).toHaveLength(3);
+    expect(imagePath("C1")).toBe(at("[1979] Torpedoes [CD]", "cover.jpg"));
+  });
+
+  it("sends a bad plan back, and gives up after three", async () => {
+    const bad = answer("Oops", { ...PLAN, imports: [{ ...PLAN.imports[0], release: "R9" }] });
+    await scan(bad, "not json", answer("Better", PLAN));
+    expect(view().albums).toHaveLength(1);
+    expect(sent[1].at(-1)!.content).toContain("no candidate R9");
+    await scan(bad, bad, bad);
+    expect(view().albums).toEqual([]);
+    expect(notes()).toContain("rejected 3 times");
+  });
+
+  it("imports what was approved, then clears it out of the inbox", async () => {
+    await scan(answer("One album", PLAN));
+    const rescan = vi.fn();
+    startImport(view().revision, ["F1"], rescan);
+    await idle();
+    expect(view().albums).toMatchObject([{ status: "imported", error: null }]);
+    expect(rescan).toHaveBeenCalledOnce();
+
+    const album = path.join(music, "TP", "Torpedoes");
+    expect((await fs.readdir(album)).sort()).toEqual(["01 - Refugee.mp3", "02 - Even the Losers.mp3", "cover.jpg"]);
+    const second = path.join(album, "02 - Even the Losers.mp3");
+    expect((await parseFile(second)).common).toMatchObject({
+      title: "Even the Losers", artist: "TP", albumartist: "TP", album: "Torpedoes", year: 1979,
+      track: { no: 2, of: 2 }, disk: { no: 1, of: 1 },
+    });
+    const bytes = await fs.readFile(second);
+    expect(bytes[3]).toBe(3);
+    expect(bytes.subarray(-AUDIO.length - 3)).toEqual(Buffer.concat([AUDIO, Buffer.from("two")]));
+    expect(Buffer.from((await parseFile(second)).common.picture![0].data)).toEqual(jpeg(1));
+    expect(await fs.readdir(inbox)).toEqual([]);
+  });
+
+  it("leaves everything in place when a file changed after the scan", async () => {
+    await scan(answer("One album", PLAN));
+    await fs.appendFile(at("Torpedoes", "02 Evn the Losers.mp3"), "more");
+    startImport(view().revision, ["F1"], vi.fn());
+    await idle();
+    expect(view().albums).toMatchObject([{ status: "failed", error: expect.stringContaining("changed since the scan") }]);
+    expect(await exists(path.join(music, "TP", "Torpedoes"))).toBe(false);
+    expect((await fs.readdir(inbox)).sort()).toEqual(["Torpedoes", "[1979] Torpedoes [CD]"]);
+    expect(await fs.readdir(at("Torpedoes"))).toHaveLength(3);
+  });
+
+  it("never writes over an album that appeared meanwhile", async () => {
+    await scan(answer("One album", PLAN));
+    await fs.mkdir(path.join(music, "tp", "torpedoes"), { recursive: true });
+    startImport(view().revision, ["F1"], vi.fn());
+    await idle();
+    expect(view().albums[0].error).toContain("already in the library");
+    expect(await fs.readdir(at("Torpedoes"))).toHaveLength(3);
+  });
+
+  it("only takes an approval of what is staged now", async () => {
+    await scan(answer("One album", PLAN));
+    const { revision } = view();
+    await editAlbum("F1", { genre: "Rock" });
+    expect(() => startImport(revision, ["F1"], vi.fn())).toThrow("have changed");
+    expect(() => startImport(view().revision, ["F9"], vi.fn())).toThrow("can be imported");
+    await editAlbum("F1", { year: "79" });
+    expect(() => startImport(view().revision, ["F1"], vi.fn())).toThrow("can be imported");
+  });
+
+  it("keeps what the owner set by hand, and tells the model", async () => {
+    await scan(answer("One album", PLAN));
+    await editAlbum("F1", { titles: { T1: "Refugee!" }, cover: "embedded" });
+    replies = [answer("Same again", { ...PLAN, imports: [{ ...PLAN.imports[0], cover: "C1" }] })];
+    sendMessage("Looks good?");
+    await idle();
+    expect(view().albums).toMatchObject([{ cover: "embedded", changes: [], tracks: [{ to: "01 - Refugee!.mp3" }, {}] }]);
+    expect(notes()).toContain("Kept the cover you picked for Torpedoes");
+    const [, context, message] = sent.at(-1)!;
+    expect(context.content).toContain("Changed by hand, Torpedoes: Cover");
+    expect(context.content).toContain('"cover":"embedded"');
+    expect(context.content).not.toContain("Looks good?");
+    expect(message).toEqual({ role: "user", content: "Looks good?" });
+  });
+
+  it("shows what a message changed", async () => {
+    await scan(answer("One album", PLAN));
+    replies = [answer("Done", { ...PLAN, imports: [{ ...PLAN.imports[0], cover: "embedded" }] })];
+    sendMessage("Use the art in the files");
+    await idle();
+    expect(view().albums[0].changes).toEqual(["Cover: [1979] Torpedoes [CD]/cover.jpg → Already in the files"]);
+    replies = [answer("Held", { imports: [], leave: [{ folder: "F1", reason: "Owner" }] })];
+    sendMessage("Hold off");
+    await idle();
+    expect(notes()).toContain("No longer staged: Torpedoes");
+    expect(view().left).toContainEqual({ path: "Torpedoes", reason: "Owner" });
+  });
+
+  it("answers a question without changing the plan", async () => {
+    await scan(answer("One album", PLAN));
+    const { revision } = view();
+    replies = [answer("Because")];
+    sendMessage("Why?");
+    await idle();
+    expect(view().revision).toBe(revision);
+    expect(view().transcript.slice(-2).map((e) => e.text)).toEqual(["Because", "Nothing staged has changed."]);
+  });
+
+  it("queues a message while the model is busy", async () => {
+    let open = () => {};
+    gate = new Promise((r) => (open = r));
+    replies = [answer("One album", PLAN), answer("Hello")];
+    startScan();
+    await vi.waitFor(() => expect(view().phase).toBe("thinking"), { timeout: 8000 });
+    sendMessage("Hi");
+    expect(view().queued).toBe(1);
+    expect(() => startScan()).toThrow("Busy");
+    open();
+    await vi.waitFor(() => expect(view().transcript.at(-2)!.text).toBe("Hello"));
+    expect(view().queued).toBe(0);
+  });
+
+  it("stops on request", async () => {
+    let open = () => {};
+    gate = new Promise((r) => (open = r));
+    startScan();
+    await vi.waitFor(() => expect(view().phase).toBe("thinking"), { timeout: 8000 });
+    stop();
+    open();
+    await idle();
+    expect(view().error).toBeNull();
+    expect(notes()).toContain("Stopped");
+  });
+
+  it("looks albums up when the model asks", async () => {
+    await scan(answer("Let me look", null, [{ artist: "TP", album: "Torpedoes" }]), answer("One album", PLAN));
+    expect(notes()).toContain("nothing new");
+    expect(view().albums).toHaveLength(1);
+  });
+});

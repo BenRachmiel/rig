@@ -8,6 +8,8 @@ Built with Next.js 16, React 19, and Tailwind CSS v4. Fronts **Preamp** (Go, Sub
 
 **Library** — Browse artists and albums, scan for new files, and fix metadata issues (missing art, genres, years, zero-duration tracks). Inline editing for quick fixes.
 
+**Import** (in Library) — Has a language model match the rips in the inbox to MusicBrainz albums, with its thinking on show and a chat to steer it. Every tag, file name and cover is staged for review first. The model never touches files: once you approve an album, Rig copies it, checks that the audio is identical, moves it into the library and only then removes the originals. The session lives in memory, so a restart means scanning again.
+
 **Reverb** — Blind music discovery. Listen to anonymous 30-second clips, swipe to skip or commit to the full album. A Joy Division-style oscilloscope or the cover art (or both) reacts to the audio in real time, with synced lyrics in several layouts.
 
 **Credentials** — Create, renew, and revoke authentication credentials for Subsonic-compatible music clients (DSub, Symfonium, etc.).
@@ -37,10 +39,14 @@ docker pull ghcr.io/benrachmiel/rig:latest
 | `MUSIC_DIR` | `/music` | Path to music library, writable |
 | `DATA_DIR` | `/data` | Writable state for recommendations and artist photos (`discover.json`) |
 | `LISTENBRAINZ_TOKEN` | unset | ListenBrainz user token; required to refresh recommendations |
+| `INGEST_DIR` | `_slskd` | Folder in `MUSIC_DIR` where rips wait to be imported |
+| `LLM_URL` | unset | OpenAI-compatible API, including `/v1`, that plans imports |
+| `LLM_MODEL` | unset | Model name to ask for; needs structured output (`response_format: json_schema`) |
+| `LLM_API_KEY` | unset | Bearer token for `LLM_URL`, if it wants one |
 
 ### Outbound requests
 
-Rig calls MusicBrainz (and, for recommendations, ListenBrainz; for artist photos, Wikidata and Wikimedia Commons) from the server. Every such request sends
+Rig calls MusicBrainz (and, for recommendations, ListenBrainz; for artist photos, Wikidata and Wikimedia Commons) from the server. With `LLM_URL` set, it also sends the inbox's folder names, file names and tags, plus your chat messages, to that API. Every request except those sends
 
 ```
 User-Agent: rig/1.0 (https://github.com/BenRachmiel/rig)

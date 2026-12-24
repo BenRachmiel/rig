@@ -1,0 +1,145 @@
+/** Shared by the server and the import page. */
+export interface TrackTags {
+  title: string | null;
+  artist: string | null;
+  albumArtist: string | null;
+  album: string | null;
+  year: number | null;
+  genre: string | null;
+  /** "3" or "3/12", as the file has it. */
+  track: string | null;
+  disc: string | null;
+}
+
+export interface InboxFile {
+  /** Short handle the model uses instead of a path: T1, C1. */
+  id: string;
+  file: string;
+  size: number;
+  mtimeMs: number;
+}
+
+export interface InboxTrack extends InboxFile {
+  sec: number;
+  kbps: number;
+  tags: TrackTags;
+  hasArt: boolean;
+}
+
+export interface InboxFolder {
+  /** F1, F2… */
+  id: string;
+  /** Relative to the inbox. */
+  path: string;
+  tracks: InboxTrack[];
+  images: InboxFile[];
+  other: string[];
+}
+
+/** One edition of a MusicBrainz album. */
+export interface Candidate {
+  /** R1, R2… */
+  id: string;
+  releaseGroup: string;
+  type: string;
+  artist: string;
+  album: string;
+  year: string;
+  /** `position` is "disc-track". */
+  tracks: { position: string; title: string; artist: string; sec: number }[];
+  inLibrary: boolean;
+}
+
+export interface PlannedImport {
+  folders: string[];
+  release: string;
+  /** Track ID -> position. */
+  tracks: Record<string, string>;
+  /** An image ID, "embedded", "archive" or "none"; null for the automatic choice. */
+  cover: string | null;
+}
+
+export interface Plan {
+  imports: PlannedImport[];
+  leave: { folder: string; reason: string }[];
+}
+
+/** Hand-made corrections to what MusicBrainz says. */
+export interface AlbumEdits {
+  artist?: string;
+  album?: string;
+  year?: string;
+  genre?: string;
+  /** Track ID -> title. */
+  titles?: Record<string, string>;
+  cover?: string;
+}
+
+export interface CoverOption {
+  key: string;
+  label: string;
+  url: string | null;
+}
+
+export interface StagedTrack {
+  id: string;
+  /** Relative to the inbox. */
+  from: string;
+  /** File name in the album folder. */
+  to: string;
+  before: TrackTags;
+  after: TrackTags;
+  sec: number;
+  expectedSec: number;
+}
+
+export interface StagedAlbum {
+  id: string;
+  /** Inbox folders it comes from. */
+  sources: string[];
+  /** Folder in the library. */
+  dest: string;
+  artist: string;
+  album: string;
+  year: string;
+  genre: string;
+  releaseGroup: string;
+  cover: string;
+  covers: CoverOption[];
+  tracks: StagedTrack[];
+  /** Left-over files that go when the album is imported, relative to the inbox. */
+  deletes: string[];
+  warnings: string[];
+  /** Anything here keeps the album from being imported. */
+  problems: string[];
+  /** What the last message changed. */
+  changes: string[];
+  status: "staged" | "importing" | "imported" | "failed";
+  error: string | null;
+}
+
+export interface TranscriptEntry {
+  id: number;
+  role: "owner" | "model" | "note";
+  text: string;
+  thinking?: string;
+  /** The model's answer as it came. */
+  output?: string;
+  streaming?: boolean;
+}
+
+export interface IngestView {
+  /** Whether a model is set up. */
+  configured: boolean;
+  phase: "idle" | "scanning" | "thinking" | "importing";
+  detail: string;
+  error: string | null;
+  /** Changes with the staged albums, so an approval only counts for what was on screen. */
+  revision: number;
+  scanned: boolean;
+  albums: StagedAlbum[];
+  left: { path: string; reason: string }[];
+  transcript: TranscriptEntry[];
+  /** Messages waiting for the model to finish. */
+  queued: number;
+}

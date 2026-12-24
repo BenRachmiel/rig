@@ -53,6 +53,18 @@ spec:
                   name: {{ include "rig.secretName" . }}
                   key: LISTENBRAINZ_TOKEN
                   optional: true
+            {{- if .Values.llm.url }}
+            - name: LLM_URL
+              value: {{ .Values.llm.url | quote }}
+            - name: LLM_MODEL
+              value: {{ required "llm.model is required with llm.url" .Values.llm.model | quote }}
+            - name: LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "rig.secretName" . }}
+                  key: LLM_API_KEY
+                  optional: true
+            {{- end }}
           # exec, because the kubelet cannot reach a loopback listener
           readinessProbe:
             exec:
