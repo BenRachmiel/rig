@@ -41,7 +41,7 @@ describe("findLyrics", () => {
 
   it("knows an instrumental from a gap", async () => {
     serve(entry({ instrumental: true, plainLyrics: null, syncedLyrics: null }));
-    expect((await findLyrics(song)).state).toBe("instrumental");
+    expect(await findLyrics(song)).toEqual({ state: "instrumental", text: "[Instrumental]" });
   });
 
   it("does not pass an outage off as no lyrics", async () => {

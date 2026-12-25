@@ -21,6 +21,7 @@ export interface Stats {
   songs_zero_duration: number;
   albums_no_year: number;
   albums_no_genre: number;
+  albums_missing_lyrics: number;
 }
 
 export interface ScanStatus {

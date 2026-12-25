@@ -72,6 +72,13 @@ export const writeTags = (filePath: string, changes: TagChanges) =>
     editTag(oldTag, oldTag.length ? changes : { ...(await untaggedMetadata(filePath)), ...changes }),
   );
 
+/** `text` is LRC, or plain words. */
+export const writeLyrics = (filePath: string, text: string) =>
+  rewriteTag(filePath, async (oldTag) => {
+    const tag = oldTag.length ? oldTag : editTag(oldTag, await untaggedMetadata(filePath));
+    return setLyrics(tag, text, parseLrc(text));
+  });
+
 async function audioHash(filePath: string): Promise<string> {
   const hash = createHash("sha256");
   await pipeline(createReadStream(filePath, { start: (await readTag(filePath)).length }), hash);

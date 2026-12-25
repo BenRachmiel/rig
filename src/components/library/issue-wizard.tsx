@@ -20,6 +20,7 @@ import {
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LyricsStep, lyricsToWrite, type LyricsRow } from "@/components/library/lyrics-step";
 import * as libraryApi from "@/lib/library-api";
 import { albumCoverDir, albumFiles } from "@/lib/album-files";
 import { artistPath } from "@/lib/folder-name";
@@ -33,15 +34,20 @@ type IssueKey =
   | "albums_missing_art"
   | "albums_no_year"
   | "albums_no_genre"
+  | "albums_missing_lyrics"
   | "songs_unknown_artist"
   | "songs_no_genre"
   | "songs_no_year"
   | "songs_zero_duration";
 
-type Variant = "album-metadata" | "album-art" | "song-metadata" | "song-artist";
+type Variant = "album-metadata" | "album-art" | "album-lyrics" | "song-metadata" | "song-artist";
+
+export const albumKey = (album: AlbumIssue) => `${album.artist}/${album.name}`;
 
 interface IssueWizardProps {
   issueType: IssueKey;
+  /** albumKey of the album to open first. */
+  startAt?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onComplete: () => void;
@@ -59,6 +65,7 @@ const VARIANT_MAP: Record<IssueKey, Variant> = {
   albums_no_year: "album-metadata",
   albums_no_genre: "album-metadata",
   albums_missing_art: "album-art",
+  albums_missing_lyrics: "album-lyrics",
   songs_no_year: "song-metadata",
   songs_no_genre: "song-metadata",
   songs_unknown_artist: "song-artist",
@@ -68,6 +75,7 @@ const VARIANT_MAP: Record<IssueKey, Variant> = {
 const TITLES: Record<Variant, string> = {
   "album-metadata": "Fix Album Metadata",
   "album-art": "Fix Album Art",
+  "album-lyrics": "Find Lyrics",
   "song-metadata": "Fix Song Metadata",
   "song-artist": "Fix Song Artist",
 };
@@ -92,6 +100,7 @@ function groupSongs(songs: SongIssue[]): SongGroup[] {
 
 export function IssueWizard({
   issueType,
+  startAt,
   open,
   onOpenChange,
   onComplete,
@@ -124,6 +133,8 @@ export function IssueWizard({
   const [mbCoverUrl, setMbCoverUrl] = useState<string | null>(null);
   const [searchingCover, setSearchingCover] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [lyricsRows, setLyricsRows] = useState<LyricsRow[]>([]);
 
   // Saving
   const [saving, setSaving] = useState(false);
@@ -163,7 +174,13 @@ export function IssueWizard({
     setShowSuggestions(false);
     setLookingUp(false);
     setSearchingCover(false);
+    setLyricsRows([]);
   }
+
+  const openAt = useEffectEvent((all: (AlbumIssue | SongIssue)[]) => {
+    setItems(all);
+    if (startAt) setCurrentIndex(Math.max(0, (all as AlbumIssue[]).findIndex((a) => albumKey(a) === startAt)));
+  });
 
   // Everything up front: paging by offset skips entries as fixed ones drop off the list
   useEffect(() => {
@@ -177,7 +194,7 @@ export function IssueWizard({
     resetFields();
     setLoading(true);
     fetchAllIssues(issueType)
-      .then((all) => { if (current) setItems(all); })
+      .then((all) => { if (current) openAt(all); })
       .catch((e) => {
         if (!current) return;
         setLoadFailed(true);
@@ -190,7 +207,7 @@ export function IssueWizard({
   // Release the previous preview's object URL
   useEffect(() => () => { if (coverPreview) URL.revokeObjectURL(coverPreview); }, [coverPreview]);
 
-  const itemKey = currentGroup?.key ?? (currentAlbum && `${currentAlbum.artist}/${currentAlbum.name}`);
+  const itemKey = currentGroup?.key ?? (currentAlbum && albumKey(currentAlbum));
 
   // Init fields when current item changes
   const initStep = useEffectEvent(() => {
@@ -287,6 +304,24 @@ export function IssueWizard({
     }
   };
 
+  const saveAlbumLyrics = async () => {
+    if (!currentAlbum) return;
+    setSaving(true);
+    try {
+      const writes = lyricsToWrite(lyricsRows);
+      touched.current = true;
+      await Promise.all(writes.map((row) => libraryApi.writeLyrics(row.file, row.lyrics!.text)));
+
+      toast.success(`Added lyrics to ${writes.length} tracks in "${currentAlbum.name}"`);
+      setResolved((r) => r + 1);
+      advance();
+    } catch (err) {
+      toast.error(`Failed: ${err}`);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const saveSongMetadata = async () => {
     if (!currentGroup) return;
     setSaving(true);
@@ -346,6 +381,8 @@ export function IssueWizard({
         return saveAlbumMetadata();
       case "album-art":
         return saveAlbumArt();
+      case "album-lyrics":
+        return saveAlbumLyrics();
       case "song-metadata":
         return saveSongMetadata();
       case "song-artist":
@@ -454,6 +491,8 @@ export function IssueWizard({
         return genre.trim() !== "" || year.trim() !== "";
       case "album-art":
         return coverFile !== null || mbCoverUrl !== null;
+      case "album-lyrics":
+        return lyricsRows.every((r) => r.lyrics) && lyricsToWrite(lyricsRows).length > 0;
       case "song-metadata":
         return songFields.some((f) => f.genre.trim() || f.year.trim());
       case "song-artist":
@@ -515,6 +554,19 @@ export function IssueWizard({
           )}
           {variant === "album-art" && currentAlbum && (
             <AlbumInfoCard album={currentAlbum} />
+          )}
+          {variant === "album-lyrics" && currentAlbum && (
+            <>
+              <AlbumInfoCard album={currentAlbum} />
+              <LyricsStep
+                key={itemKey}
+                artist={currentAlbum.artist}
+                album={currentAlbum.name}
+                rows={lyricsRows}
+                disabled={saving}
+                onRows={setLyricsRows}
+              />
+            </>
           )}
           {(variant === "song-metadata" || variant === "song-artist") &&
             currentGroup && (

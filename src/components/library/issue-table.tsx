@@ -19,6 +19,7 @@ import { AlbumLink } from "@/components/library/album-link";
 import { albumHref } from "@/lib/album-path";
 import { artistPath } from "@/lib/folder-name";
 import { isValidYear } from "@/lib/validate";
+import { albumKey } from "@/components/library/issue-wizard";
 import type { SongIssue, AlbumIssue } from "@/types/api";
 
 type IssueType = string;
@@ -33,7 +34,8 @@ interface Props {
   total: number;
   onLoadMore: () => void;
   onSaved: () => void;
-  onFixAll?: () => void;
+  /** Opens the wizard, at one album if its key is given. */
+  onFixAll?: (startAt?: string) => void;
 }
 
 export function IssueTable({ type, items, total, onLoadMore, onSaved, onFixAll }: Props) {
@@ -72,7 +74,8 @@ function SongIssueTable({
   total: number;
   onLoadMore: () => void;
   onSaved: () => void;
-  onFixAll?: () => void;
+  /** Opens the wizard, at one album if its key is given. */
+  onFixAll?: (startAt?: string) => void;
 }) {
   const isArtistType = type === "songs_unknown_artist";
   // Keyed by path, so a refetch cannot move an edit onto another song
@@ -158,7 +161,7 @@ function SongIssueTable({
             </Button>
           )}
           {onFixAll && (
-            <Button size="sm" variant="outline" onClick={onFixAll}>
+            <Button size="sm" variant="outline" onClick={() => onFixAll()}>
               <Wand2 className="h-3.5 w-3.5 mr-1.5" />
               Fix all
             </Button>
@@ -265,7 +268,8 @@ function AlbumIssueTable({
   items: AlbumIssue[];
   total: number;
   onLoadMore: () => void;
-  onFixAll?: () => void;
+  /** Opens the wizard, at one album if its key is given. */
+  onFixAll?: (startAt?: string) => void;
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -274,7 +278,7 @@ function AlbumIssueTable({
           Showing {items.length} of {total}
         </p>
         {onFixAll && (
-          <Button size="sm" variant="outline" onClick={onFixAll}>
+          <Button size="sm" variant="outline" onClick={() => onFixAll()}>
             <Wand2 className="h-3.5 w-3.5 mr-1.5" />
             Fix all
           </Button>
@@ -288,11 +292,12 @@ function AlbumIssueTable({
             <TableHead className="w-20">Year</TableHead>
             <TableHead>Genre</TableHead>
             <TableHead className="w-16">Songs</TableHead>
+            {onFixAll && <TableHead className="sticky right-0 w-16 bg-card" />}
           </TableRow>
         </TableHeader>
         <TableBody>
           {items.map((album) => (
-            <TableRow key={`${album.artist}/${album.name}`}>
+            <TableRow key={albumKey(album)}>
               <TableCell className="font-medium">
                 <AlbumLink artist={album.artist} album={album.name} />
               </TableCell>
@@ -307,6 +312,13 @@ function AlbumIssueTable({
               <TableCell>{album.year || "—"}</TableCell>
               <TableCell>{album.genre || "—"}</TableCell>
               <TableCell>{album.song_count}</TableCell>
+              {onFixAll && (
+                <TableCell className="sticky right-0 bg-card">
+                  <Button size="xs" variant="ghost" aria-label={`Fix ${album.name}`} onClick={() => onFixAll(albumKey(album))}>
+                    Fix
+                  </Button>
+                </TableCell>
+              )}
             </TableRow>
           ))}
         </TableBody>

@@ -51,3 +51,17 @@ export function parseLrc(text: string): { start: number; value: string }[] {
     })
     .sort((a, b) => a.start - b.start);
 }
+
+/** The whole lyrics of a track without words. preamp counts it as having nothing missing. */
+export const INSTRUMENTAL = "[Instrumental]";
+const LRC_LINE = /^\s*\[\d+:\d+/m;
+
+export type LyricsInFile = "synced" | "plain" | "instrumental" | null;
+
+/** What a file has already, from the lyrics music-metadata read. It omits `syncText` from plain ones. */
+export function lyricsInFile(lyrics: { text?: string; syncText?: unknown[] }[] = []): LyricsInFile {
+  if (lyrics.some((l) => l.syncText?.length || LRC_LINE.test(l.text ?? ""))) return "synced";
+  const words = lyrics.flatMap((l) => l.text?.trim() || []);
+  if (!words.length) return null;
+  return words.every((w) => w.toLowerCase() === INSTRUMENTAL.toLowerCase()) ? "instrumental" : "plain";
+}

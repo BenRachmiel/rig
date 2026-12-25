@@ -142,6 +142,14 @@ describe("the import session", () => {
     expect(view().albums[0].status).toBe("imported");
   });
 
+  it("scans a file with plain lyrics, and gives it timed ones", async () => {
+    await fs.writeFile(at("Torpedoes", "02 Evn the Losers.mp3"), Buffer.concat([setLyrics(Buffer.alloc(0), "Mine", []), AUDIO]));
+    const old = new Date(Date.now() - 60 * 60 * 1000);
+    await fs.utimes(at("Torpedoes"), old, old);
+    await scan(answer("One album", PLAN));
+    expect(view().albums[0].tracks[1].lyrics).toEqual({ state: "synced", text: LRC });
+  });
+
   it("leaves synced lyrics that a file already has", async () => {
     const file = at("Torpedoes", "02 Evn the Losers.mp3");
     const had = setLyrics(Buffer.alloc(0), "[00:00.05] Mine", [{ start: 50, value: "Mine" }]);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { activeLineIndex, followIndex, lyricWindow, parseLrc } from "./lyrics";
+import { activeLineIndex, followIndex, lyricsInFile, lyricWindow, parseLrc } from "./lyrics";
 
 const lines = [
   { start: 1000, value: "one" },
@@ -83,5 +83,17 @@ describe("parseLrc", () => {
     expect(parseLrc("[ar:Someone]\n[00:20.5][00:01.25] Chorus\r\n[01:00.00]\nuntimed")).toEqual([
       { start: 1250, value: "Chorus" }, { start: 20500, value: "Chorus" }, { start: 60000, value: "" },
     ]);
+  });
+});
+
+describe("lyricsInFile", () => {
+  it("tells timed, plain, wordless and absent lyrics apart", () => {
+    expect(lyricsInFile([{ syncText: [{}] }])).toBe("synced");
+    expect(lyricsInFile([{ text: "[00:01.00] One" }])).toBe("synced");
+    // music-metadata leaves syncText out of plain lyrics, whatever its types say
+    expect(lyricsInFile([{ text: "One\nTwo" }])).toBe("plain");
+    expect(lyricsInFile([{ text: "[instrumental]" }])).toBe("instrumental");
+    expect(lyricsInFile([{ text: " " }])).toBeNull();
+    expect(lyricsInFile()).toBeNull();
   });
 });

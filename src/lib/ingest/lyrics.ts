@@ -1,5 +1,5 @@
 /** Finds lyrics for staged albums, and says which tracks go without. Server only. */
-import { findLyrics, type FoundLyrics } from "@/lib/lrclib";
+import { findLyrics, improveLyrics, type FoundLyrics } from "@/lib/lrclib";
 import type { InboxTrack, StagedAlbum, StagedTrack, TrackLyrics } from "./types";
 
 const AT_ONCE = 4;
@@ -8,14 +8,15 @@ const AT_ONCE = 4;
 export type LyricsCache = Map<string, FoundLyrics>;
 
 async function lookUp(track: StagedTrack, had: InboxTrack["lyrics"], cache: LyricsCache, signal?: AbortSignal): Promise<TrackLyrics> {
-  if (had === "synced") return { state: "synced", text: "" };
   const { title, artist, album } = track.after;
   const song = { title: title!, artist: artist!, album: album!, sec: track.sec };
   const key = JSON.stringify(song);
   try {
-    const found = cache.get(key) ?? (await findLyrics(song, signal));
-    cache.set(key, found);
-    return had === "plain" && found.state !== "synced" ? { state: "plain", text: "" } : found;
+    return await improveLyrics(had, async () => {
+      const found = cache.get(key) ?? (await findLyrics(song, signal));
+      cache.set(key, found);
+      return found;
+    });
   } catch (e) {
     if (signal?.aborted) throw e;
     console.error(`lyrics for ${title}:`, e);

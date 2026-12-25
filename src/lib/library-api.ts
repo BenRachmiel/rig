@@ -7,6 +7,7 @@ import type {
   AlbumWithSongsID3,
   SubsonicResponse,
 } from "@/types/api";
+import type { FoundLyrics } from "@/lib/lrclib";
 
 export interface SearchResult {
   artists: { id: string; name: string; albumCount: number }[];
@@ -50,6 +51,18 @@ export async function writeTags(
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ file, tags }),
+  });
+}
+
+export async function findLyrics(file: string): Promise<{ title: string; lyrics: FoundLyrics }> {
+  return json(`/lyrics?file=${encodeURIComponent(file)}`);
+}
+
+export async function writeLyrics(file: string, text: string): Promise<void> {
+  await json("/lyrics", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ file, text }),
   });
 }
 

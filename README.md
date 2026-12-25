@@ -6,7 +6,7 @@ Built with Next.js 16, React 19, and Tailwind CSS v4. Fronts **Preamp** (Go, Sub
 
 ## Tabs
 
-**Library** — Browse artists and albums, scan for new files, and fix metadata issues (missing art, genres, years, zero-duration tracks). Inline editing for quick fixes.
+**Library** — Browse artists and albums, scan for new files, and fix metadata issues (missing art, genres, years, synced lyrics, zero-duration tracks). Inline editing for quick fixes. Lyrics come from LRCLIB and are shown for approval before they are written; a track it knows to be instrumental is marked `[Instrumental]`.
 
 **Import** (in Library) — Has a language model match the rips in the inbox to MusicBrainz albums, with its thinking on show and a chat to steer it. Every tag, file name and cover is staged for review first, along with synced lyrics from LRCLIB; tracks without lyrics are flagged. The model never touches files: once you approve an album, Rig copies it, checks that the audio is identical, moves it into the library and only then removes the originals. The session lives in memory, so a restart means scanning again.
 
@@ -46,7 +46,7 @@ docker pull ghcr.io/benrachmiel/rig:latest
 
 ### Outbound requests
 
-Rig calls MusicBrainz (and, for recommendations, ListenBrainz; for artist photos, Wikidata and Wikimedia Commons; for the lyrics of imports, LRCLIB) from the server. With `LLM_URL` set, it also sends the inbox's folder names, file names and tags, plus your chat messages, to that API. Every request except those sends
+Rig calls MusicBrainz (and, for recommendations, ListenBrainz; for artist photos, Wikidata and Wikimedia Commons; for lyrics, LRCLIB) from the server. With `LLM_URL` set, it also sends the inbox's folder names, file names and tags, plus your chat messages, to that API. Every request except those sends
 
 ```
 User-Agent: rig/1.0 (https://github.com/BenRachmiel/rig)

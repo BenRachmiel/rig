@@ -14,6 +14,7 @@ type IssueKey =
   | "albums_missing_art"
   | "albums_no_year"
   | "albums_no_genre"
+  | "albums_missing_lyrics"
   | "songs_unknown_artist"
   | "songs_no_genre"
   | "songs_no_year"
@@ -23,6 +24,7 @@ const ISSUE_LABELS: Record<IssueKey, string> = {
   albums_missing_art: "Albums missing cover art",
   albums_no_year: "Albums missing year",
   albums_no_genre: "Albums missing genre",
+  albums_missing_lyrics: "Albums missing synced lyrics",
   songs_unknown_artist: "Songs by Unknown Artist",
   songs_no_genre: "Songs missing genre",
   songs_no_year: "Songs missing year",
@@ -44,7 +46,7 @@ export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) 
   const [issueData, setIssueData] = useState<IssuesResponse | null>(null);
   const [issueOffset, setIssueOffset] = useState(0);
   const [loadingIssue, setLoadingIssue] = useState(false);
-  const [wizardIssue, setWizardIssue] = useState<IssueKey | null>(null);
+  const [wizard, setWizard] = useState<{ issue: IssueKey; startAt?: string } | null>(null);
 
   const [claimFetch] = useState(createLatest);
   // For handleSaved, which outlives the render it was made in
@@ -156,7 +158,7 @@ export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) 
                 total={issueData.total}
                 onLoadMore={handleLoadMore}
                 onSaved={handleSaved}
-                onFixAll={() => setWizardIssue(activeIssue)}
+                onFixAll={(startAt) => setWizard({ issue: activeIssue, startAt })}
               />
             </div>
           )}
@@ -169,12 +171,13 @@ export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) 
         </div>
       )}
 
-      {wizardIssue && (
+      {wizard && (
         <IssueWizard
-          issueType={wizardIssue}
-          open={!!wizardIssue}
+          issueType={wizard.issue}
+          startAt={wizard.startAt}
+          open
           onOpenChange={(open) => {
-            if (!open) setWizardIssue(null);
+            if (!open) setWizard(null);
           }}
           onComplete={handleSaved}
           existingArtists={artists.map((a) => a.name)}

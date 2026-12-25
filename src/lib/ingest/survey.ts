@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { AUDIO_EXTS } from "@/lib/audio-ext";
+import { lyricsInFile } from "@/lib/lyrics";
 import type { InboxFile, InboxFolder, InboxTrack } from "./types";
 
 const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
@@ -18,8 +19,6 @@ export interface Survey {
   /** Not offered to the model, and why. */
   ignored: { path: string; reason: string }[];
 }
-
-const LRC_LINE = /^\s*\[\d+:\d+/m;
 
 export const isDiscFolder = (name: string) => DISC_FOLDER.test(name);
 const extension = (name: string) => path.extname(name).toLowerCase();
@@ -38,9 +37,7 @@ async function readTrack(dir: string, file: string): Promise<Omit<InboxTrack, "i
     sec: Math.round(format.duration ?? 0),
     kbps: Math.round((format.bitrate ?? 0) / 1000),
     hasArt: !!common.picture?.length,
-    lyrics: !common.lyrics?.length
-      ? null
-      : common.lyrics.some((l) => l.syncText.length || LRC_LINE.test(l.text ?? "")) ? "synced" : "plain",
+    lyrics: lyricsInFile(common.lyrics),
     tags: {
       title: common.title ?? null,
       artist: common.artist ?? null,

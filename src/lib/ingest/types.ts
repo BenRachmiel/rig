@@ -1,4 +1,6 @@
 /** Shared by the server and the import page. */
+import type { LyricsInFile } from "@/lib/lyrics";
+
 export interface TrackTags {
   title: string | null;
   artist: string | null;
@@ -25,7 +27,7 @@ export interface InboxTrack extends InboxFile {
   tags: TrackTags;
   hasArt: boolean;
   /** Already in the file. */
-  lyrics: "synced" | "plain" | null;
+  lyrics: LyricsInFile;
 }
 
 export interface InboxFolder {

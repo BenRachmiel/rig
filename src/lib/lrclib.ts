@@ -1,6 +1,6 @@
 /** Lyrics from LRCLIB. No key needed. Server only. */
 import { wordSet } from "@/lib/ingest/names";
-import { parseLrc } from "@/lib/lyrics";
+import { INSTRUMENTAL, parseLrc, type LyricsInFile } from "@/lib/lyrics";
 import { USER_AGENT } from "@/lib/musicbrainz";
 
 const BASE = "https://lrclib.net/api";
@@ -15,7 +15,7 @@ export interface Song {
   sec: number;
 }
 
-/** `text` is LRC when synced, and empty when there is nothing to show. */
+/** `text` is what to write: LRC when synced, and empty when there is nothing new. */
 export interface FoundLyrics {
   state: "synced" | "plain" | "instrumental" | "missing";
   text: string;
@@ -58,7 +58,7 @@ function read(entry: Entry, song: Song): FoundLyrics | null {
     return { state: "synced", text: entry.syncedLyrics!.trim() };
   }
   if (entry.plainLyrics?.trim()) return { state: "plain", text: entry.plainLyrics.trim() };
-  return entry.instrumental ? { state: "instrumental", text: "" } : null;
+  return entry.instrumental ? { state: "instrumental", text: INSTRUMENTAL } : null;
 }
 
 export async function findLyrics(song: Song, signal?: AbortSignal): Promise<FoundLyrics> {
@@ -75,4 +75,11 @@ export async function findLyrics(song: Song, signal?: AbortSignal): Promise<Foun
     if (match) return match;
   }
   return { state: "missing", text: "" };
+}
+
+/** Lyrics for a file, asking LRCLIB only if that could improve on what the file has. */
+export async function improveLyrics(had: LyricsInFile, find: () => Promise<FoundLyrics>): Promise<FoundLyrics> {
+  if (had === "synced" || had === "instrumental") return { state: had, text: "" };
+  const found = await find();
+  return had === "plain" && found.state !== "synced" ? { state: "plain", text: "" } : found;
 }
