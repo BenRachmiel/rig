@@ -9,17 +9,16 @@ spec:
   hostnames:
     - {{ .Values.gateway.host }}
   parentRefs:
-    - group: gateway.networking.k8s.io
-      kind: Gateway
-      name: {{ .Values.gateway.gatewayName }}
+    # group and kind are left to their defaults: ArgoCD ignores those fields, and
+    # setting them here kept it from applying other changes to the route
+    - name: {{ .Values.gateway.gatewayName }}
       namespace: {{ .Values.gateway.gatewayNamespace }}
       {{- with .Values.gateway.sectionName }}
       sectionName: {{ . }}
       {{- end }}
   rules:
     - backendRefs:
-        - kind: Service
-          name: {{ include "rig.fullname" . }}
+        - name: {{ include "rig.fullname" . }}
           port: 4180
       matches:
         - path:
