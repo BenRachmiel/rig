@@ -1,34 +1,93 @@
+<div align="center">
+
+<img src="public/icon.svg" width="88" alt="">
+
 # Rig
 
-Music library management frontend. Browse and fix your library, discover albums blindly, and mint credentials for Subsonic clients.
+**A home for your own music library: browse it, repair it, import into it, and rediscover it.**
 
-Built with Next.js 16, React 19, and Tailwind CSS v4. Fronts **Preamp** (Go, Subsonic-compatible server).
+[![CI](https://github.com/BenRachmiel/rig/actions/workflows/ci.yaml/badge.svg)](https://github.com/BenRachmiel/rig/actions/workflows/ci.yaml)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 
-## Tabs
+<img src="docs/images/reverb.webp" alt="Reverb playing an album: cover art above an oscilloscope, with synced lyrics scrolling beside them">
 
-**Library** — Browse artists and albums, scan for new files, and fix metadata issues (missing art, genres, years, synced lyrics, zero-duration tracks). Inline editing for quick fixes. Lyrics come from LRCLIB and are shown for approval before they are written; a track it knows to be instrumental is marked `[Instrumental]`.
+</div>
 
-**Import** (in Library) — Has a language model match the rips in the inbox to MusicBrainz albums, with its thinking on show and a chat to steer it. Every tag, file name and cover is staged for review first, along with synced lyrics from LRCLIB; tracks without lyrics are flagged. The model never touches files: once you approve an album, Rig copies it, checks that the audio is identical, moves it into the library and only then removes the originals. The session lives in memory, so a restart means scanning again.
+Rig is the web interface for [Preamp](https://github.com/BenRachmiel/preamp), a small Subsonic-compatible server. Preamp indexes and streams the files; Rig does everything you need a screen for. It works on a phone and installs as an app.
 
-**Reverb** — Blind music discovery. Listen to anonymous 30-second clips, swipe to skip or commit to the full album. A Joy Division-style oscilloscope or the cover art (or both) reacts to the audio in real time, with synced lyrics in several layouts.
+<sub>The screenshots show a made-up library: the artists, covers and lyrics are not real.</sub>
 
-**Credentials** — Create, renew, and revoke authentication credentials for Subsonic-compatible music clients (DSub, Symfonium, etc.).
+## What it does
+
+### Reverb: listen without knowing
+
+Blind music discovery. Anonymous 30-second clips from your own library: skip, go back, or commit and play the whole album. A Joy Division-style oscilloscope, the cover art, or both move with the sound, and synced lyrics come in several layouts.
+
+<p align="center">
+  <img src="docs/images/clip-mobile.webp" width="280" alt="An anonymous clip on a phone, showing only the oscilloscope">
+  &nbsp;&nbsp;
+  <img src="docs/images/album-mobile.webp" width="280" alt="The same screen once an album is playing">
+</p>
+
+### Library: browse and repair
+
+![The library as a grid of album covers](docs/images/library.webp)
+
+Browse by date added, name or artist, and edit tags, covers and folders in place. **Maintenance** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album.
+
+Lyrics come from [LRCLIB](https://lrclib.net). You read what was found and untick what you don't want before anything is written. A track known to have no words is marked `[Instrumental]`, so it stops counting as a gap.
+
+![Lyrics found for each track of an album, waiting for approval](docs/images/lyrics.webp)
+
+### Import: a model proposes, you approve
+
+![An album staged for import, with every tag change on the left and the chat with the model on the right](docs/images/import.webp)
+
+A language model of your choice matches the rips in your inbox to MusicBrainz albums, with its thinking on show and a chat to steer it. Every tag, file name, cover and lyric is staged for review first.
+
+The model never touches files. Once you approve an album, Rig copies it, checks that the audio is identical, moves it into the library, and only then removes the originals. The session lives in memory, so a restart means scanning again.
+
+### Listening: what you have been playing
+
+![Listening statistics: time listened, top artist, song, album and genre, and the busiest hour](docs/images/listening.webp)
+
+Built from the plays Preamp records, whichever Subsonic client they came from.
+
+### And the rest
+
+- **Home**: recently added albums and random picks.
+- **Discover**: artists you don't have yet, recommended from the ones you do with ListenBrainz data. Group your artists into clusters to ask for more of one kind.
+- **Credentials**: create, renew and revoke logins for Subsonic clients such as Symfonium, Feishin and Supersonic.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    browser([Browser]) --> proxy[oauth2-proxy]
+    proxy --> rig[Rig<br/>Next.js]
+    clients([Subsonic clients]) -- "/rest" --> rig
+    rig -- "admin API, streaming" --> preamp[Preamp<br/>Go + SQLite]
+    rig -- "edits tags, moves files" --> music[(Music library)]
+    preamp -- "reads" --> music
+    rig -. "imports" .-> llm[Your model]
+    rig -. "metadata, covers, lyrics" .-> web[MusicBrainz<br/>ListenBrainz<br/>LRCLIB]
+```
+
+The music folder is the source of truth, laid out as `Artist/Album/NN - Title.mp3` plus `cover.jpg`. Rig changes the files, and Preamp's index follows on the next scan.
+
+Built with Next.js 16, React 19 and Tailwind CSS 4.
 
 ## Deployment
 
-Designed for Kubernetes. The Helm chart (`chart/rig`) deploys Rig and Preamp together as sub-charts.
+Designed for Kubernetes. The Helm chart (`chart/rig`) deploys Rig and Preamp together:
 
 ```bash
-helm install rig oci://ghcr.io/benrachmiel/rig/charts/rig
+helm install rig oci://ghcr.io/benrachmiel/rig/charts/rig -f values.yaml
 ```
 
-Authentication is handled by an oauth2-proxy sidecar using OIDC. Configure an OIDC provider (Dex, Keycloak, etc.) and set the issuer URL, client ID, and secrets in your Helm values.
+An oauth2-proxy sidecar handles sign-in over OIDC. Point it at your provider (Dex, Keycloak, etc.) by setting the issuer URL, client ID and secrets in your values.
 
-A Docker image is also available for standalone use:
-
-```bash
-docker pull ghcr.io/benrachmiel/rig:latest
-```
+Rig has no sign-in of its own, so never expose it without a proxy in front. If you bring your own, let `manifest.json`, `sw.js` and the icons through without authentication, or the app cannot be installed.
 
 ### Environment
 
@@ -46,7 +105,17 @@ docker pull ghcr.io/benrachmiel/rig:latest
 
 ### Outbound requests
 
-Rig calls MusicBrainz (and, for recommendations, ListenBrainz; for artist photos, Wikidata and Wikimedia Commons; for lyrics, LRCLIB) from the server. With `LLM_URL` set, it also sends the inbox's folder names, file names and tags, plus your chat messages, to that API. Every request except those sends
+These come from the server. The one exception is Cover Art Archive: the browser loads its covers directly when you preview or pick one.
+
+| Service | For |
+|---------|-----|
+| MusicBrainz, Cover Art Archive | Matching albums, and their covers |
+| LRCLIB | Lyrics |
+| ListenBrainz | Recommendations |
+| Wikidata, Wikimedia Commons | Artist photos |
+| `LLM_URL`, if set | Imports: the inbox's folder names, file names and tags, plus your chat messages |
+
+Every request except those to `LLM_URL` sends
 
 ```
 User-Agent: rig/1.0 (https://github.com/BenRachmiel/rig)
@@ -61,14 +130,15 @@ After each refresh on the Discover tab, Rig looks for a photo of every matched a
 ## Development
 
 ```bash
-just dev       # full stack (Preamp + Rig)
-just dev-rig   # Rig only (assumes backends running)
-npm test       # run tests
-npm run build  # production build
+npm ci
+npm run dev      # Rig only, with Preamp already running
+npm run lint
+npm test
+npm run build
 ```
 
-## PWA
+`just dev` starts both, with Preamp checked out beside this repository in `../preamp` and music in `/data/music`.
 
-Installable as a progressive web app. Fullscreen mode on mobile for an immersive experience. Screen wake lock keeps the display on during playback.
+## License
 
-Static assets (`manifest.json`, `sw.js`, icons) must be excluded from auth if running behind an OAuth proxy.
+GPLv3. See [LICENSE](LICENSE).
