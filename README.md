@@ -99,6 +99,8 @@ The `LISTENBRAINZ_TOKEN`, `INGEST_DIR` and `LLM_*` settings [below](#environment
 
 ## Kubernetes
 
+Built for my own cluster, so expect to adapt it: the storage classes default to CephFS and Ceph RBD, and you need an OIDC provider. Settings are in `chart/rig/values.yaml`; Preamp's go under `preamp:` and are listed in [its own chart](https://github.com/BenRachmiel/preamp/blob/main/chart/preamp/values.yaml).
+
 The Helm chart (`chart/rig`) deploys Rig and Preamp together:
 
 ```bash
