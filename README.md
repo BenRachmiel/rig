@@ -77,9 +77,29 @@ The music folder is the source of truth, laid out as `Artist/Album/NN - Title.mp
 
 Built with Next.js 16, React 19 and Tailwind CSS 4.
 
-## Deployment
+## Docker
 
-Designed for Kubernetes. The Helm chart (`chart/rig`) deploys Rig and Preamp together:
+You need Docker Compose and a folder of music laid out as above. In an empty folder:
+
+```bash
+curl -O https://raw.githubusercontent.com/BenRachmiel/rig/main/compose.yaml
+echo "MUSIC_DIR=/path/to/music" > .env
+docker compose up -d
+```
+
+Then open <http://localhost:3000>. Albums appear as the first scan finds them.
+
+Rig edits, moves and deletes files in that folder when you ask it to, so keep a backup. It runs as user 1000; if your music belongs to someone else, set `PUID` and `PGID`.
+
+**There is no sign-in**, for Rig or for Subsonic clients, so it only listens on this machine. `RIG_LISTEN=0.0.0.0:3000` opens it to your network, and to everyone on it.
+
+To add sign-in, put a proxy in front that sets `X-Forwarded-User` (and drops any the visitor sent), and lets `/rest` through for Subsonic clients. Then set `PREAMP_NO_AUTH=0` and `PREAMP_ENCRYPTION_KEY` to the output of `openssl rand -hex 32`, so clients need a login from the Credentials tab.
+
+The `LISTENBRAINZ_TOKEN`, `INGEST_DIR` and `LLM_*` settings [below](#environment) go in `.env` too.
+
+## Kubernetes
+
+The Helm chart (`chart/rig`) deploys Rig and Preamp together:
 
 ```bash
 helm install rig oci://ghcr.io/benrachmiel/rig/charts/rig -f values.yaml
@@ -94,6 +114,8 @@ docker pull ghcr.io/benrachmiel/rig/images/rig:latest
 An oauth2-proxy sidecar handles sign-in over OIDC. Point it at your provider (Dex, Keycloak, etc.) by setting the issuer URL, client ID and secrets in your values.
 
 Rig has no sign-in of its own, so never expose it without a proxy in front. If you bring your own, let `manifest.json`, `sw.js` and the icons through without authentication, or the app cannot be installed.
+
+## Configuration
 
 ### Environment
 

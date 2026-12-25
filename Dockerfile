@@ -13,5 +13,7 @@ COPY --from=builder /app/public ./public
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 EXPOSE 3000
+# A new volume mounted here takes these permissions, so any user can write to it
+RUN install -d -m 1777 /data
 USER 1000
 CMD ["node", "server.js"]

@@ -1,29 +1,39 @@
+# Rig and Preamp on one Docker host. See "Docker" in README.md.
 services:
   preamp:
-    build: ../preamp/
+    image: ghcr.io/benrachmiel/preamp/images/preamp-core:latest
     environment:
       PREAMP_MUSIC_DIR: /music
       PREAMP_DATA_DIR: /data
-      PREAMP_LISTEN: ":4533"
-      PREAMP_ADMIN_LISTEN: ":4534"
-      PREAMP_NO_AUTH: "1"
-      PREAMP_ENCRYPTION_KEY: "00000000000000000000000000000000"
+      # Without sign-in, anyone who can reach Rig can use everything
+      PREAMP_NO_AUTH: ${PREAMP_NO_AUTH:-1}
+      PREAMP_ENCRYPTION_KEY: ${PREAMP_ENCRYPTION_KEY:-}
     volumes:
-      - music:/music
+      - ${MUSIC_DIR:?set MUSIC_DIR to your music folder}:/music:ro
       - preamp-data:/data
+    restart: unless-stopped
 
   rig:
-    build: .
+    image: ghcr.io/benrachmiel/rig/images/rig:latest
+    # Must be able to write to the music folder
+    user: ${PUID:-1000}:${PGID:-1000}
     environment:
+      PREAMP_URL: http://preamp:4533
       PREAMP_ADMIN_URL: http://preamp:4534
-      MUSIC_DIR: /music
+      INGEST_DIR: ${INGEST_DIR:-_slskd}
+      LISTENBRAINZ_TOKEN: ${LISTENBRAINZ_TOKEN:-}
+      LLM_URL: ${LLM_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
     ports:
-      - "3001:3001"
+      - ${RIG_LISTEN:-127.0.0.1:3000}:3000
     volumes:
-      - music:/music
+      - ${MUSIC_DIR}:/music
+      - rig-data:/data
     depends_on:
       - preamp
+    restart: unless-stopped
 
 volumes:
-  music:
   preamp-data:
+  rig-data:
