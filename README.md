@@ -85,6 +85,12 @@ Designed for Kubernetes. The Helm chart (`chart/rig`) deploys Rig and Preamp tog
 helm install rig oci://ghcr.io/benrachmiel/rig/charts/rig -f values.yaml
 ```
 
+The image on its own:
+
+```bash
+docker pull ghcr.io/benrachmiel/rig/images/rig:latest
+```
+
 An oauth2-proxy sidecar handles sign-in over OIDC. Point it at your provider (Dex, Keycloak, etc.) by setting the issuer URL, client ID and secrets in your values.
 
 Rig has no sign-in of its own, so never expose it without a proxy in front. If you bring your own, let `manifest.json`, `sw.js` and the icons through without authentication, or the app cannot be installed.
