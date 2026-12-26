@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parseBuffer } from "music-metadata";
-import { copyTagged, embedCover } from "./tag-file";
+import { copyTagged, embedCover, writeLyrics, writeTags } from "./tag-file";
 import { editTag } from "./id3";
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), "rig-embed-"));
@@ -46,6 +46,33 @@ describe("embedCover", () => {
     await expect(embedCover(file, image(4), "image/jpeg")).rejects.toThrow("Unsupported");
     expect(await fs.readFile(file)).toEqual(broken);
     expect((await fs.readdir(dir)).filter((n) => n.endsWith(".tmp"))).toEqual([]);
+  });
+});
+
+describe("edits to one file at the same time", () => {
+  it("keeps every edit and all of the audio", async () => {
+    const long = Buffer.concat([audio, Buffer.alloc(200_000, 7)]);
+    const file = await track("f.mp3", Buffer.concat([editTag(Buffer.alloc(0), { title: "T" }), long]));
+    await Promise.all([
+      writeTags(file, { artist: "A" }),
+      embedCover(file, Buffer.concat([image(5), Buffer.alloc(50_000)]), "image/jpeg"),
+      writeLyrics(file, "Words"),
+      writeTags(file, { genre: "Rock" }),
+    ]);
+    const written = await fs.readFile(file);
+    const { common } = await parseBuffer(written, "audio/mpeg");
+    expect(common).toMatchObject({ title: "T", artist: "A", genre: ["Rock"], lyrics: [{ text: "Words" }] });
+    expect(common.picture).toHaveLength(1);
+    expect(written.subarray(-long.length).equals(long)).toBe(true);
+  });
+
+  it("is not held up by an edit that failed", async () => {
+    const file = path.join(dir, "g.mp3");
+    const failed = writeTags(file, { title: "One" });
+    const second = failed.catch(() => fs.writeFile(file, audio)).then(() => writeTags(file, { title: "Two" }));
+    await expect(failed).rejects.toThrow("ENOENT");
+    await second;
+    expect((await parseBuffer(await fs.readFile(file), "audio/mpeg")).common.title).toBe("Two");
   });
 });
 
