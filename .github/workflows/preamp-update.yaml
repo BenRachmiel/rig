@@ -1,0 +1,56 @@
+name: preamp update
+
+# Sent by preamp's CI after a release. Merging the pull request is what deploys it.
+on:
+  repository_dispatch:
+    types: [subchart-update]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  pull-request:
+    if: github.event.client_payload.source == 'preamp'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Open the pull request, or update the open one
+        # Through env, so a payload is data and never part of the script
+        env:
+          # Opened by the bot: GitHub does not let anyone review their own pull request
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ github.event.client_payload.chartVersion }}
+          REVIEWER: ${{ github.repository_owner }}
+          BRANCH: preamp-update
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::not a chart version: $VERSION"
+            exit 1
+          fi
+          sed -i "/name: preamp/{n;s/version: .*/version: \"$VERSION\"/}" chart/rig/Chart.yaml
+          if git diff --quiet; then
+            echo "Already on preamp $VERSION"
+            exit 0
+          fi
+
+          title="preamp: update to $VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "$title"
+          git push --force origin "$BRANCH"
+
+          pulls="repos/$GITHUB_REPOSITORY/pulls"
+          number=$(gh api "$pulls?state=open&head=$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[].number')
+          if [ -n "$number" ]; then
+            gh api --method PATCH "$pulls/$number" -f title="$title" --silent
+          else
+            number=$(gh api --method POST "$pulls" -f title="$title" -f head="$BRANCH" -f base=main \
+              -f body="Merging this deploys the new preamp. A later release updates this pull request." --jq .number)
+          fi
+          gh api --method POST "$pulls/$number/requested_reviewers" -f "reviewers[]=$REVIEWER" --silent
