@@ -15,15 +15,13 @@ export interface SearchResult {
   songs: SongID3[];
 }
 
+import { jsonBody, readJson } from "@/lib/read-json";
 import { trackRequest } from "@/stores/net-store";
 
 const API = "/api/library";
 
-async function json<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await trackRequest(fetch(`${API}${path}`, init));
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
-}
+const json = async <T>(path: string, init?: RequestInit): Promise<T> =>
+  readJson(await trackRequest(fetch(`${API}${path}`, init)));
 
 export async function browse(
   path: string = ""
@@ -35,8 +33,8 @@ export async function entryExists(path: string): Promise<boolean> {
   const res = await fetch(`${API}/browse?path=${encodeURIComponent(path)}`);
   if (res.status === 404) return false;
   // 400 means the path is there but is not a directory
-  if (res.ok || res.status === 400) return true;
-  throw new Error(`${res.status} ${await res.text()}`);
+  if (res.status !== 400) await readJson(res);
+  return true;
 }
 
 export async function readTags(file: string): Promise<TagData> {
@@ -47,11 +45,7 @@ export async function writeTags(
   file: string,
   tags: Record<string, string | number | null>
 ): Promise<void> {
-  await json("/tags", {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ file, tags }),
-  });
+  await json("/tags", jsonBody("PATCH", { file, tags }));
 }
 
 export async function findLyrics(file: string): Promise<{ title: string; lyrics: FoundLyrics }> {
@@ -59,19 +53,11 @@ export async function findLyrics(file: string): Promise<{ title: string; lyrics:
 }
 
 export async function writeLyrics(file: string, text: string): Promise<void> {
-  await json("/lyrics", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ file, text }),
-  });
+  await json("/lyrics", jsonBody("PUT", { file, text }));
 }
 
 export async function moveEntry(from: string, to: string): Promise<void> {
-  await json("/move", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to }),
-  });
+  await json("/move", jsonBody("POST", { from, to }));
 }
 
 export interface Relocation {
@@ -120,8 +106,7 @@ export async function uploadCover(dir: string, file: File): Promise<string[]> {
   form.set("dir", dir);
   form.set("image", file);
   const res = await fetch(`${API}/cover`, { method: "POST", body: form });
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return (await res.json()).unchanged;
+  return (await readJson<{ unchanged: string[] }>(res)).unchanged;
 }
 
 export const oldArtWarning = (tracks: string[]) =>
@@ -139,11 +124,9 @@ export async function musicbrainzLookup(
   artist: string,
   album: string
 ): Promise<MusicBrainzResult[]> {
-  const res = await fetch(
-    `/api/library/musicbrainz?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`
+  const data = await json<{ results: MusicBrainzResult[] }>(
+    `/musicbrainz?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`
   );
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  const data = await res.json();
   return data.results;
 }
 
@@ -159,9 +142,7 @@ export async function findAlbumId(artist: string, album: string): Promise<string
       albumCount: String(SEARCH_PAGE),
       albumOffset: String(offset),
     });
-    const res = await fetch(`/api/reverb/search3?${params}`);
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-    const data: SubsonicResponse<{ searchResult3?: { album?: AlbumWithSongsID3[] } }> = await res.json();
+    const data = await readJson<SubsonicResponse<{ searchResult3?: { album?: AlbumWithSongsID3[] } }>>(await fetch(`/api/reverb/search3?${params}`));
     const page = data["subsonic-response"].searchResult3?.album ?? [];
     const match = page.find((a) => a.artist === artist && a.name === album);
     if (match) return match.id;
@@ -176,15 +157,13 @@ export async function searchLibrary(query: string): Promise<SearchResult> {
     albumCount: "10",
     songCount: "20",
   });
-  const res = await fetch(`/api/reverb/search3?${params}`);
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  const data: SubsonicResponse<{
+  const data = await readJson<SubsonicResponse<{
     searchResult3?: {
       artist?: { id: string; name: string; albumCount: number }[];
       album?: AlbumWithSongsID3[];
       song?: SongID3[];
     };
-  }> = await res.json();
+  }>>(await fetch(`/api/reverb/search3?${params}`));
   const result = data["subsonic-response"].searchResult3;
   return {
     artists: result?.artist ?? [],
@@ -201,6 +180,5 @@ export async function musicbrainzCover(
     `${API}/musicbrainz-cover?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`
   );
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  return res.json();
+  return readJson(res);
 }

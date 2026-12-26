@@ -1,5 +1,6 @@
 /** The one import session: what was scanned, the conversation, and what is staged. Server only. */
 import path from "node:path";
+import { ApiError } from "@/lib/api-error";
 import { INGEST_DIR, MUSIC_DIR } from "@/lib/env";
 import { findExisting, importAlbum } from "./apply";
 import { addCandidates, albumLink, findEditions, guessAlbum, parseName, type AlbumLink, type AlbumQuery } from "./candidates";
@@ -53,13 +54,6 @@ const fresh = (): Session => ({
 const g = globalThis as typeof globalThis & { __ingest?: Session };
 const session = (): Session => (g.__ingest ??= fresh());
 
-/** For the caller to show; anything else is a fault. */
-export class IngestError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-  }
-}
-
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Without a plan from the model, everything stays where it is. */
@@ -100,7 +94,7 @@ function say(role: TranscriptEntry["role"], content: string): TranscriptEntry {
 /** Runs one job at a time, then whatever the owner said meanwhile. */
 function run(phase: Session["phase"], job: (signal: AbortSignal) => Promise<void>) {
   const s = session();
-  if (s.phase !== "idle") throw new IngestError("Busy: wait for the current step to finish", 409);
+  if (s.phase !== "idle") throw new ApiError("Busy: wait for the current step to finish", 409);
   const abort = new AbortController();
   Object.assign(s, { phase, detail: "", error: null, abort });
   void s.editing
@@ -288,7 +282,7 @@ async function search(wanted: (AlbumQuery | AlbumLink)[], names: string, signal:
 }
 
 function requireModel() {
-  if (!modelConfigured()) throw new IngestError("No model is set up: LLM_URL and LLM_MODEL are needed", 503);
+  if (!modelConfigured()) throw new ApiError("No model is set up: LLM_URL and LLM_MODEL are needed", 503);
 }
 
 /** Read the inbox from scratch and have the model plan it. */
@@ -315,7 +309,7 @@ function converse(message: string) {
 export function sendMessage(message: string) {
   requireModel();
   const s = session();
-  if (!s.survey && s.phase === "idle") throw new IngestError("Scan the inbox first", 409);
+  if (!s.survey && s.phase === "idle") throw new ApiError("Scan the inbox first", 409);
   if (s.phase === "idle") converse(message);
   else s.queue.push(message);
 }
@@ -323,7 +317,7 @@ export function sendMessage(message: string) {
 /** Stops the scan or the model. An import runs to its end, so no album is left half done. */
 export function stop() {
   const s = session();
-  if (s.phase === "importing") throw new IngestError("An import cannot be stopped", 409);
+  if (s.phase === "importing") throw new ApiError("An import cannot be stopped", 409);
   s.queue = [];
   s.abort?.abort();
 }
@@ -331,7 +325,7 @@ export function stop() {
 /** One correction by the owner after another, and none while something else is running. */
 function byHand(change: () => Promise<void>): Promise<void> {
   const s = session();
-  if (s.phase !== "idle") throw new IngestError("Busy: wait for the current step to finish", 409);
+  if (s.phase !== "idle") throw new ApiError("Busy: wait for the current step to finish", 409);
   const edit = s.editing.then(change);
   s.editing = edit.catch(() => {});
   return edit;
@@ -347,7 +341,7 @@ function ripOf(id: string): InboxFolder[] {
   const staged = s.plan?.imports.find((i) => i.folders[0] === id);
   if (staged) return folders.filter((f) => staged.folders.includes(f.id));
   const folder = folders.find((f) => f.id === id && f.tracks.length);
-  if (!folder) throw new IngestError("No such folder: scan again", 404);
+  if (!folder) throw new ApiError("No such folder: scan again", 404);
   const taken = new Set(s.plan?.imports.flatMap((i) => i.folders));
   return discsWith(folder, folders.filter((f) => !taken.has(f.id)));
 }
@@ -361,20 +355,20 @@ const sameTracks = (a: Pick<Candidate, "tracks" | "releaseGroup">, b: typeof a) 
  */
 export async function findAlbum(id: string, query: string | null): Promise<EditionOption[]> {
   const s = session();
-  if (s.phase !== "idle") throw new IngestError("Busy: wait for the current step to finish", 409);
+  if (s.phase !== "idle") throw new ApiError("Busy: wait for the current step to finish", 409);
   const folders = ripOf(id);
   const release = s.plan?.imports.find((i) => i.folders[0] === id)?.release;
   const staged = s.candidates.find((c) => c.id === release);
   const link = query && albumLink(query);
   if (query && !link && /^https?:/i.test(query)) {
-    throw new IngestError("Not a link to an album on MusicBrainz or Discogs", 400);
+    throw new ApiError("Not a link to an album on MusicBrainz or Discogs", 400);
   }
   const wanted = link || (query
     ? parseName(query)
     : staged ? { site: "musicbrainz" as const, type: "release-group", id: staged.releaseGroup } : guessAlbum(folders[0]));
   const total = trackCount(folders);
   const found = await findEditions(wanted, [total], inLibrary, AbortSignal.timeout(FIND_TIMEOUT_MS)).catch((e) => {
-    throw new IngestError(`Could not search MusicBrainz: ${text(e)}`, 502);
+    throw new ApiError(`Could not search MusicBrainz: ${text(e)}`, 502);
   });
   return found
     .map((edition) => {
@@ -396,18 +390,18 @@ export const pickAlbum = (id: string, offer: string) => byHand(() => applyPick(i
 async function applyPick(id: string, offer: string) {
   const s = session();
   const edition = s.offers.get(offer);
-  if (!edition) throw new IngestError("No such edition: search again", 404);
-  if (edition.inLibrary) throw new IngestError(`${edition.artist} - ${edition.album} is already in the library`, 400);
+  if (!edition) throw new ApiError("No such edition: search again", 404);
+  if (edition.inLibrary) throw new ApiError(`${edition.artist} - ${edition.album} is already in the library`, 400);
   const folders = ripOf(id);
   const { tracks, unplaced } = matchTracks(folders, edition);
-  if (unplaced.length) throw new IngestError(`This edition has no place for ${unplaced.join(", ")}`, 400);
+  if (unplaced.length) throw new ApiError(`This edition has no place for ${unplaced.join(", ")}`, 400);
   const known = s.candidates.find((c) => sameTracks(c, edition));
   const release = known ?? { id: `R${s.candidates.length + 1}`, ...edition };
   const candidates = known ? s.candidates : [...s.candidates, release];
   const change: Plan = { imports: [{ folders: folders.map((f) => f.id), release: release.id, tracks, cover: null }], leave: [] };
   const plan = mergePlan(currentPlan(s), change);
   const { errors } = checkPlan(plan, { folders: s.survey!.folders, candidates });
-  if (errors.length) throw new IngestError(errors.join("; "), 400);
+  if (errors.length) throw new ApiError(errors.join("; "), 400);
   s.candidates = candidates;
   dropStaleEdits(plan, s.plan);
   await restage(plan, true);
@@ -418,8 +412,8 @@ async function applyPick(id: string, offer: string) {
 async function applyEdit(id: string, edits: AlbumEdits) {
   const s = session();
   const album = s.albums.find((a) => a.id === id);
-  if (!album) throw new IngestError("No such album", 404);
-  if (edits.cover !== undefined && !album.covers.some((c) => c.key === edits.cover)) throw new IngestError("No such cover", 400);
+  if (!album) throw new ApiError("No such album", 404);
+  if (edits.cover !== undefined && !album.covers.some((c) => c.key === edits.cover)) throw new ApiError("No such cover", 400);
   const old = s.edits[id] ?? {};
   s.edits[id] = { ...old, ...edits, titles: { ...old.titles, ...edits.titles } };
   await restage(s.plan!, false);
@@ -431,10 +425,10 @@ async function applyEdit(id: string, edits: AlbumEdits) {
 /** Import the albums the owner approved. `rescan` runs once something has arrived. */
 export function startImport(revision: number, ids: string[], rescan: () => void) {
   const s = session();
-  if (revision !== s.revision) throw new IngestError("The staged albums have changed: look again", 409);
+  if (revision !== s.revision) throw new ApiError("The staged albums have changed: look again", 409);
   const approved = ids.map((id) => s.albums.find((a) => a.id === id));
   if (!approved.length || approved.some((a) => !a || a.problems.length)) {
-    throw new IngestError("Not everything here can be imported", 400);
+    throw new ApiError("Not everything here can be imported", 400);
   }
   run("importing", async () => {
     let imported = 0;

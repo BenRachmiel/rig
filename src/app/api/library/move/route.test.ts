@@ -97,6 +97,12 @@ describe("POST /api/library/move", () => {
     expect((await move({ from: "A/track.mp3" })).status).toBe(400);
   });
 
+  it("rejects a body that is not JSON, or paths that are not text", async () => {
+    const res = await POST(new Request("http://localhost:3000/api/library/move", { method: "POST", body: "{" }) as never);
+    expect(res.status).toBe(400);
+    expect((await move({ from: 1, to: ["B"] })).status).toBe(400);
+  });
+
   it("rejects path traversal in from and to", async () => {
     const res = await move({ from: "../etc/passwd", to: "B/file" });
     expect(res.status).toBe(400);

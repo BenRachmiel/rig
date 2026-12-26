@@ -1,3 +1,4 @@
+import { readJson } from "@/lib/read-json";
 import { trackRequest } from "@/stores/net-store";
 
 export type ListeningRange = "7d" | "30d" | "90d" | "1y" | "all";
@@ -36,8 +37,6 @@ export const listeningApi = {
   get: async (range: ListeningRange, tz = localTzMinutes(), zone = localTimeZone()): Promise<ListeningStats> => {
     // `tz` is all that older preamp builds read; `zone` wins where both are understood
     const query = new URLSearchParams({ range, tz: String(tz), zone });
-    const res = await trackRequest(fetch(`/api/preamp/listening?${query}`));
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-    return res.json();
+    return readJson(await trackRequest(fetch(`/api/preamp/listening?${query}`)));
   },
 };

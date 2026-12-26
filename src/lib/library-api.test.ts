@@ -72,6 +72,14 @@ describe("searchLibrary", () => {
     await expect(searchLibrary("test")).rejects.toThrow("500");
   });
 
+  it("throws when preamp reports a failure with HTTP 200", async () => {
+    const failed = { "subsonic-response": { status: "failed", error: { code: 0, message: "internal error" } } };
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(failed)));
+    const { searchLibrary, findAlbumId } = await import("./library-api");
+    await expect(searchLibrary("test")).rejects.toThrow("internal error");
+    await expect(findAlbumId("A", "B")).rejects.toThrow("internal error");
+  });
+
   it("encodes special characters in query", async () => {
     vi.stubGlobal(
       "fetch",

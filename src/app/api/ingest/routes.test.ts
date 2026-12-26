@@ -4,17 +4,10 @@ import { nextRequest } from "@/test-helpers";
 const service = vi.hoisted(() => ({
   view: vi.fn(() => ({ phase: "idle" })), editAlbum: vi.fn(), findAlbum: vi.fn(async () => [{ id: "E1" }]), pickAlbum: vi.fn(), sendMessage: vi.fn(), startImport: vi.fn(), imagePath: vi.fn(() => null),
 }));
-vi.mock("@/lib/ingest/service", () => {
-  class IngestError extends Error {
-    constructor(message: string, readonly status: number) {
-      super(message);
-    }
-  }
-  return { ...service, IngestError };
-});
+vi.mock("@/lib/ingest/service", () => service);
 vi.mock("@/lib/server-helpers", () => ({ remoteUserHeader: async () => ({ "remote-user": "me" }), triggerRescan: vi.fn() }));
 
-import { IngestError } from "@/lib/ingest/service";
+import { ApiError } from "@/lib/api-error";
 import { triggerRescan } from "@/lib/server-helpers";
 import { PATCH } from "./album/route";
 import { POST as find, PUT as pick } from "./editions/route";
@@ -58,7 +51,7 @@ describe("import routes", () => {
   });
 
   it("say what is wrong", async () => {
-    service.sendMessage.mockImplementationOnce(() => { throw new IngestError("Scan first", 409); });
+    service.sendMessage.mockImplementationOnce(() => { throw new ApiError("Scan first", 409); });
     const res = await message(send({ message: "hi" }));
     expect([res.status, await res.json()]).toEqual([409, { error: "Scan first" }]);
   });
