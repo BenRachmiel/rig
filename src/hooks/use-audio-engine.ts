@@ -368,13 +368,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     if (bGain) bGain.gain.value = 0;
   }, []);
 
-  const applyNormGain = useCallback(async (cacheKey: string, buffer: ArrayBuffer): Promise<void> => {
-    if (!normalizationRef.current) return;
-    const gain = await computeGainFromBuffer(cacheKey, buffer);
-    const normGain = getActiveNormGain();
-    if (normGain) normGain.gain.value = gain;
-  }, [getActiveNormGain]);
-
   const frameCount = useRef(0);
 
   const stopProgressTracking = useCallback(() => {
@@ -466,14 +459,16 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       const normGainNode = getActiveNormGain();
       if (normGainNode) normGainNode.gain.value = 1;
 
+      // From here these belong to this load; one it replaces leaves them alone
       setIsBuffering(true);
+      setIsNormalizing(false);
       setBuffered(0);
       loadingRef.current = gen;
 
       const fail = (): LoadResult => {
+        if (loadGenRef.current !== gen) return "stale";
         setIsBuffering(false);
         setIsNormalizing(false);
-        if (loadGenRef.current !== gen) return "stale";
         loadingRef.current = -1;
         return "error";
       };
@@ -491,9 +486,10 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
           setIsBuffering(false);
 
           setIsNormalizing(true);
-          await applyNormGain(normKey, buffer);
-          setIsNormalizing(false);
+          const measured = await computeGainFromBuffer(normKey, buffer);
           if (loadGenRef.current !== gen) { URL.revokeObjectURL(blobUrl); return "stale"; }
+          setIsNormalizing(false);
+          if (normGainNode && normalizationRef.current) normGainNode.gain.value = measured;
         } else {
           if (normGainNode) normGainNode.gain.value = gain ?? 1;
           measureLater = gain === null;
@@ -508,15 +504,15 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         releaseBlobSrc({ src });
         return fail();
       }
-      setIsBuffering(false);
       if (loadGenRef.current !== gen) { releaseBlobSrc({ src }); return "stale"; }
+      setIsBuffering(false);
 
       if (measureLater) measureInBackground(el, normKey, streamUrl, gen);
       loadingRef.current = -1;
       loadErrorsRef.current = 0;
       return "ok";
     },
-    [getActiveNormGain, applyNormGain, knownGain, measureInBackground],
+    [getActiveNormGain, knownGain, measureInBackground],
   );
 
   const playClip = useCallback(
