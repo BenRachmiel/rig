@@ -5,8 +5,6 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-  repository_dispatch:
-    types: [subchart-update]
 
 permissions:
   contents: write
@@ -92,12 +90,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
 
   helm:
-    needs: [lint, build]
-    if: |
-      always() &&
-      needs.lint.result == 'success' &&
-      (needs.build.result == 'success' || needs.build.result == 'skipped') &&
-      (github.event_name == 'push' || github.event_name == 'repository_dispatch')
+    needs: [build]
     runs-on: ubuntu-latest
     outputs:
       chart-version: ${{ steps.version.outputs.version }}
@@ -126,20 +119,7 @@ jobs:
           echo "CHART_VERSION=$NEXT" >> "$GITHUB_ENV"
           echo "version=$NEXT" >> "$GITHUB_OUTPUT"
 
-      - name: Update sub-chart version from dispatch
-        if: github.event_name == 'repository_dispatch'
-        # Through env, so a payload is data and never part of the script
-        env:
-          SOURCE: ${{ github.event.client_payload.source }}
-          VERSION: ${{ github.event.client_payload.chartVersion }}
-        run: |
-          if [ "$SOURCE" = "preamp" ]; then
-            sed -i "/name: preamp/{n;s/version: .*/version: \"$VERSION\"/}" chart/rig/Chart.yaml
-          fi
-
-      # Committed, so a later dispatch run packages the last built image rather than latest
       - name: Bake image tag into chart defaults
-        if: github.event_name == 'push'
         run: |
           sed -i "0,/^  tag: .*/s//  tag: sha-${GITHUB_SHA::7}/" chart/rig/values.yaml
 
@@ -167,12 +147,7 @@ jobs:
           exit 1
 
   update-gitops:
-    needs: [build, helm]
-    if: |
-      always() &&
-      needs.helm.result == 'success' &&
-      (needs.build.result == 'success' || needs.build.result == 'skipped') &&
-      (github.event_name == 'push' || github.event_name == 'repository_dispatch')
+    needs: [helm]
     runs-on: ubuntu-latest
     steps:
       - uses: webfactory/ssh-agent@v0.10.0
@@ -181,8 +156,6 @@ jobs:
 
       - name: Update talos-cluster
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          SOURCE: ${{ github.event.client_payload.source }}
           CHART_VERSION: ${{ needs.helm.outputs.chart-version }}
         run: |
           git clone git@github.com:BenRachmiel/talos-cluster.git
@@ -191,14 +164,8 @@ jobs:
           # Always bump rig chart version in config
           sed -i "s/chartVersion: .*/chartVersion: $CHART_VERSION/" apps/rig/config.yaml
 
-          if [ "$EVENT_NAME" = "push" ]; then
-            COMMIT_MSG="rig: $CHART_VERSION"
-          else
-            COMMIT_MSG="rig: $CHART_VERSION / subchart $SOURCE update"
-          fi
-
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add apps/rig/config.yaml
-          git diff --cached --quiet || git commit -m "$COMMIT_MSG"
+          git diff --cached --quiet || git commit -m "rig: $CHART_VERSION"
           git push
