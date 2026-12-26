@@ -44,8 +44,26 @@ async function untaggedMetadata(filePath: string): Promise<TagChanges> {
   };
 }
 
-/** Replaces the file's tag with what `edit` makes of it, leaving the audio as it is. */
+// On globalThis, because the tags, lyrics and cover routes may each have their own copy of this module.
+const g = globalThis as typeof globalThis & { __tagWrites?: Map<string, Promise<void>> };
+const lastWrite = (g.__tagWrites ??= new Map());
+
+/**
+ * Replaces the file's tag with what `edit` makes of it, leaving the audio as it is. Edits to one file
+ * take turns: each reads the whole file and replaces it, so two at once would undo or damage each other.
+ */
 async function rewriteTag(filePath: string, edit: (oldTag: Buffer) => Promise<Buffer>) {
+  const rewrite = () => rewriteNow(filePath, edit);
+  const turn = (lastWrite.get(filePath) ?? Promise.resolve()).then(rewrite, rewrite);
+  lastWrite.set(filePath, turn);
+  try {
+    await turn;
+  } finally {
+    if (lastWrite.get(filePath) === turn) lastWrite.delete(filePath);
+  }
+}
+
+async function rewriteNow(filePath: string, edit: (oldTag: Buffer) => Promise<Buffer>) {
   const oldTag = await readTag(filePath);
   const tagBuffer = await edit(oldTag);
 
@@ -58,7 +76,7 @@ async function rewriteTag(filePath: string, edit: (oldTag: Buffer) => Promise<Bu
     await pipeline(async function* () {
       yield tagBuffer;
       yield* rs;
-    }, createWriteStream(tmpPath));
+    }, createWriteStream(tmpPath, { flush: true }));
     await chmod(tmpPath, fileStat.mode & 0o7777);
     await rename(tmpPath, filePath);
   } catch (e) {

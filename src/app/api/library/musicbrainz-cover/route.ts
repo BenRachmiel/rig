@@ -1,38 +1,24 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
+import { ApiError, badRequest, failAs, route } from "@/lib/api-error";
 import { buildReleaseSearchUrl, fetchMusicBrainz } from "@/lib/musicbrainz";
 
-export async function GET(req: NextRequest) {
+export const GET = route(async (req: NextRequest) => {
   const artist = req.nextUrl.searchParams.get("artist");
   const album = req.nextUrl.searchParams.get("album");
 
-  if (!artist || !album) {
-    return NextResponse.json(
-      { error: "artist and album query params required" },
-      { status: 400 },
-    );
-  }
+  if (!artist || !album) throw badRequest("artist and album query params required");
 
   const url = buildReleaseSearchUrl(artist, album, 1);
 
-  let data: Record<string, unknown>;
-  try {
-    data = await fetchMusicBrainz(url) as Record<string, unknown>;
-  } catch (e) {
-    return NextResponse.json(
-      { error: e instanceof Error ? e.message : "MusicBrainz request failed" },
-      { status: 502 },
-    );
-  }
+  const data = (await failAs(502, () => fetchMusicBrainz(url))) as Record<string, unknown>;
   const releases = (data.releases ?? []) as unknown[];
 
-  if (releases.length === 0) {
-    return NextResponse.json({ error: "No release found" }, { status: 404 });
-  }
+  if (releases.length === 0) throw new ApiError("No release found", 404);
 
   const rel = releases[0] as Record<string, unknown>;
   const id = rel.id as string;
 
-  return NextResponse.json({
+  return Response.json({
     url: `https://coverartarchive.org/release/${id}/front-250`,
   });
-}
+});

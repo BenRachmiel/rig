@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { resolveSafe } from "@/lib/safe-path";
+import { ApiError, badRequest, bodyOf, route } from "@/lib/api-error";
+import { libraryPath } from "@/lib/library-path";
 import { triggerRescan } from "@/lib/server-helpers";
 import { AUDIO_EXTS } from "@/lib/audio-ext";
 import { hasAudio } from "@/lib/has-audio";
@@ -25,71 +26,57 @@ async function moveCovers(fromDir: string, toDir: string) {
   }
 }
 
-export async function POST(request: NextRequest) {
-  const { from, to } = (await request.json()) as { from: string; to: string };
-
-  if (!from || !to) {
-    return Response.json({ error: "from and to required" }, { status: 400 });
+/** Brings the cover art after a track that moved to `toDir`, and removes the folders left empty. */
+async function tidyUp(fromDir: string, toDir: string | null) {
+  const root = libraryPath("");
+  if (toDir && fromDir !== root && fromDir !== toDir) await moveCovers(fromDir, toDir);
+  for (let dir = fromDir; dir !== root; dir = path.dirname(dir)) {
+    if ((await fs.readdir(dir)).length > 0) break;
+    await fs.rmdir(dir);
   }
+}
 
-  const resolvedFrom = resolveSafe(from);
-  const resolvedTo = resolveSafe(to);
-
-  if (!resolvedFrom || !resolvedTo) {
-    return Response.json({ error: "Invalid path" }, { status: 400 });
-  }
+export const POST = route(async (request: NextRequest) => {
+  const { from, to } = await bodyOf(request);
+  if (typeof from !== "string" || typeof to !== "string" || !from || !to) throw badRequest("from and to required");
+  const resolvedFrom = libraryPath(from);
+  const resolvedTo = libraryPath(to);
 
   const ext = path.extname(resolvedFrom).toLowerCase();
   const isTrack = AUDIO_EXTS.has(ext);
   // Anything else would drop the track out of the library
   if (isTrack && path.extname(resolvedTo).toLowerCase() !== ext) {
-    return Response.json({ error: "A move cannot change the audio extension" }, { status: 400 });
+    throw badRequest("A move cannot change the audio extension");
   }
+
+  // Ensure source exists
+  await fs.access(resolvedFrom);
+
+  // rename() silently replaces an existing file
+  const taken = await fs.access(resolvedTo).then(
+    () => true,
+    (e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT") return false;
+      throw e;
+    },
+  );
+  if (taken) throw new ApiError("Destination already exists", 409);
+
+  // Create target parent directory
+  await fs.mkdir(path.dirname(resolvedTo), { recursive: true });
+
+  // Move
+  await fs.rename(resolvedFrom, resolvedTo);
 
   try {
-    // Ensure source exists
-    await fs.access(resolvedFrom);
-
-    // rename() silently replaces an existing file
-    const taken = await fs.access(resolvedTo).then(
-      () => true,
-      (e: NodeJS.ErrnoException) => {
-        if (e.code === "ENOENT") return false;
-        throw e;
-      },
-    );
-    if (taken) {
-      return Response.json({ error: "Destination already exists" }, { status: 409 });
-    }
-
-    // Create target parent directory
-    await fs.mkdir(path.dirname(resolvedTo), { recursive: true });
-
-    // Move
-    await fs.rename(resolvedFrom, resolvedTo);
-
-    let parent = path.dirname(resolvedFrom);
-    const musicDirResolved = resolveSafe("");
-    if (isTrack && parent !== musicDirResolved && parent !== path.dirname(resolvedTo)) {
-      await moveCovers(parent, path.dirname(resolvedTo));
-    }
-
-    // Clean up empty parent directories
-    while (parent !== musicDirResolved && parent.length > (musicDirResolved?.length ?? 0)) {
-      const entries = await fs.readdir(parent);
-      if (entries.length > 0) break;
-      await fs.rmdir(parent);
-      parent = path.dirname(parent);
-    }
-
-    // Trigger Preamp rescan
-    triggerRescan();
-
-    return Response.json({ ok: true });
+    await tidyUp(path.dirname(resolvedFrom), isTrack ? path.dirname(resolvedTo) : null);
   } catch (e) {
-    return Response.json(
-      { error: e instanceof Error ? e.message : "Move failed" },
-      { status: 500 }
-    );
+    // The move itself is done, and preamp has to hear of it
+    console.error(`tidying up after moving ${from}:`, e);
   }
-}
+
+  // Trigger Preamp rescan
+  triggerRescan();
+
+  return Response.json({ ok: true });
+});

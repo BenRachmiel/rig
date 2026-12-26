@@ -116,9 +116,16 @@ describe("GET /api/library/browse", () => {
   });
 
   it("returns 404 when path does not exist", async () => {
-    mockStat.mockRejectedValue(new Error("ENOENT"));
+    mockStat.mockRejectedValue(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
 
     const res = await GET(req("nonexistent") as never);
     expect(res.status).toBe(404);
+  });
+
+  it("does not call a path missing when it cannot be read", async () => {
+    mockStat.mockRejectedValue(Object.assign(new Error("EACCES"), { code: "EACCES" }));
+
+    const res = await GET(req("unreadable") as never);
+    expect(res.status).toBe(500);
   });
 });

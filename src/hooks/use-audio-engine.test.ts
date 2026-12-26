@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { useAudioEngine } from "./use-audio-engine";
-import { fetchAudioBuffer, getStoredGain, measureGain } from "@/lib/normalize";
+import { computeGainFromBuffer, fetchAudioBuffer, getStoredGain, measureGain } from "@/lib/normalize";
 import { useSettingsStore } from "@/stores/settings-store";
 import type { Clip } from "@/app/reverb/reducer";
 import type { SongID3 } from "@/types/api";
@@ -79,6 +79,7 @@ beforeEach(() => {
   vi.mocked(getStoredGain).mockResolvedValue(null);
   vi.mocked(measureGain).mockResolvedValue(2);
   vi.mocked(fetchAudioBuffer).mockResolvedValue({ buffer: new ArrayBuffer(0), blobUrl: "blob:clip" });
+  vi.mocked(computeGainFromBuffer).mockImplementation(async () => 0.5);
   vi.mocked(fetchAudioBuffer).mockClear();
   vi.mocked(measureGain).mockClear();
   play.mockClear();
@@ -192,6 +193,23 @@ describe("useAudioEngine streaming", () => {
     // playClip swaps elements before loading, so the clip is on B
     expect(gains[3].gain.value).toBe(0.5);
     expect(play).toHaveBeenCalled();
+  });
+
+  it("does not give a clip the gain, or the end of loading, of the one it replaced", async () => {
+    const clip = (i: number) => ({ song: songs[i], seekOffset: 30, duration: 20 }) as Clip;
+    const measured: ((gain: number) => void)[] = [];
+    vi.mocked(computeGainFromBuffer).mockImplementation(() => new Promise((r) => { measured.push(r); }));
+    await act(async () => { engine.playClip(clip(0)); });
+    await settle();
+    await act(async () => { engine.playClip(clip(1)); });
+    await settle();
+    // The second clip is on A
+    await act(async () => measured[0](0.1));
+    expect(normGainA().value).toBe(1);
+    expect(engine.isNormalizing).toBe(true);
+    await act(async () => measured[1](0.8));
+    expect(normGainA().value).toBe(0.8);
+    expect(engine.isNormalizing).toBe(false);
   });
 });
 

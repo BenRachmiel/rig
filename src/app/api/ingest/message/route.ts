@@ -1,11 +1,12 @@
-import { sendMessage } from "@/lib/ingest/service";
-import { badRequest, bodyOf, respond } from "../respond";
+import { badRequest, bodyOf, route } from "@/lib/api-error";
+import { sendMessage, view } from "@/lib/ingest/service";
 
 const MAX_LENGTH = 4000;
 
-export async function POST(request: Request) {
+export const POST = route(async (request: Request) => {
   const { message } = await bodyOf(request);
-  if (typeof message !== "string" || !message.trim()) return badRequest("message required");
-  if (message.length > MAX_LENGTH) return badRequest("The message is too long");
-  return respond(() => sendMessage(message.trim()));
-}
+  if (typeof message !== "string" || !message.trim()) throw badRequest("message required");
+  if (message.length > MAX_LENGTH) throw badRequest("The message is too long");
+  sendMessage(message.trim());
+  return Response.json(view());
+});

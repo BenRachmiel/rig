@@ -141,9 +141,12 @@ export default function AlbumPage({
       toast.success(`Saved: ${track.entry.name}`);
       const tags = await libraryApi.readTags(path);
       setTracks((prev) =>
-        prev.map((t, i) =>
-          i === idx ? { ...t, tags, edits: {}, dirty: false } : t
-        )
+        prev.map((t) => {
+          if (t.entry.path !== path) return t;
+          // What was typed during the save is still to be saved
+          const edits = Object.fromEntries(Object.entries(t.edits).filter(([k, v]) => v !== track.edits[k]));
+          return { ...t, tags, edits, dirty: Object.keys(edits).length > 0 };
+        })
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Save failed");
@@ -185,6 +188,12 @@ export default function AlbumPage({
   };
 
   // Artist rename
+  /** The album is read again after a rename, which would drop them. */
+  const hasUnsavedEdits = () => {
+    if (dirtyCount > 0) toast.error("Save or discard your edits first");
+    return dirtyCount > 0;
+  };
+
   const startRename = () => {
     setRenamingArtist(true);
     setNewArtistName(artistName);
@@ -197,6 +206,7 @@ export default function AlbumPage({
       setNewArtistName(artistName);
       return;
     }
+    if (hasUnsavedEdits()) return;
     setChangingArtist(true);
     try {
       const folder = artistFolder(trimmed);
@@ -213,7 +223,7 @@ export default function AlbumPage({
   };
 
   const changeArtist = async () => {
-    if (!renamePlan) return;
+    if (!renamePlan || hasUnsavedEdits()) return;
     const trimmed = newArtistName.trim();
     const { folder, changes } = renamePlan;
     setChangingArtist(true);

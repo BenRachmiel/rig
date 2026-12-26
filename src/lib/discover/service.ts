@@ -6,7 +6,7 @@ import { topAlbums, type TopAlbum } from "./listenbrainz";
 import { sampleLibrary } from "./library";
 import { fetchPhotos, type PhotoResult } from "./photos";
 import { loadState, saveState, type State } from "./store";
-import { StateError } from "./state-error";
+import { ApiError } from "@/lib/api-error";
 
 const STATE_FILE = path.join(DATA_DIR, "discover.json");
 
@@ -45,7 +45,7 @@ export function getState(): Promise<State> {
   const s = service();
   s.state ??= loadState(STATE_FILE).catch((e) => {
     s.state = undefined;
-    throw new StateError(STATE_FILE, e);
+    throw new ApiError(`Cannot read ${STATE_FILE}: ${messageOf(e)}`, 500, { cause: e });
   });
   return s.state;
 }

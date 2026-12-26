@@ -1,18 +1,10 @@
+import { jsonBody, readJson } from "@/lib/read-json";
 import type { AlbumEdits, EditionOption, IngestView } from "@/lib/ingest/types";
 
 const API = "/api/ingest";
 
-async function request<T = IngestView>(path: string, method: string, body?: unknown): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
-    method,
-    ...(body !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-  });
-  if (!res.ok) {
-    const error = res.headers.get("Content-Type")?.includes("json") ? (await res.json()).error : null;
-    throw new Error(error ?? `${res.status} ${res.statusText}`);
-  }
-  return res.json();
-}
+const request = async <T = IngestView>(path: string, method: string, body?: unknown): Promise<T> =>
+  readJson(await fetch(`${API}${path}`, body === undefined ? { method } : jsonBody(method, body)));
 
 /** Every call but `find` answers with the session as it then is. */
 export const ingestApi = {

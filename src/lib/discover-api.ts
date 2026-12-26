@@ -1,3 +1,4 @@
+import { jsonBody, readJson } from "@/lib/read-json";
 import { trackRequest } from "@/stores/net-store";
 import type { RefreshStatus } from "@/lib/discover/service";
 import type { TopAlbum } from "@/lib/discover/listenbrainz";
@@ -23,27 +24,8 @@ export interface RefreshState extends RefreshStatus {
 
 export type Clusters = Record<string, string[]>;
 
-async function json<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await trackRequest(fetch(`${API}${path}`, init));
-  if (!res.ok) throw new Error(await errorText(res));
-  return res.json();
-}
-
-/** The route's `error` message; failing that, the status and whatever the body says. */
-async function errorText(res: Response): Promise<string> {
-  const text = await res.text();
-  if (res.headers.get("Content-Type")?.includes("json")) {
-    const { error } = JSON.parse(text) as { error?: string };
-    if (error) return error;
-  }
-  return `${res.status} ${text}`;
-}
-
-const send = (method: string, body: unknown): RequestInit => ({
-  method,
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(body),
-});
+const json = async <T>(path: string, init?: RequestInit): Promise<T> =>
+  readJson(await trackRequest(fetch(`${API}${path}`, init)));
 
 export const discoverApi = {
   refreshState: () => json<RefreshState>("/refresh"),
@@ -52,7 +34,7 @@ export const discoverApi = {
   async startRefresh(): Promise<boolean> {
     const res = await trackRequest(fetch(`${API}/refresh`, { method: "POST" }));
     if (res.status === 409) return false;
-    if (!res.ok) throw new Error((await res.json()).error ?? `${res.status}`);
+    await readJson(res);
     return true;
   },
 
@@ -61,7 +43,7 @@ export const discoverApi = {
 
   clusters: () => json<{ clusters: Clusters; library: string[] }>("/clusters"),
 
-  saveClusters: (clusters: Clusters) => json<{ clusters: Clusters }>("/clusters", send("PUT", { clusters })),
+  saveClusters: (clusters: Clusters) => json<{ clusters: Clusters }>("/clusters", jsonBody("PUT", { clusters })),
 
   albums: (mbid: string) => json<{ albums: TopAlbum[] }>(`/albums?mbid=${encodeURIComponent(mbid)}`).then((r) => r.albums),
 
@@ -79,11 +61,11 @@ export const discoverApi = {
   searchArtists: (name: string) =>
     json<{ candidates: ArtistCandidate[] }>(`/artist-search?name=${encodeURIComponent(name)}`).then((r) => r.candidates),
 
-  setOverride: (artist: string, mbid: string) => json<unknown>("/overrides", send("PUT", { artist, mbid })),
+  setOverride: (artist: string, mbid: string) => json<unknown>("/overrides", jsonBody("PUT", { artist, mbid })),
 
-  removeOverride: (artist: string) => json<unknown>("/overrides", send("DELETE", { artist })),
+  removeOverride: (artist: string) => json<unknown>("/overrides", jsonBody("DELETE", { artist })),
 
-  dismiss: (mbid: string) => json<unknown>("/dismiss", send("POST", { mbid })),
+  dismiss: (mbid: string) => json<unknown>("/dismiss", jsonBody("POST", { mbid })),
 
-  undismiss: (mbid: string) => json<unknown>("/dismiss", send("DELETE", { mbid })),
+  undismiss: (mbid: string) => json<unknown>("/dismiss", jsonBody("DELETE", { mbid })),
 };

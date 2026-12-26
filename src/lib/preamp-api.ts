@@ -1,15 +1,12 @@
 import type { Credential, Stats, ScanStatus, IssuesResponse } from "@/types/api";
 
+import { jsonBody, readJson } from "@/lib/read-json";
 import { trackRequest } from "@/stores/net-store";
 
 const API = "/api/preamp";
 
-async function api<T = unknown>(path: string, init?: RequestInit): Promise<T> {
-  const res = await trackRequest(fetch(`${API}${path}`, init));
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  if (res.status === 204) return null as T;
-  return res.json();
-}
+const api = async <T = unknown>(path: string, init?: RequestInit): Promise<T> =>
+  readJson(await trackRequest(fetch(`${API}${path}`, init)));
 
 export const preampApi = {
   whoami: () => api<{ username: string }>("/whoami"),
@@ -20,12 +17,7 @@ export const preampApi = {
     client_name: string;
     legacy_auth: boolean;
     ttl: string;
-  }) =>
-    api<Credential>("/credentials", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
+  }) => api<Credential>("/credentials", jsonBody("POST", body)),
 
   renewCredential: (id: string) =>
     api<Credential>(`/credentials/${id}/renew`, { method: "POST" }),

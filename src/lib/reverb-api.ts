@@ -1,24 +1,16 @@
 import type { SongID3, AlbumSummary, ArtistSummary, AlbumWithSongsID3, SubsonicResponse, StructuredLyric } from "@/types/api";
 
 import { cleanFilename } from "@/lib/folder-name";
+import { readJson } from "@/lib/read-json";
 import { trackRequest } from "@/stores/net-store";
 
 const API = "/api/reverb";
 
-/** preamp reports its own errors as HTTP 200 with a failed status in the body. */
-async function read<T>(res: Response): Promise<T> {
-  if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-  const data = await res.json();
-  const body = data?.["subsonic-response"];
-  if (body?.status === "failed") throw new Error(body.error?.message ?? "Request failed");
-  return data;
-}
-
-const json = async <T>(path: string): Promise<T> => read<T>(await trackRequest(fetch(`${API}${path}`)));
+const json = async <T>(path: string): Promise<T> => readJson<T>(await trackRequest(fetch(`${API}${path}`)));
 
 /** For calls whose only answer is success or failure; not counted as loading activity. */
 const send = async (path: string): Promise<void> => {
-  await read(await fetch(`${API}${path}`));
+  await readJson(await fetch(`${API}${path}`));
 };
 
 /** preamp's names are unique only case-sensitively, so an exact match wins. A folder name matches last. */

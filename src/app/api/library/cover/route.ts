@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
-import { resolveSafe } from "@/lib/safe-path";
+import { ApiError, badRequest, failAs, route } from "@/lib/api-error";
+import { libraryPath } from "@/lib/library-path";
 import { imageType } from "@/lib/image-type";
 import { triggerRescan } from "@/lib/server-helpers";
 import { embedCover } from "@/lib/tag-file";
@@ -12,10 +13,12 @@ const COVER_NAMES = ["cover.jpg", "cover.png", "folder.jpg"];
 /** Next truncates larger bodies once a proxy is in front of the route. */
 const MAX_COVER_BYTES = 9 * 1024 * 1024;
 
+const noCover = () => new ApiError("No cover art", 404);
+
 /** Cover bytes come from library files, so never let a browser run them as a page. */
 function imageResponse(data: Uint8Array<ArrayBuffer>) {
   const type = imageType(data);
-  if (!type) return Response.json({ error: "No cover art" }, { status: 404 });
+  if (!type) throw noCover();
   return new Response(data, {
     headers: {
       "content-type": type,
@@ -39,103 +42,71 @@ async function findCoverFile(dir: string): Promise<string | null> {
   return null;
 }
 
-export async function GET(request: NextRequest) {
+export const GET = route(async (request: NextRequest) => {
   const dir = request.nextUrl.searchParams.get("dir");
   const file = request.nextUrl.searchParams.get("file");
 
   // Filesystem cover from directory
   if (dir) {
-    const resolved = resolveSafe(dir);
-    if (!resolved) return Response.json({ error: "Invalid path" }, { status: 400 });
-
-    const cover = await findCoverFile(resolved);
-    if (cover) {
-      // Revalidated every time, so a replaced cover shows at once
-      const { mtimeMs, size } = await fs.stat(/*turbopackIgnore: true*/ cover);
-      const etag = `"${mtimeMs}-${size}"`;
-      const caching = { "cache-control": "private, no-cache", etag };
-      if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: caching });
-      const res = imageResponse(await fs.readFile(/*turbopackIgnore: true*/ cover));
-      for (const [name, value] of Object.entries(caching)) res.headers.set(name, value);
-      return res;
-    }
-    return Response.json({ error: "No cover art" }, { status: 404 });
+    const cover = await findCoverFile(libraryPath(dir));
+    if (!cover) throw noCover();
+    // Revalidated every time, so a replaced cover shows at once
+    const { mtimeMs, size } = await fs.stat(/*turbopackIgnore: true*/ cover);
+    const etag = `"${mtimeMs}-${size}"`;
+    const caching = { "cache-control": "private, no-cache", etag };
+    if (request.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: caching });
+    const res = imageResponse(await fs.readFile(/*turbopackIgnore: true*/ cover));
+    for (const [name, value] of Object.entries(caching)) res.headers.set(name, value);
+    return res;
   }
 
   // Embedded cover from file
-  if (!file) return Response.json({ error: "file or dir param required" }, { status: 400 });
+  if (!file) throw badRequest("file or dir param required");
+  const resolved = libraryPath(file);
+  const mm = await import("music-metadata");
+  const picture = (await mm.parseFile(resolved)).common.picture?.[0];
+  if (!picture) throw noCover();
+  return imageResponse(new Uint8Array(picture.data));
+});
 
-  const resolved = resolveSafe(file);
-  if (!resolved) return Response.json({ error: "Invalid path" }, { status: 400 });
+export const POST = route(async (request: NextRequest) => {
+  const formData = await failAs(400, () => request.formData());
+  const dir = formData.get("dir");
+  const image = formData.get("image");
+  if (typeof dir !== "string" || !dir || !(image instanceof File)) throw badRequest("dir and image required");
+  const resolved = libraryPath(dir);
+  if (image.size > MAX_COVER_BYTES) throw new ApiError("Image too large", 413);
+  const buffer = Buffer.from(await image.arrayBuffer());
+  const type = imageType(buffer);
+  if (!type) throw badRequest("Not a JPEG, PNG or WebP image");
 
+  // Renamed into place, so a failed write cannot leave half a cover
+  const tmpPath = path.join(resolved, `.rig-cover-${randomBytes(8).toString("hex")}.tmp`);
   try {
-    const mm = await import("music-metadata");
-    const metadata = await mm.parseFile(resolved);
-    const picture = metadata.common.picture?.[0];
-
-    if (!picture) {
-      return Response.json({ error: "No cover art" }, { status: 404 });
-    }
-
-    return imageResponse(new Uint8Array(picture.data));
-  } catch {
-    return Response.json({ error: "Failed to read cover" }, { status: 500 });
-  }
-}
-
-export async function POST(request: NextRequest) {
-  const formData = await request.formData();
-  const dir = formData.get("dir") as string;
-  const image = formData.get("image") as File;
-
-  if (!dir || !image) {
-    return Response.json({ error: "dir and image required" }, { status: 400 });
-  }
-
-  const resolved = resolveSafe(dir);
-  if (!resolved) return Response.json({ error: "Invalid path" }, { status: 400 });
-
-  try {
-    if (image.size > MAX_COVER_BYTES) return Response.json({ error: "Image too large" }, { status: 413 });
-    const buffer = Buffer.from(await image.arrayBuffer());
-    const type = imageType(buffer);
-    if (!type) return Response.json({ error: "Not a JPEG, PNG or WebP image" }, { status: 400 });
-    // Renamed into place, so a failed write cannot leave half a cover
-    const tmpPath = path.join(resolved, `.rig-cover-${randomBytes(8).toString("hex")}.tmp`);
-    try {
-      await fs.writeFile(tmpPath, buffer);
-      await fs.rename(tmpPath, path.join(resolved, "cover.jpg"));
-    } catch (e) {
-      await fs.rm(tmpPath, { force: true });
-      throw e;
-    }
-
-    // Players show the art embedded in a track over the folder's, so replace that too
-    const unchanged: string[] = [];
-    for (const name of await fs.readdir(resolved, { recursive: true })) {
-      const ext = path.extname(name).toLowerCase();
-      if (!AUDIO_EXTS.has(ext)) continue;
-      if (ext !== ".mp3") {
-        unchanged.push(name);
-        continue;
-      }
-      try {
-        await embedCover(path.join(/*turbopackIgnore: true*/ resolved, name), buffer, type);
-      } catch (e) {
-        console.error(`embedding cover in ${name}:`, e);
-        unchanged.push(name);
-      }
-    }
-
-    // Trigger Preamp rescan
-    triggerRescan();
-
-    return Response.json({ ok: true, unchanged });
+    await fs.writeFile(tmpPath, buffer);
+    await fs.rename(tmpPath, path.join(resolved, "cover.jpg"));
   } catch (e) {
-    return Response.json(
-      { error: e instanceof Error ? e.message : "Failed" },
-      { status: 500 },
-    );
+    await fs.rm(tmpPath, { force: true });
+    throw e;
   }
-}
 
+  // Players show the art embedded in a track over the folder's, so replace that too
+  const unchanged: string[] = [];
+  for (const name of await fs.readdir(resolved, { recursive: true })) {
+    const ext = path.extname(name).toLowerCase();
+    if (!AUDIO_EXTS.has(ext)) continue;
+    if (ext !== ".mp3") {
+      unchanged.push(name);
+      continue;
+    }
+    try {
+      await embedCover(path.join(/*turbopackIgnore: true*/ resolved, name), buffer, type);
+    } catch (e) {
+      console.error(`embedding cover in ${name}:`, e);
+      unchanged.push(name);
+    }
+  }
+
+  triggerRescan();
+  return Response.json({ ok: true, unchanged });
+});
