@@ -21,10 +21,7 @@ interface StageProps {
 
 function Art({ coverArt }: { coverArt: string }) {
   return (
-    <div
-      className="h-full max-w-full flex items-center justify-center"
-      style={{ transform: "scale(calc(1 + var(--rv-energy) * 0.02))" }}
-    >
+    <div className="relative h-full max-w-full flex items-center justify-center">
     <AnimatePresence mode="popLayout">
       <motion.div
         key={coverArt}
@@ -33,7 +30,8 @@ function Art({ coverArt }: { coverArt: string }) {
         exit={{ opacity: 0, scale: 1.02 }}
         transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
         className="relative aspect-square h-full max-w-full overflow-hidden rounded-lg border border-foreground/10"
-        // Audio-reactive glow driven by the --rv-energy var from useAudioReactivity
+        // Audio-reactive glow driven by the --rv-energy var from useAudioReactivity. Only the glow:
+        // resizing the art with it moved the edges by a fraction of a pixel each frame, seen as jitter.
         style={{ boxShadow: "0 24px 80px -24px oklch(var(--rv-fg-oklch) / calc(0.04 + var(--rv-energy) * 0.25))" }}
       >
         <FadeImage src={reverbApi.coverArtUrl(coverArt, ART_SIZE)} draggable={false} />

@@ -134,7 +134,8 @@ export const ScrollLyrics = memo(function ScrollLyrics({ lines, active, large }:
       ref={(el) => { box.current = el; return keepTouches(el); }}
       className="relative w-full flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-none py-[20%] [mask-image:linear-gradient(to_bottom,transparent,black_20%,black_80%,transparent)]"
     >
-      <div className={large ? "space-y-6 text-left break-words px-2" : "space-y-4 text-center break-words px-2"}>
+      {/* The side padding is room for the sung line to grow into, so it follows the scale below */}
+      <div className={large ? "space-y-6 text-left break-words pl-2 pr-[5%]" : "space-y-4 text-center break-words px-[4%]"}>
         {lines.map((line, i) =>
           line.value.trim() ? (
             <motion.div
