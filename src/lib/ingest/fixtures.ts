@@ -14,7 +14,7 @@ export const folder = (id: string, path: string, tracks: InboxTrack[], images: s
 });
 
 export const candidate = (id: string, artist: string, album: string, year: string, titles: [string, number][], more: Partial<Candidate> = {}): Candidate => ({
-  id, artist, album, year, type: "Album", releaseGroup: "rg-" + id, inLibrary: false,
+  id, artist, album, year, type: "Album", edition: "CD", releaseGroup: "rg-" + id, inLibrary: false,
   tracks: titles.map(([title, sec], i) => ({ position: "1-" + (i + 1), title, artist, sec })),
   ...more,
 });

@@ -24,7 +24,7 @@ Folders without audio are paired with albums by the program. Do not list them.
 
 cover: null, which lets the program choose, or keeps the cover in use. Only when the owner asks for a certain cover: a C id, "embedded" (the art already in the files), "archive" (download it) or "none".
 
-search: albums to look up on MusicBrainz, when the owner tells you what a folder is and no candidate fits. You are then asked again with the new candidates. Otherwise an empty list.
+search: albums to look up on MusicBrainz, when the owner tells you what a folder is and no candidate fits. You are then asked again with the new candidates. Otherwise an empty list. Give the plain album title, without a year or edition. A MusicBrainz or Discogs link from the owner has been looked up by the time you read it, so its album is among the candidates if MusicBrainz knows it.
 
 Reply with one JSON object and nothing else:
 {"reply":"...","search":[],"plan":{"imports":[{"folders":["F1"],"release":"R1","tracks":{"T1":"1-1","T2":"1-2"},"cover":null}],"leave":[{"folder":"F3","reason":"..."}]}}

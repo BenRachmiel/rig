@@ -100,11 +100,18 @@ describe("stagePlan", () => {
     expect(album.deletes).toEqual(["Torpedoes/rip.log"]);
   });
 
+  it("names only a few of many missing tracks", async () => {
+    const i = inbox();
+    i.candidates = [candidate("R1", "A", "B", "1979", Array.from({ length: 20 }, (_, n) => ["Song " + n, 0]))];
+    const [album] = await stage(plan(), i);
+    expect(album.warnings.find((w) => w.startsWith("Not in this rip"))).toMatch(/1-3 Song 2, .*1-8 Song 7 and 12 more$/);
+  });
+
   it("pairs a loose cover by name, whatever the model says about it", async () => {
     const [album] = await stage(plan());
     expect(album.cover).toBe("C1");
     expect(album.covers.map((c) => c.key)).toEqual(["C1", "embedded", "archive", "none"]);
-    expect(leftFolders(plan(), inbox().folders, [album])).toEqual([{ path: "Bootleg", reason: "Live" }]);
+    expect(leftFolders(plan(), inbox().folders, [album])).toEqual([{ id: "F3", path: "Bootleg", reason: "Live" }]);
   });
 
   it("offers a loose cover that does not match, but does not use it", async () => {

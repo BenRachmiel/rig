@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Loader2, SendHorizontal, Square } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowDown, ChevronRight, Loader2, SendHorizontal, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Markdown } from "./markdown";
 import type { IngestView, TranscriptEntry } from "@/lib/ingest/types";
 
 interface Props {
@@ -12,53 +13,76 @@ interface Props {
   onStop: () => void;
 }
 
-/** How close to the end still counts as reading along, in pixels. */
-const NEAR_END = 80;
+/** Rounding aside, this close to the end is the end, in pixels. */
+const AT_END = 4;
 
 /** The conversation with the model, its thinking and raw answers included. */
 export function ChatPanel({ view, onSend, onStop }: Props) {
   const [draft, setDraft] = useState("");
   const log = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
+  const lastTop = useRef(0);
+  /** Reading further up, so new text must not move the page. */
+  const [away, setAway] = useState(false);
+  /** The answer being read when it was finished: it stays open. */
+  const [held, setHeld] = useState<number | null>(null);
   const busy = view.phase === "scanning" || view.phase === "thinking";
 
-  // Keep up with new text, unless the reader has scrolled back
+  const lookBack = () => {
+    setAway(true);
+    setHeld(view.transcript.findLast((e) => e.streaming)?.id ?? held);
+  };
+
   useEffect(() => {
-    if (following.current && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [view.transcript]);
+    if (!away && log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [view.transcript, away]);
 
   const send = () => {
     const message = draft.trim();
     if (!message) return;
-    following.current = true;
+    setAway(false);
     setDraft("");
     onSend(message);
   };
 
   return (
     <section aria-label="Assistant" className="flex h-full min-h-0 flex-col rounded-xl border bg-card">
-      <div
-        ref={log}
-        onScroll={(e) => {
-          const el = e.currentTarget;
-          following.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END;
-        }}
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"
-      >
-        {view.transcript.length === 0 && !busy && (
-          <p className="text-sm text-muted-foreground">
-            Scan the inbox and the model plans the import. Its thinking and its answers show up here, and you can talk to
-            it: say what a folder is, ask why, or have it change the plan.
-          </p>
-        )}
-        {view.transcript.map((entry) => (
-          <Entry key={entry.id} entry={entry} />
-        ))}
-        {(busy || view.phase === "importing") && (
-          <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
-            <Loader2 className="size-3 animate-spin" />
-            {view.detail || "Thinking"}…
-          </p>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <div
+          ref={log}
+          onScroll={(e) => {
+            const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+            if (scrollHeight - scrollTop - clientHeight <= AT_END) setAway(false);
+            else if (scrollTop < lastTop.current) lookBack();
+            lastTop.current = scrollTop;
+          }}
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 [overflow-anchor:none]"
+        >
+          {view.transcript.length === 0 && !busy && (
+            <p className="text-sm text-muted-foreground">
+              Scan the inbox and the model plans the import. Its thinking and its answers show up here, and you can talk to
+              it: say what a folder is, ask why, or have it change the plan.
+            </p>
+          )}
+          {view.transcript.map((entry) => (
+            <Entry key={entry.id} entry={entry} held={entry.id === held} onOpen={lookBack} />
+          ))}
+          {(busy || view.phase === "importing") && (
+            <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
+              <Loader2 className="size-3 animate-spin" />
+              {view.detail || "Thinking"}…
+            </p>
+          )}
+        </div>
+        {away && busy && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            onClick={() => setAway(false)}
+            className="absolute bottom-2 left-1/2 -translate-x-1/2 shadow-md"
+          >
+            <ArrowDown /> Latest
+          </Button>
         )}
       </div>
       <form
@@ -100,49 +124,50 @@ export function ChatPanel({ view, onSend, onStop }: Props) {
   );
 }
 
-function Entry({ entry }: { entry: TranscriptEntry }) {
-  if (entry.role === "note") return <p className="text-xs text-muted-foreground">{entry.text}</p>;
+function Entry({ entry, held, onOpen }: { entry: TranscriptEntry; held: boolean; onOpen: () => void }) {
+  if (entry.role === "note") return <p className="break-words text-xs text-muted-foreground">{entry.text}</p>;
   if (entry.role === "owner") {
-    return <p className="ml-8 self-end whitespace-pre-wrap rounded-lg bg-secondary px-3 py-2 text-sm">{entry.text}</p>;
+    return <p className="ml-8 self-end whitespace-pre-wrap break-words rounded-lg bg-secondary px-3 py-2 text-sm">{entry.text}</p>;
   }
   // Until the answer is complete there is no reply to show, so what streams in stays open
   const thinkingNow = !!entry.streaming && !entry.output;
   return (
     <div className="flex flex-col gap-1.5">
-      {entry.thinking && <Stream label="Thinking" text={entry.thinking} live={thinkingNow} />}
-      {entry.output && <Stream label="Raw output" text={entry.output} live={!!entry.streaming} />}
-      {entry.text && <p className="whitespace-pre-wrap text-sm">{entry.text}</p>}
+      {entry.thinking && (
+        <Fold label="Thinking" open={thinkingNow || held} onOpen={onOpen}>
+          <Markdown text={entry.thinking} />
+        </Fold>
+      )}
+      {entry.output && (
+        <Fold label="Raw output" open={!!entry.streaming || held} onOpen={onOpen}>
+          <pre className="whitespace-pre-wrap break-words font-mono">{entry.output}</pre>
+        </Fold>
+      )}
+      {entry.rejected && <p className="text-xs text-amber-600 dark:text-amber-400">Rejected, so this did not happen:</p>}
+      {entry.text && <Markdown text={entry.text} className={cn("text-sm", entry.rejected && "opacity-60")} />}
     </div>
   );
 }
 
-/** Folded away, except while it is being written. Opening or closing it by hand wins. */
-function Stream({ label, text, live }: { label: string; text: string; live: boolean }) {
+/** Folded away, except while it is being written or read. Opening or closing it by hand wins. */
+function Fold({ label, open: byDefault, onOpen, children }: { label: string; open: boolean; onOpen: () => void; children: ReactNode }) {
   const [chosen, setChosen] = useState<boolean | null>(null);
-  const open = chosen ?? live;
-  const box = useRef<HTMLPreElement>(null);
-  useEffect(() => {
-    if (live && box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [text, live]);
+  const open = chosen ?? byDefault;
   return (
     <div>
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setChosen(!open)}
+        onClick={() => {
+          setChosen(!open);
+          if (!open) onOpen();
+        }}
         className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
       >
         <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
         {label}
       </button>
-      {open && (
-        <pre
-          ref={box}
-          className="mt-1 max-h-64 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-muted px-2.5 py-2 font-mono text-xs text-muted-foreground"
-        >
-          {text}
-        </pre>
-      )}
+      {open && <div className="mt-1 rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{children}</div>}
     </div>
   );
 }

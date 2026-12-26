@@ -1,14 +1,15 @@
 /** Checks a plan from the model, and turns a good one into what the owner gets to approve. */
 import path from "node:path";
-import { albumFolder, namedAfter, trackFile, wordSet } from "./names";
+import { fits } from "./match";
+import { albumFolder, namedAfter, trackFile } from "./names";
 import type {
-  AlbumEdits, Candidate, CoverOption, InboxFolder, InboxTrack, Plan, PlannedImport, StagedAlbum, TrackTags,
+  AlbumEdits, Candidate, CoverOption, InboxFolder, LeftFolder, Plan, PlannedImport, StagedAlbum, TrackTags,
 } from "./types";
 
-/** A length within this of MusicBrainz's is as good as a matching title. */
-const CLOSE_SEC = 5;
 /** Beyond this the difference is worth a look, even if the title fits. */
 const FAR_SEC = 15;
+/** Missing tracks to name before only counting them. */
+const MAX_NAMED = 6;
 const JUNK_EXTS = new Set([".txt", ".log", ".cue", ".nfo", ".m3u", ".m3u8", ".sfv", ".md5", ".ttml", ".yml", ".elrc"]);
 const COVER_NAMES = ["cover", "front", "folder"];
 
@@ -22,14 +23,6 @@ export interface Verdict {
   errors: string[];
   /** It can, but something looks wrong. */
   doubts: string[];
-}
-
-function fits(track: InboxTrack, title: string, sec: number): boolean {
-  if (sec && Math.abs(track.sec - sec) <= CLOSE_SEC) return true;
-  const wanted = wordSet(title);
-  const have = wordSet(`${track.file} ${track.tags.title ?? ""}`);
-  const shared = [...wanted].filter((w) => have.has(w)).length;
-  return wanted.size > 0 && shared / wanted.size >= 0.5;
 }
 
 export function checkPlan(plan: Plan, { folders, candidates }: Inbox): Verdict {
@@ -217,7 +210,10 @@ async function stageAlbum(
     });
   if (tracks.some((t) => Buffer.byteLength(t.to) > 255)) problems.push("A file name is too long");
   const missing = release.tracks.filter((t) => !Object.values(entry.tracks).includes(t.position));
-  if (missing.length) warnings.push(`Not in this rip: ${missing.map((t) => `${t.position} ${t.title}`).join(", ")}`);
+  if (missing.length) {
+    const named = missing.slice(0, MAX_NAMED).map((t) => `${t.position} ${t.title}`).join(", ");
+    warnings.push(`Not in this rip: ${named}${missing.length > MAX_NAMED ? ` and ${missing.length - MAX_NAMED} more` : ""}`);
+  }
 
   const { best, options } = coverOptions(folders, sources, release, inboxDir);
   const cover = [edits.cover, entry.cover].find((key) => options.some((o) => o.key === key)) ?? best;
@@ -256,13 +252,14 @@ export const stagePlan = (
 ) => Promise.all(plan.imports.map((i) => stageAlbum(i, inbox, edits[i.folders[0]] ?? {}, findExisting, inboxDir)));
 
 /** What stays in the inbox, and why. */
-export function leftFolders(plan: Plan, folders: InboxFolder[], albums: StagedAlbum[]): { path: string; reason: string }[] {
+export function leftFolders(plan: Plan, folders: InboxFolder[], albums: StagedAlbum[]): LeftFolder[] {
   const used = new Set(albums.map((a) => a.cover));
   const reasons = new Map(plan.leave.map((l) => [l.folder, l.reason]));
   const taken = new Set(plan.imports.flatMap((i) => i.folders));
   return folders
     .filter((f) => !taken.has(f.id) && !(!f.tracks.length && f.images.some((i) => used.has(i.id))))
     .map((f) => ({
+      id: f.tracks.length ? f.id : null,
       path: f.path,
       reason: f.tracks.length ? (reasons.get(f.id) ?? "") : "Only a picture, and no album here uses it",
     }));

@@ -46,6 +46,8 @@ export interface Candidate {
   id: string;
   releaseGroup: string;
   type: string;
+  /** What sets it apart from the album's other editions: "2 × CD, 10 + 3 tracks". */
+  edition: string;
   artist: string;
   album: string;
   year: string;
@@ -130,6 +132,32 @@ export interface StagedAlbum {
   error: string | null;
 }
 
+/** An edition the owner can pick for a rip. */
+export interface EditionOption {
+  id: string;
+  artist: string;
+  album: string;
+  year: string;
+  edition: string;
+  /** Tracks of the rip that fit by title or length, out of `total`. */
+  matched: number;
+  total: number;
+  /** Tracks of the edition that the rip does not have. */
+  missing: number;
+  /** Files it has no place for. With any of these it cannot be picked. */
+  unplaced: string[];
+  inLibrary: boolean;
+  /** Already staged for this rip. */
+  current: boolean;
+}
+
+export interface LeftFolder {
+  /** For finding its album; null when there is none to find. */
+  id: string | null;
+  path: string;
+  reason: string;
+}
+
 export interface TranscriptEntry {
   id: number;
   role: "owner" | "model" | "note";
@@ -138,6 +166,8 @@ export interface TranscriptEntry {
   /** The model's answer as it came. */
   output?: string;
   streaming?: boolean;
+  /** The program refused this answer, so what it says did not happen. */
+  rejected?: boolean;
 }
 
 export interface IngestView {
@@ -150,7 +180,7 @@ export interface IngestView {
   revision: number;
   scanned: boolean;
   albums: StagedAlbum[];
-  left: { path: string; reason: string }[];
+  left: LeftFolder[];
   transcript: TranscriptEntry[];
   /** Messages waiting for the model to finish. */
   queued: number;

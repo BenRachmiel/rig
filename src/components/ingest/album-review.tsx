@@ -5,6 +5,7 @@ import { Check, ImageOff, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AlbumFinder } from "./album-finder";
 import { TrackLyricsNote } from "@/components/library/track-lyrics-note";
 import { cn } from "@/lib/utils";
 import type { AlbumEdits, CoverOption, StagedAlbum, StagedTrack, TrackTags } from "@/lib/ingest/types";
@@ -13,17 +14,18 @@ interface Props {
   album: StagedAlbum;
   disabled: boolean;
   onEdit: (edits: AlbumEdits) => void;
+  onPick: (edition: string) => Promise<unknown>;
   onImport: () => void;
 }
 
 const duration = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
 /** Everything importing this album would do, before it is done. */
-export function AlbumReview({ album, disabled, onEdit, onImport }: Props) {
+export function AlbumReview({ album, disabled, onEdit, onPick, onImport }: Props) {
   const done = album.status === "imported";
   const locked = disabled || done;
   return (
-    <article aria-label={album.album} className={cn("flex flex-col gap-4 rounded-xl border bg-card p-4", done && "opacity-60")}>
+    <article aria-label={album.album} className={cn("@container flex flex-col gap-4 rounded-xl border bg-card p-4", done && "opacity-60")}>
       <header className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-semibold">{album.album}</h2>
@@ -58,13 +60,17 @@ export function AlbumReview({ album, disabled, onEdit, onImport }: Props) {
 
       {!done && (
         <>
+          <AlbumFinder id={album.id} label="Change album or edition" disabled={locked} onPick={onPick} />
           <CoverPicker album={album} disabled={locked} onPick={(cover) => onEdit({ cover })} />
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 @lg:grid-cols-4">
             {(["artist", "album", "year", "genre"] as const).map((name) => (
-              <label key={name} className="flex flex-col gap-1 text-xs capitalize text-muted-foreground">
-                {name}
-                <EditField value={album[name]} disabled={locked} onSave={(value) => onEdit({ [name]: value })} />
-              </label>
+              <div key={name} className="flex flex-col items-start gap-1 text-xs text-muted-foreground">
+                <label className="flex w-full flex-col gap-1 capitalize">
+                  {name}
+                  <EditField value={album[name]} disabled={locked} onSave={(value) => onEdit({ [name]: value })} />
+                </label>
+                <UseOld value={sharedTag(album.tracks, name)} now={album[name]} disabled={locked} onUse={(value) => onEdit({ [name]: value })} />
+              </div>
             ))}
           </div>
           <Tracks album={album} disabled={locked} onEdit={onEdit} />
@@ -109,6 +115,28 @@ function EditField({ value, label, disabled, onSave }: { value: string; label?: 
       }}
       className="h-7 text-foreground"
     />
+  );
+}
+
+/** What a tag says on every track now, if they agree. */
+function sharedTag(tracks: StagedTrack[], key: "artist" | "album" | "year" | "genre"): string | null {
+  const values = new Set(tracks.map((t) => show(t.before[key])));
+  return values.size === 1 ? [...values][0] : null;
+}
+
+/** Offers what the files say, where MusicBrainz says something else. */
+function UseOld({ value, now, disabled, onUse }: { value: string | null; now: string; disabled: boolean; onUse: (value: string) => void }) {
+  if (!value || value === now) return null;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      title="Use what the files say"
+      onClick={() => onUse(value)}
+      className="max-w-full break-words text-left text-xs text-muted-foreground underline decoration-dotted underline-offset-2 enabled:hover:text-foreground"
+    >
+      Use “{value}”
+    </button>
   );
 }
 
@@ -209,10 +237,21 @@ function Tracks({ album, disabled, onEdit }: Pick<Props, "album" | "disabled" | 
   const shared = sharedChanges(album.tracks);
   const keysFor = (track: StagedTrack) =>
     TAG_ROWS.map(([key]) => key).filter((key) => all || (isChanged(key, track) && !shared.includes(key)));
+  const retitled = album.tracks.filter((t) => t.before.title && t.before.title !== t.after.title);
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-medium">Files and tags</h3>
+      <div className="flex flex-wrap items-center gap-1">
+        <h3 className="mr-auto text-sm font-medium">Files and tags</h3>
+        {retitled.length > 1 && (
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={disabled}
+            onClick={() => onEdit({ titles: Object.fromEntries(retitled.map((t) => [t.id, t.before.title!])) })}
+          >
+            Use the files’ titles
+          </Button>
+        )}
         <Button variant="ghost" size="xs" aria-pressed={all} onClick={() => setAll(!all)}>
           {all ? "Only what changes" : "Show every tag"}
         </Button>
@@ -225,13 +264,19 @@ function Tracks({ album, disabled, onEdit }: Pick<Props, "album" | "disabled" | 
       )}
       <ol className="flex flex-col divide-y">
         {album.tracks.map((track) => (
-          <li key={track.id} className="grid gap-x-4 gap-y-1 py-2 md:grid-cols-2">
+          <li key={track.id} className="grid gap-x-4 gap-y-1 py-2 @2xl:grid-cols-2">
             <div className="min-w-0">
               <EditField
                 value={track.after.title ?? ""}
                 label={"Title of " + track.to}
                 disabled={disabled}
                 onSave={(title) => onEdit({ titles: { [track.id]: title } })}
+              />
+              <UseOld
+                value={track.before.title}
+                now={track.after.title ?? ""}
+                disabled={disabled}
+                onUse={(title) => onEdit({ titles: { [track.id]: title } })}
               />
               <p className="mt-1 break-words font-mono text-xs text-muted-foreground">
                 {track.from.split("/").pop()} → <span className="text-foreground">{track.to}</span>

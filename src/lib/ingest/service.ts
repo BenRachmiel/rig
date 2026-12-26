@@ -2,13 +2,14 @@
 import path from "node:path";
 import { INGEST_DIR, MUSIC_DIR } from "@/lib/env";
 import { findExisting, importAlbum } from "./apply";
-import { addCandidates, guessAlbum, type AlbumQuery } from "./candidates";
+import { addCandidates, albumLink, findEditions, guessAlbum, parseName, type AlbumLink, type AlbumQuery } from "./candidates";
 import { addLyrics, type LyricsCache } from "./lyrics";
+import { matchTracks } from "./match";
 import { chat, modelConfigured, type ChatMessage } from "./model";
 import { checkPlan, describeChanges, leftFolders, mergePlan, stagePlan } from "./plan";
 import { describeInbox, parseAnswer, SYSTEM_PROMPT, type Answer } from "./prompt";
-import { surveyInbox, type Survey } from "./survey";
-import type { AlbumEdits, Candidate, IngestView, Plan, StagedAlbum, TranscriptEntry } from "./types";
+import { isDiscFolder, surveyInbox, type Survey } from "./survey";
+import type { AlbumEdits, Candidate, EditionOption, InboxFolder, IngestView, Plan, StagedAlbum, TranscriptEntry } from "./types";
 
 const INBOX = path.join(/*turbopackIgnore: true*/ MUSIC_DIR, INGEST_DIR);
 /** How often a rejected answer goes back to the model, and how often it may search, per message. */
@@ -16,6 +17,7 @@ const MAX_ATTEMPTS = 3;
 const MAX_SEARCHES = 2;
 /** Earlier messages the model gets to see again. */
 const REMEMBERED = 6;
+const FIND_TIMEOUT_MS = 60_000;
 /** Said by the program, because the model at times claims a change it did not make. */
 const UNCHANGED = "Nothing staged has changed.";
 
@@ -30,6 +32,8 @@ interface Session {
   edits: Record<string, AlbumEdits>;
   albums: StagedAlbum[];
   lyrics: LyricsCache;
+  /** Editions the owner was shown, by the ID to pick them with. */
+  offers: Map<string, Omit<Candidate, "id">>;
   /** Imported since the scan. */
   finished: StagedAlbum[];
   transcript: TranscriptEntry[];
@@ -41,7 +45,7 @@ interface Session {
 
 const fresh = (): Session => ({
   phase: "idle", detail: "", error: null, revision: 0, survey: null, candidates: [], plan: null,
-  edits: {}, albums: [], lyrics: new Map(), finished: [], transcript: [], queue: [], abort: null,
+  edits: {}, albums: [], lyrics: new Map(), offers: new Map(), finished: [], transcript: [], queue: [], abort: null,
   editing: Promise.resolve(),
 });
 
@@ -58,6 +62,13 @@ export class IngestError extends Error {
 
 const text = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
+/** Without a plan from the model, everything stays where it is. */
+const currentPlan = (s: Session): Plan =>
+  s.plan ?? {
+    imports: [],
+    leave: s.survey!.folders.filter((f) => f.tracks.length).map((f) => ({ folder: f.id, reason: "Not matched to an album yet" })),
+  };
+
 export function view(): IngestView {
   const s = session();
   return {
@@ -68,7 +79,12 @@ export function view(): IngestView {
     revision: s.revision,
     scanned: !!s.survey,
     albums: [...s.finished, ...s.albums],
-    left: s.survey ? [...(s.plan ? leftFolders(s.plan, s.survey.folders, s.albums) : []), ...s.survey.ignored] : [],
+    left: s.survey
+      ? [
+          ...(s.plan || s.phase === "idle" ? leftFolders(currentPlan(s), s.survey.folders, s.albums) : []),
+          ...s.survey.ignored.map((i) => ({ id: null, ...i })),
+        ]
+      : [],
     transcript: s.transcript,
     queued: s.queue.length,
   };
@@ -122,12 +138,14 @@ async function restage(plan: Plan, compare: boolean, signal?: AbortSignal) {
   s.revision++;
 }
 
-/** Corrected names do not outlive a switch to another album. A picked cover does. */
+/** Corrected names do not outlive a switch to another album, only to another edition. A picked cover does. */
 function dropStaleEdits(plan: Plan, previous: Plan | null) {
+  const { candidates } = session();
+  const group = (release: string) => candidates.find((c) => c.id === release)?.releaseGroup;
   for (const { folders, release } of previous?.imports ?? []) {
     const now = plan.imports.find((i) => i.folders[0] === folders[0]);
     const { edits } = session();
-    if (now && now.release !== release) edits[folders[0]] = { cover: edits[folders[0]]?.cover };
+    if (now && group(now.release) !== group(release)) edits[folders[0]] = { cover: edits[folders[0]]?.cover };
   }
 }
 
@@ -159,6 +177,8 @@ async function think(message: string | null, signal: AbortSignal) {
   const earlier = s.transcript.filter((e) => e.text).slice(-REMEMBERED);
   if (message !== null) say("owner", message);
   const history: ChatMessage[] = [{ role: "user", content: message ?? "Plan the import of this inbox." }];
+  const link = message && albumLink(message);
+  if (link) await search([link], "the link", signal);
 
   let searches = 0;
   for (let attempt = 1; ; ) {
@@ -171,9 +191,18 @@ async function think(message: string | null, signal: AbortSignal) {
       entry.text = answer.reply;
       if (answer.search.length && searches < MAX_SEARCHES) {
         searches++;
-        const result = await search(answer.search, signal);
-        history.push({ role: "assistant", content: raw }, { role: "user", content: result });
-        continue;
+        const queries = answer.search.map((q) => ({ artist: q.artist || null, album: q.album }));
+        const found = await search(queries, queries.map((q) => [q.artist, q.album].filter(Boolean).join(" - ")).join(", "), signal);
+        // With nothing new to go on, asking again only invites changes that nobody wanted
+        if (found.length || !s.plan) {
+          const result = found.length
+            ? `The inbox now lists ${found.map((c) => c.id).join(", ")} as well. Continue.`
+            : "The search found nothing new. Continue with what there is.";
+          history.push({ role: "assistant", content: raw }, { role: "user", content: result });
+          continue;
+        }
+        say("note", 'To search yourself or give a link, use "Find album" on the folder.');
+        if (!answer.plan) return;
       }
       complaints = await accept(answer.plan, attempt, signal);
     } catch (e) {
@@ -182,6 +211,7 @@ async function think(message: string | null, signal: AbortSignal) {
       complaints = [text(e)];
     }
     if (!complaints.length) return;
+    entry.rejected = true;
     if (attempt === MAX_ATTEMPTS) {
       say("note", `The plan was rejected ${MAX_ATTEMPTS} times, so nothing changed: ${complaints.join("; ")}`);
       return;
@@ -227,27 +257,34 @@ async function accept(change: Plan | null, attempt: number, signal: AbortSignal)
 }
 
 /** A failed lookup is said and passed over: the other albums can still be planned. */
-async function lookUp(query: AlbumQuery, signal: AbortSignal) {
+async function lookUp(wanted: AlbumQuery | AlbumLink, signal: AbortSignal) {
   const s = session();
-  s.detail = `Looking up ${query.album}`;
+  const name = "site" in wanted ? "the link" : wanted.album;
+  s.detail = `Looking up ${name}`;
   try {
-    await addCandidates(s.candidates, query, inLibrary, signal);
+    await addCandidates(s.candidates, wanted, ripSizes(s.survey!.folders), inLibrary, signal);
   } catch (e) {
     if (signal.aborted) throw e;
-    say("note", `Could not look up ${query.album}: ${text(e)}. Scan again to retry.`);
+    say("note", `Could not look up ${name}: ${text(e)}. Scan again to retry.`);
   }
 }
 
-async function search(queries: Answer["search"], signal: AbortSignal): Promise<string> {
+/** The discs that lie next to a disc folder, or only the folder. */
+const discsWith = (folder: InboxFolder, folders: InboxFolder[]) =>
+  isDiscFolder(path.basename(folder.path))
+    ? folders.filter((f) => isDiscFolder(path.basename(f.path)) && path.dirname(f.path) === path.dirname(folder.path) && f.tracks.length)
+    : [folder];
+
+const trackCount = (folders: InboxFolder[]) => folders.reduce((n, f) => n + f.tracks.length, 0);
+const ripSizes = (folders: InboxFolder[]) => folders.filter((f) => f.tracks.length).map((f) => trackCount(discsWith(f, folders)));
+
+async function search(wanted: (AlbumQuery | AlbumLink)[], names: string, signal: AbortSignal): Promise<Candidate[]> {
   const s = session();
   const first = s.candidates.length;
-  for (const { artist, album } of queries) await lookUp({ artist: artist || null, album }, signal);
-  const names = queries.map((q) => [q.artist, q.album].filter(Boolean).join(" - ")).join(", ");
+  for (const one of wanted) await lookUp(one, signal);
   const found = s.candidates.slice(first);
   say("note", found.length ? `Looked up ${names}: ${found.length} more candidates` : `Looked up ${names}: nothing new`);
-  return found.length
-    ? `The inbox now lists ${found.map((c) => c.id).join(", ")} as well. Continue.`
-    : "The search found nothing new. Continue with what there is.";
+  return found;
 }
 
 function requireModel() {
@@ -291,13 +328,91 @@ export function stop() {
   s.abort?.abort();
 }
 
-/** The owner's own corrections. */
-export function editAlbum(id: string, edits: AlbumEdits): Promise<void> {
+/** One correction by the owner after another, and none while something else is running. */
+function byHand(change: () => Promise<void>): Promise<void> {
   const s = session();
   if (s.phase !== "idle") throw new IngestError("Busy: wait for the current step to finish", 409);
-  const edit = s.editing.then(() => applyEdit(id, edits));
+  const edit = s.editing.then(change);
   s.editing = edit.catch(() => {});
   return edit;
+}
+
+/** The owner's own corrections. */
+export const editAlbum = (id: string, edits: AlbumEdits) => byHand(() => applyEdit(id, edits));
+
+/** The folders that are staged together, or that would be. */
+function ripOf(id: string): InboxFolder[] {
+  const s = session();
+  const folders = s.survey?.folders ?? [];
+  const staged = s.plan?.imports.find((i) => i.folders[0] === id);
+  if (staged) return folders.filter((f) => staged.folders.includes(f.id));
+  const folder = folders.find((f) => f.id === id && f.tracks.length);
+  if (!folder) throw new IngestError("No such folder: scan again", 404);
+  const taken = new Set(s.plan?.imports.flatMap((i) => i.folders));
+  return discsWith(folder, folders.filter((f) => !taken.has(f.id)));
+}
+
+const sameTracks = (a: Pick<Candidate, "tracks" | "releaseGroup">, b: typeof a) =>
+  a.releaseGroup === b.releaseGroup && JSON.stringify(a.tracks) === JSON.stringify(b.tracks);
+
+/**
+ * Editions for a rip, the best fitting first. `query` is a link or "Artist - Album"; without one it is
+ * the album already staged, or what the folder seems to hold.
+ */
+export async function findAlbum(id: string, query: string | null): Promise<EditionOption[]> {
+  const s = session();
+  if (s.phase !== "idle") throw new IngestError("Busy: wait for the current step to finish", 409);
+  const folders = ripOf(id);
+  const release = s.plan?.imports.find((i) => i.folders[0] === id)?.release;
+  const staged = s.candidates.find((c) => c.id === release);
+  const link = query && albumLink(query);
+  if (query && !link && /^https?:/i.test(query)) {
+    throw new IngestError("Not a link to an album on MusicBrainz or Discogs", 400);
+  }
+  const wanted = link || (query
+    ? parseName(query)
+    : staged ? { site: "musicbrainz" as const, type: "release-group", id: staged.releaseGroup } : guessAlbum(folders[0]));
+  const total = trackCount(folders);
+  const found = await findEditions(wanted, [total], inLibrary, AbortSignal.timeout(FIND_TIMEOUT_MS)).catch((e) => {
+    throw new IngestError(`Could not search MusicBrainz: ${text(e)}`, 502);
+  });
+  return found
+    .map((edition) => {
+      const { matched, unplaced } = matchTracks(folders, edition);
+      const offer = `E${s.offers.size + 1}`;
+      s.offers.set(offer, edition);
+      return {
+        id: offer, artist: edition.artist, album: edition.album, year: edition.year, edition: edition.edition,
+        matched, total, missing: edition.tracks.length - (total - unplaced.length), unplaced,
+        inLibrary: edition.inLibrary, current: !!staged && sameTracks(staged, edition),
+      };
+    })
+    .sort((a, b) => b.matched - a.matched || a.missing - b.missing);
+}
+
+/** Stages a rip as an edition that `findAlbum` offered. The program matches the tracks, not the model. */
+export const pickAlbum = (id: string, offer: string) => byHand(() => applyPick(id, offer));
+
+async function applyPick(id: string, offer: string) {
+  const s = session();
+  const edition = s.offers.get(offer);
+  if (!edition) throw new IngestError("No such edition: search again", 404);
+  if (edition.inLibrary) throw new IngestError(`${edition.artist} - ${edition.album} is already in the library`, 400);
+  const folders = ripOf(id);
+  const { tracks, unplaced } = matchTracks(folders, edition);
+  if (unplaced.length) throw new IngestError(`This edition has no place for ${unplaced.join(", ")}`, 400);
+  const known = s.candidates.find((c) => sameTracks(c, edition));
+  const release = known ?? { id: `R${s.candidates.length + 1}`, ...edition };
+  const candidates = known ? s.candidates : [...s.candidates, release];
+  const change: Plan = { imports: [{ folders: folders.map((f) => f.id), release: release.id, tracks, cover: null }], leave: [] };
+  const plan = mergePlan(currentPlan(s), change);
+  const { errors } = checkPlan(plan, { folders: s.survey!.folders, candidates });
+  if (errors.length) throw new IngestError(errors.join("; "), 400);
+  s.candidates = candidates;
+  dropStaleEdits(plan, s.plan);
+  await restage(plan, true);
+  // Said in the conversation, so that the model knows and leaves it alone
+  say("note", `Picked by hand for ${folders.map((f) => f.path).join(" + ")}: ${edition.artist} - ${edition.album}, ${edition.edition}`);
 }
 
 async function applyEdit(id: string, edits: AlbumEdits) {

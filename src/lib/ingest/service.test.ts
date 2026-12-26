@@ -11,7 +11,7 @@ const music = await fs.mkdtemp(path.join(os.tmpdir(), "rig-ingest-"));
 vi.stubEnv("MUSIC_DIR", music);
 vi.stubEnv("LLM_URL", "http://llm/v1");
 vi.stubEnv("LLM_MODEL", "m");
-const { startScan, sendMessage, editAlbum, startImport, stop, view, imagePath } = await import("./service");
+const { startScan, sendMessage, editAlbum, findAlbum, pickAlbum, startImport, stop, view, imagePath } = await import("./service");
 afterAll(() => fs.rm(music, { recursive: true, force: true }));
 
 const inbox = path.join(music, "_slskd");
@@ -51,6 +51,9 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (url.includes("/release-group?")) {
       return Response.json({ "release-groups": [{ id: "rg", title: "Torpedoes", score: 100, "first-release-date": "1979" }] });
+    }
+    if (url.includes("/release-group/")) {
+      return Response.json(url.includes("/rg?") ? { id: "rg", title: "Torpedoes" } : { id: "linked", title: "Linked", "first-release-date": "1980" });
     }
     if (url.includes("/release?")) {
       const tracks = ["Refugee", "Even the Losers"].map((title) => ({ title, length: 0 }));
@@ -93,6 +96,7 @@ describe("the import session", () => {
     const bad = answer("Oops", { ...PLAN, imports: [{ ...PLAN.imports[0], release: "R9" }] });
     await scan(bad, "not json", answer("Better", PLAN));
     expect(view().albums).toHaveLength(1);
+    expect(view().transcript.filter((e) => e.role === "model").map((e) => !!e.rejected)).toEqual([true, true, false]);
     expect(sent[1].at(-1)!.content).toContain("no candidate R9");
     await scan(bad, bad, bad);
     expect(view().albums).toEqual([]);
@@ -219,7 +223,7 @@ describe("the import session", () => {
     sendMessage("Hold off");
     await idle();
     expect(notes()).toContain("No longer staged: Torpedoes");
-    expect(view().left).toContainEqual({ path: "Torpedoes", reason: "Owner" });
+    expect(view().left).toContainEqual({ id: "F1", path: "Torpedoes", reason: "Owner" });
   });
 
   it("answers a question without changing the plan", async () => {
@@ -262,5 +266,62 @@ describe("the import session", () => {
     await scan(answer("Let me look", null, [{ artist: "TP", album: "Torpedoes" }]), answer("One album", PLAN));
     expect(notes()).toContain("nothing new");
     expect(view().albums).toHaveLength(1);
+  });
+
+  it("does not ask again after an empty search, so that nothing else changes", async () => {
+    await scan(answer("One album", PLAN));
+    const { revision } = view();
+    replies = [answer("Let me look", null, [{ artist: "TP", album: "Torpedoes" }]), answer("Changed my mind", { imports: [], leave: [{ folder: "F1", reason: "x" }] })];
+    sent = [];
+    sendMessage("Look for the other one");
+    await idle();
+    expect(sent).toHaveLength(1);
+    expect(view().revision).toBe(revision);
+    expect(notes()).toContain("Find album");
+  });
+
+  it("looks up a link before the model answers", async () => {
+    await scan(answer("One album", PLAN));
+    sendMessage("It is https://musicbrainz.org/release-group/2cb36662-3560-4b90-a0a5-7924ac039490");
+    await idle();
+    expect(notes()).toContain("Looked up the link: 1 more candidates");
+    expect(sent.at(-1)![1].content).toContain("R2 TP - Linked");
+  });
+});
+
+describe("picking an edition by hand", () => {
+  const LEAVE: Plan = { imports: [], leave: [{ folder: "F1", reason: "No candidate" }] };
+
+  it("stages a folder that the model left", async () => {
+    await scan(answer("Nothing fits", LEAVE));
+    const [option] = await findAlbum("F1", null);
+    expect(option).toMatchObject({ album: "Torpedoes", edition: "Disc, 2 tracks", matched: 2, total: 2, missing: 0, unplaced: [], current: false });
+    await pickAlbum("F1", option.id);
+    expect(view().albums).toMatchObject([{ dest: "TP/Torpedoes", tracks: [{ to: "01 - Refugee.mp3" }, { to: "02 - Even the Losers.mp3" }] }]);
+    expect(view().left).toEqual([]);
+    expect(notes()).toContain("Picked by hand for Torpedoes: TP - Torpedoes");
+  });
+
+  it("works when the model never made a plan", async () => {
+    await scan("no", "no", "no");
+    expect(view().left).toContainEqual({ id: "F1", path: "Torpedoes", reason: "Not matched to an album yet" });
+    await pickAlbum("F1", (await findAlbum("F1", "TP - Torpedoes"))[0].id);
+    expect(view().albums).toHaveLength(1);
+  });
+
+  it("changes a staged album, and drops names corrected for the old one", async () => {
+    await scan(answer("One album", PLAN));
+    await editAlbum("F1", { artist: "Tom", titles: { T1: "Mine" }, cover: "embedded" });
+    expect(await findAlbum("F1", null)).toMatchObject([{ current: true }]);
+    const [linked] = await findAlbum("F1", "https://musicbrainz.org/release-group/2cb36662-3560-4b90-a0a5-7924ac039490");
+    await pickAlbum("F1", linked.id);
+    expect(view().albums).toMatchObject([{ album: "Linked", artist: "TP", cover: "embedded", tracks: [{ to: "01 - Refugee.mp3" }, {}] }]);
+  });
+
+  it("refuses what it cannot use", async () => {
+    await scan(answer("One album", PLAN));
+    await expect(findAlbum("F9", null)).rejects.toThrow("No such folder");
+    await expect(findAlbum("F1", "https://example.org/x")).rejects.toThrow("Not a link");
+    await expect(pickAlbum("F1", "E9")).rejects.toThrow("No such edition");
   });
 });

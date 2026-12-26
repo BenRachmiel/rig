@@ -9,11 +9,15 @@ export const LYRICS_VIEWS: LyricsView[] = ["lines", "scroll", "focus", "side", "
 
 export const REVERB_VIEWS: ReverbView[] = ["scope", "art", "both"];
 
+export const DEFAULT_CHAT_SHARE = 35;
+
 export interface Settings {
   theme: "dark" | "light" | "system";
   normalizationEnabled: boolean;
   reverbView: ReverbView;
   lyricsView: LyricsView;
+  /** Width of the chat on the import page, in percent. */
+  importChatShare: number;
 }
 
 interface SettingsStore extends Settings {
@@ -27,6 +31,7 @@ export const useSettingsStore = create<SettingsStore>()(
       normalizationEnabled: true,
       reverbView: "scope",
       lyricsView: "lines",
+      importChatShare: DEFAULT_CHAT_SHARE,
       set: (key, value) => set({ [key]: value }),
     }),
     {

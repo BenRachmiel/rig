@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parseBuffer } from "music-metadata";
-import { embedCover } from "./tag-file";
+import { copyTagged, embedCover } from "./tag-file";
 import { editTag } from "./id3";
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), "rig-embed-"));
@@ -46,5 +46,20 @@ describe("embedCover", () => {
     await expect(embedCover(file, image(4), "image/jpeg")).rejects.toThrow("Unsupported");
     expect(await fs.readFile(file)).toEqual(broken);
     expect((await fs.readdir(dir)).filter((n) => n.endsWith(".tmp"))).toEqual([]);
+  });
+});
+
+describe("copyTagged", () => {
+  it("leaves out an ID3v1 tag, which would contradict the new one", async () => {
+    const v1 = Buffer.alloc(128);
+    v1.write("TAG" + "Old title");
+    v1[126] = 11;
+    const source = await track("d.mp3", Buffer.concat([editTag(Buffer.alloc(0), { title: "Old title", track: "11/11" }), audio, v1]));
+    const dest = path.join(dir, "e.mp3");
+    await copyTagged(source, dest, { title: "Baby Jane", track: "99/99" }, null);
+    const written = await fs.readFile(dest);
+    expect((await parseBuffer(written, "audio/mpeg")).common).toMatchObject({ title: "Baby Jane", track: { no: 99, of: 99 } });
+    expect(written.subarray(-audio.length)).toEqual(audio);
+    expect((await fs.readFile(source)).subarray(-128)).toEqual(v1);
   });
 });

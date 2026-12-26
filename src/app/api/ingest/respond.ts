@@ -1,10 +1,16 @@
 import { IngestError, view } from "@/lib/ingest/service";
 
 /** Runs an action and answers with the session as it then is, or with what is wrong. */
-export async function respond(action: () => void | Promise<void>): Promise<Response> {
-  try {
+export const respond = (action: () => void | Promise<void>) =>
+  answer(async () => {
     await action();
-    return Response.json(view());
+    return view();
+  });
+
+/** Answers with what an action returns, or with what is wrong. */
+export async function answer(action: () => Promise<unknown>): Promise<Response> {
+  try {
+    return Response.json(await action());
   } catch (e) {
     if (!(e instanceof IngestError)) throw e;
     return Response.json({ error: e.message }, { status: e.status });

@@ -10,13 +10,18 @@ const [album] = await stagePlan(
   { imports: [{ folders: ["F1"], release: "R1", tracks: { T1: "1-1", T2: "1-2" }, cover: null }], leave: [] },
   { folders, candidates }, {}, async () => null, "_slskd",
 );
-const html = (over = {}) => renderToStaticMarkup(<AlbumReview album={{ ...album, ...over }} disabled={false} onEdit={() => {}} onImport={() => {}} />);
+const html = (over = {}) => renderToStaticMarkup(<AlbumReview album={{ ...album, ...over }} disabled={false} onEdit={() => {}} onPick={async () => {}} onImport={() => {}} />);
 
 describe("AlbumReview", () => {
   it("says once what changes on every track", () => {
     expect(sharedChanges(album.tracks)).toEqual(["albumArtist", "album", "year", "disc"]);
     expect(html().match(/Album artist/g)).toHaveLength(1);
     expect(html()).toContain("<del class=\"text-muted-foreground\">Tow</del>");
+  });
+
+  it("offers the files' titles where MusicBrainz has others", () => {
+    expect(html()).toContain("Use “Tow”");
+    expect(html()).not.toContain("Use “One”");
   });
 
   it("shows each track's lyrics", () => {

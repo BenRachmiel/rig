@@ -79,15 +79,34 @@ export const writeLyrics = (filePath: string, text: string) =>
     return setLyrics(tag, text, parseLrc(text));
   });
 
+const ID3V1_SIZE = 128;
+
+/** Where the audio stops: the end of the file, or the ID3v1 tag there. */
+async function audioEnd(filePath: string): Promise<number> {
+  const fh = await open(filePath, "r");
+  try {
+    const { size } = await fh.stat();
+    const start = Math.max(0, size - ID3V1_SIZE);
+    const { buffer } = await fh.read(Buffer.alloc(3), 0, 3, start);
+    return size >= ID3V1_SIZE && buffer.toString("latin1") === "TAG" ? start : size;
+  } finally {
+    await fh.close();
+  }
+}
+
+async function audioOf(filePath: string, tagLength: number) {
+  return createReadStream(filePath, { start: tagLength, end: (await audioEnd(filePath)) - 1 });
+}
+
 async function audioHash(filePath: string): Promise<string> {
   const hash = createHash("sha256");
-  await pipeline(createReadStream(filePath, { start: (await readTag(filePath)).length }), hash);
+  await pipeline(await audioOf(filePath, (await readTag(filePath)).length), hash);
   return hash.digest("hex");
 }
 
 /**
  * Copies a track with a new ID3v2.3 tag and reads the copy back: the audio must be identical.
- * The source is only read. `dest` must not exist. Lyrics may be plain text or LRC; null keeps the old ones.
+ * An ID3v1 tag is left behind, because it would contradict the new one. The source is only read. `dest` must not exist. Lyrics may be plain text or LRC; null keeps the old ones.
  */
 export async function copyTagged(
   source: string,
@@ -100,7 +119,7 @@ export async function copyTagged(
   let tag = editTag(toV23(oldTag), changes);
   if (lyrics) tag = setLyrics(tag, lyrics, parseLrc(lyrics));
   if (cover) tag = setCover(tag, cover.image, cover.mime);
-  const rs = createReadStream(source, { start: oldTag.length });
+  const rs = await audioOf(source, oldTag.length);
   await pipeline(async function* () {
     yield tag;
     yield* rs;

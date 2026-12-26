@@ -43,7 +43,7 @@ Lyrics come from [LRCLIB](https://lrclib.net). You read what was found and untic
 
 ![An album staged for import, with every tag change on the left and the chat with the model on the right](docs/images/import.webp)
 
-A language model of your choice matches the rips in your inbox to MusicBrainz albums, with its thinking on show and a chat to steer it. Every tag, file name, cover and lyric is staged for review first.
+A language model of your choice matches the rips in your inbox to MusicBrainz albums, with its thinking on show and a chat to steer it. Every tag, file name, cover and lyric is staged for review first. Where the model picks the wrong album or none, search MusicBrainz yourself or paste a MusicBrainz or Discogs link, and choose the edition that fits.
 
 The model never touches files. Once you approve an album, Rig copies it, checks that the audio is identical, moves it into the library, and only then removes the originals. The session lives in memory, so a restart means scanning again.
 
