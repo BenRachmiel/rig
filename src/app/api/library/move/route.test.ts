@@ -59,6 +59,15 @@ describe("POST /api/library/move", () => {
     await expect(fs.access(path.join(dir, "A"))).rejects.toThrow();
   });
 
+  it("reports a move that worked, and has it indexed, though the tidying up after it failed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(fetch).mockClear();
+    await put("A/X/1.mp3", "A/X/cover.jpg/not-an-image");
+    expect((await move({ from: "A/X/1.mp3", to: "B/X/1.mp3" })).status).toBe(200);
+    expect(await tree()).toEqual(["A/X/cover.jpg/not-an-image", "B/X/1.mp3"]);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith("http://preamp:4534/admin/scan", expect.anything()));
+  });
+
   it("never overwrites cover art at the destination", async () => {
     await put("A/X/1.mp3", "A/X/cover.jpg", "B/X/cover.jpg");
     expect((await move({ from: "A/X/1.mp3", to: "B/X/1.mp3" })).status).toBe(200);

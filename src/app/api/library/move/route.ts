@@ -26,6 +26,16 @@ async function moveCovers(fromDir: string, toDir: string) {
   }
 }
 
+/** Brings the cover art after a track that moved to `toDir`, and removes the folders left empty. */
+async function tidyUp(fromDir: string, toDir: string | null) {
+  const root = libraryPath("");
+  if (toDir && fromDir !== root && fromDir !== toDir) await moveCovers(fromDir, toDir);
+  for (let dir = fromDir; dir !== root; dir = path.dirname(dir)) {
+    if ((await fs.readdir(dir)).length > 0) break;
+    await fs.rmdir(dir);
+  }
+}
+
 export const POST = route(async (request: NextRequest) => {
   const { from, to } = await bodyOf(request);
   if (typeof from !== "string" || typeof to !== "string" || !from || !to) throw badRequest("from and to required");
@@ -58,18 +68,11 @@ export const POST = route(async (request: NextRequest) => {
   // Move
   await fs.rename(resolvedFrom, resolvedTo);
 
-  let parent = path.dirname(resolvedFrom);
-  const musicDirResolved = libraryPath("");
-  if (isTrack && parent !== musicDirResolved && parent !== path.dirname(resolvedTo)) {
-    await moveCovers(parent, path.dirname(resolvedTo));
-  }
-
-  // Clean up empty parent directories
-  while (parent !== musicDirResolved && parent.length > musicDirResolved.length) {
-    const entries = await fs.readdir(parent);
-    if (entries.length > 0) break;
-    await fs.rmdir(parent);
-    parent = path.dirname(parent);
+  try {
+    await tidyUp(path.dirname(resolvedFrom), isTrack ? path.dirname(resolvedTo) : null);
+  } catch (e) {
+    // The move itself is done, and preamp has to hear of it
+    console.error(`tidying up after moving ${from}:`, e);
   }
 
   // Trigger Preamp rescan
