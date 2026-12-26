@@ -124,7 +124,6 @@ export function IssueWizard({
   const [songFields, setSongFields] = useState<
     { genre: string; year: string }[]
   >([]);
-  const [artistQuery, setArtistQuery] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   // Album art
@@ -166,7 +165,6 @@ export function IssueWizard({
     setGenre("");
     setYear("");
     setArtist("");
-    setArtistQuery("");
     setSongFields([]);
     setCoverFile(null);
     setCoverPreview(null);
@@ -225,10 +223,6 @@ export function IssueWizard({
       setGenre(currentAlbum.genre || "");
       setYear(currentAlbum.year ? String(currentAlbum.year) : "");
     }
-    if (variant === "song-artist" && currentGroup) {
-      setArtist("");
-      setArtistQuery("");
-    }
   });
   useEffect(() => initStep(), [itemKey, variant]);
 
@@ -250,6 +244,12 @@ export function IssueWizard({
     setCurrentIndex(currentIndex + 1);
   };
 
+  // Only what was changed: the fields start from one track's values, and the others can differ
+  const albumTags: Record<string, string | number> = {
+    ...(genre.trim() && genre.trim() !== currentAlbum?.genre && { genre: genre.trim() }),
+    ...(year.trim() && Number(year) !== currentAlbum?.year && { year: Number(year) }),
+  };
+
   // Save handlers
   const saveAlbumMetadata = async () => {
     if (!currentAlbum) return;
@@ -257,12 +257,8 @@ export function IssueWizard({
     try {
       const files = await albumFiles(currentAlbum.artist, currentAlbum.name);
 
-      const tags: Record<string, string | number | null> = {};
-      if (genre) tags.genre = genre;
-      if (year) tags.year = parseInt(year, 10);
-
       touched.current = true;
-      await Promise.all(files.map((file) => libraryApi.writeTags(file, tags)));
+      await Promise.all(files.map((file) => libraryApi.writeTags(file, albumTags)));
 
       toast.success(`Updated ${files.length} tracks in "${currentAlbum.name}"`);
       setResolved((r) => r + 1);
@@ -476,9 +472,9 @@ export function IssueWizard({
   };
 
   // Artist autocomplete
-  const filteredArtists = artistQuery.length > 0
+  const filteredArtists = artist.length > 0
     ? existingArtists
-        .filter((a) => a.toLowerCase().includes(artistQuery.toLowerCase()))
+        .filter((a) => a.toLowerCase().includes(artist.toLowerCase()))
         .slice(0, 5)
     : [];
 
@@ -488,7 +484,7 @@ export function IssueWizard({
     if (!yearsValid) return false;
     switch (variant) {
       case "album-metadata":
-        return genre.trim() !== "" || year.trim() !== "";
+        return Object.keys(albumTags).length > 0;
       case "album-art":
         return coverFile !== null || mbCoverUrl !== null;
       case "album-lyrics":
@@ -737,23 +733,18 @@ export function IssueWizard({
                 <p className="text-xs text-muted-foreground">
                   Tags will be updated and files moved to the new artist folder.
                 </p>
-                <div className="relative">
+                <div
+                  className="relative"
+                  onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setShowSuggestions(false); }}
+                >
                   <Input
                     id="wizard-artist"
-                    value={artist || artistQuery}
+                    value={artist}
                     onChange={(e) => {
-                      const val = e.target.value;
-                      setArtist("");
-                      setArtistQuery(val);
-                      setShowSuggestions(val.length > 0);
+                      setArtist(e.target.value);
+                      setShowSuggestions(true);
                     }}
-                    onFocus={() => {
-                      if (artistQuery.length > 0) setShowSuggestions(true);
-                    }}
-                    onBlur={() => {
-                      // Delay to allow click on suggestion
-                      setTimeout(() => setShowSuggestions(false), 150);
-                    }}
+                    onFocus={() => setShowSuggestions(true)}
                     placeholder="Type artist name..."
                   />
                   {showSuggestions && filteredArtists.length > 0 && (
@@ -763,10 +754,10 @@ export function IssueWizard({
                           key={a}
                           type="button"
                           className="w-full text-left px-3 py-1.5 text-sm hover:bg-accent transition-colors first:rounded-t-lg last:rounded-b-lg"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
+                          // Keeps the focus in the input, where not every browser gives it to a button
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
                             setArtist(a);
-                            setArtistQuery(a);
                             setShowSuggestions(false);
                           }}
                         >
