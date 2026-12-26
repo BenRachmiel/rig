@@ -134,6 +134,15 @@ describe("fetchPhotos", () => {
     });
   });
 
+  it("passes over an artist whose folder has gone since the library was read", async () => {
+    await artist("Renamed", "m1");
+    await artist("ABBA", "m2");
+    await fs.rmdir(path.join(root, "Renamed"));
+    answers = { [mb("m2")]: image("a.jpg"), [commons("a.jpg")]: () => new Response(JPEG) };
+    expect(await run()).toEqual({ saved: 1, failed: [] });
+    expect(await read("ABBA/artist.jpg")).toEqual(JPEG);
+  });
+
   it("reports a failed request, carries on, and tries that artist again next time", async () => {
     await artist("A", "m1");
     await artist("B", "m2");

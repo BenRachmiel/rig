@@ -129,7 +129,13 @@ export async function fetchPhotos(
     if (!mbid || (known?.mbid === mbid && (known.hash || !isStale(known.at, now)))) continue;
 
     const dir = path.join(/*turbopackIgnore: true*/ root, artist);
-    const current = (await fs.readdir(dir)).find((f) => Object.values(PHOTO_NAMES).includes(f.toLowerCase()));
+    const files = await fs.readdir(dir).catch((e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT") return null;
+      throw e;
+    });
+    // Renamed or removed since the library was read
+    if (!files) continue;
+    const current = files.find((f) => Object.values(PHOTO_NAMES).includes(f.toLowerCase()));
     if (current && sha256(await fs.readFile(path.join(dir, current))) !== known?.hash) continue;
 
     let photo: Awaited<ReturnType<typeof download>>;

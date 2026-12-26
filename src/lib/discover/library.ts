@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { AUDIO_EXTS } from "@/lib/audio-ext";
 
-const AUDIO_EXTS = new Set([".mp3", ".flac", ".ogg", ".m4a", ".opus", ".wma", ".wav", ".aac"]);
 /** Top-level folders that are not artists. Names starting with "." or "_" (staging) are skipped too. */
 const NON_ARTISTS = new Set(["Various Artists"]);
 
