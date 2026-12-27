@@ -10,7 +10,7 @@ const [album] = await stagePlan(
   { imports: [{ folders: ["F1"], release: "R1", tracks: { T1: "1-1", T2: "1-2" }, cover: null }], leave: [] },
   { folders, candidates }, {}, async () => null, "_slskd",
 );
-const html = (over = {}) => renderToStaticMarkup(<AlbumReview album={{ ...album, ...over }} disabled={false} onEdit={() => {}} onPick={async () => {}} onImport={() => {}} />);
+const html = (over = {}) => renderToStaticMarkup(<AlbumReview album={{ ...album, ...over }} disabled={false} onEdit={() => {}} onPick={async () => {}} onUseFiles={() => {}} onImport={() => {}} />);
 
 describe("AlbumReview", () => {
   it("says once what changes on every track", () => {

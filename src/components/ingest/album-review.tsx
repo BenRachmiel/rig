@@ -15,13 +15,14 @@ interface Props {
   disabled: boolean;
   onEdit: (edits: AlbumEdits) => void;
   onPick: (edition: string) => Promise<unknown>;
+  onUseFiles: () => void;
   onImport: () => void;
 }
 
 const duration = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
 /** Everything importing this album would do, before it is done. */
-export function AlbumReview({ album, disabled, onEdit, onPick, onImport }: Props) {
+export function AlbumReview({ album, disabled, onEdit, onPick, onUseFiles, onImport }: Props) {
   const done = album.status === "imported";
   const locked = disabled || done;
   return (
@@ -53,14 +54,21 @@ export function AlbumReview({ album, disabled, onEdit, onPick, onImport }: Props
       <Notes items={album.warnings} className="text-amber-600 dark:text-amber-400" />
       {!done && album.changes.length > 0 && (
         <div className="rounded-lg bg-muted px-3 py-2 text-sm">
-          <p className="text-xs font-medium text-muted-foreground">Changed by the last message</p>
+          <p className="text-xs font-medium text-muted-foreground">Just changed</p>
           <Notes items={album.changes} />
         </div>
       )}
 
       {!done && (
         <>
-          <AlbumFinder id={album.id} label="Change album or edition" disabled={locked} onPick={onPick} />
+          <div className="flex flex-wrap items-start gap-2">
+            <AlbumFinder id={album.id} label="Change album or edition" disabled={locked} onPick={onPick} />
+            {album.releaseGroup && (
+              <Button variant="outline" size="xs" disabled={locked} onClick={onUseFiles}>
+                Use the files’ tags
+              </Button>
+            )}
+          </div>
           <CoverPicker album={album} disabled={locked} onPick={(cover) => onEdit({ cover })} />
           <div className="grid grid-cols-2 gap-2 @lg:grid-cols-4">
             {(["artist", "album", "year", "genre"] as const).map((name) => (

@@ -119,8 +119,8 @@ function describeFolder(folder: InboxFolder): string[] {
 }
 
 const describeCandidate = (c: Candidate): string[] => [
-  `${c.id} ${c.artist} - ${c.album} (${c.year || "year unknown"}) type=${c.type}, ${c.tracks.length} tracks${c.inLibrary ? ", ALREADY IN LIBRARY" : ""}`,
-  "  " + c.tracks.map((t) => `${t.position} ${t.title} ${t.sec}s`).join(" | "),
+  `${c.id} ${c.artist} - ${c.album} (${c.year || "year unknown"}) type=${c.type}, ${c.tracks.length} tracks${c.inLibrary ? ", ALREADY IN LIBRARY" : ""}${c.releaseGroup ? "" : ", made by the owner from the files, not from MusicBrainz"}`,
+  "  " + c.tracks.map((t) => `${t.position} ${t.title}${t.sec ? ` ${t.sec}s` : ""}`).join(" | "),
 ];
 
 const SPEAKERS = { owner: "Owner", model: "You", note: "Program" };

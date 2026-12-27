@@ -56,7 +56,7 @@ secrets:
   # Bearer token for llm.url; optional. In an existing secret: LLM_API_KEY.
   llmApiKey: ""
 
-# OpenAI-compatible API that plans imports of ripped CDs. Off while empty.
+# OpenAI-compatible API that plans imports of ripped CDs. Without it, albums are chosen by hand.
 llm:
   # Including the /v1.
   url: ""

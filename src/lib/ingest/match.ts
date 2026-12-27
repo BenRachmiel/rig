@@ -25,12 +25,18 @@ function likeness(a: Set<string>, b: Set<string>): number {
   return shared ? shared / (a.size + b.size - shared) : 0;
 }
 
-/** Where the numbers in the tags or the file name put a track, if the release has that position. */
-function numberedPosition(folder: InboxFolder, track: InboxTrack, release: Pick<Candidate, "tracks">): string | undefined {
+/** The disc and track that the folder, the tags or the file name give. `no` is NaN without one. */
+export function numbering(folder: InboxFolder, track: InboxTrack): { disc: number; no: number } {
   const named = /^(?:(\d+)-)?(\d+)/.exec(track.file);
   const no = parseInt(track.tags.track ?? named?.[2] ?? "", 10);
   const name = path.basename(folder.path);
   const disc = parseInt((isDiscFolder(name) ? /\d+$/.exec(name)![0] : (track.tags.disc ?? named?.[1])) ?? "1", 10);
+  return { disc, no };
+}
+
+/** Where those numbers put a track, if the release has that position. */
+function numberedPosition(folder: InboxFolder, track: InboxTrack, release: Pick<Candidate, "tracks">): string | undefined {
+  const { disc, no } = numbering(folder, track);
   const positions = release.tracks.map((t) => t.position);
   // Else numbered straight through, over all discs
   return positions.find((p) => p === `${disc}-${no}`) ?? positions[no - 1];

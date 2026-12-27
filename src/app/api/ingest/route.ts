@@ -5,9 +5,9 @@ export const dynamic = "force-dynamic";
 
 export const GET = route(() => Response.json(view()));
 
-/** Scan the inbox and plan it. */
-export const POST = route(() => {
-  startScan();
+/** Scan the inbox and plan it. With `?manual` no model is asked. */
+export const POST = route((request: Request) => {
+  startScan({ manual: new URL(request.url).searchParams.has("manual") });
   return Response.json(view());
 });
 
