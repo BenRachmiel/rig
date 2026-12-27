@@ -89,7 +89,7 @@ export function AlbumFinder({ id, label, disabled, onPick }: Props) {
 }
 
 export function EditionList({ options, disabled, onPick }: { options: EditionOption[]; disabled: boolean; onPick: (id: string) => void }) {
-  if (!options.length) return <p className="text-sm text-muted-foreground">MusicBrainz has nothing for this. Try other words or a link.</p>;
+  if (!options.length) return <p className="text-sm text-muted-foreground">MusicBrainz has nothing for this. Try other words, a link, or the files’ own tags.</p>;
   return (
     <ul className="flex max-h-80 flex-col gap-1 overflow-y-auto">
       {options.map((o) => {

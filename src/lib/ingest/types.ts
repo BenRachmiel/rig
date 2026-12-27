@@ -44,7 +44,8 @@ export interface InboxFolder {
 export interface Candidate {
   /** R1, R2… */
   id: string;
-  releaseGroup: string;
+  /** Null when the track list was made from the files instead. */
+  releaseGroup: string | null;
   type: string;
   /** What sets it apart from the album's other editions: "2 × CD, 10 + 3 tracks". */
   edition: string;
@@ -54,6 +55,8 @@ export interface Candidate {
   /** `position` is "disc-track". */
   tracks: { position: string; title: string; artist: string; sec: number }[];
   inLibrary: boolean;
+  /** Something the owner should check, shown with the staged album. */
+  warning?: string;
 }
 
 export interface PlannedImport {
@@ -117,7 +120,7 @@ export interface StagedAlbum {
   album: string;
   year: string;
   genre: string;
-  releaseGroup: string;
+  releaseGroup: string | null;
   cover: string;
   covers: CoverOption[];
   tracks: StagedTrack[];

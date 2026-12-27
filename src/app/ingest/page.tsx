@@ -56,6 +56,8 @@ export default function IngestPage() {
   const busy = phase !== "idle";
   const ready = view.albums.filter((a) => a.status !== "imported" && !a.problems.length);
   const pick = (id: string) => (edition: string) => act("Could not use this edition", ingestApi.pick(id, edition));
+  const scan = (manual: boolean) => act("Could not scan", ingestApi.scan(manual));
+  const fromFiles = (id: string) => () => act("Could not use the files’ tags", ingestApi.fromFiles(id));
   const approve = (ids: string[]) => act("Could not import", ingestApi.import(view.revision, ids));
 
   return (
@@ -66,12 +68,12 @@ export default function IngestPage() {
           <ChevronRight className="h-3 w-3" />
           <h1 className="text-foreground">Import rips</h1>
         </nav>
-        <Button
-          variant="secondary"
-          size="sm"
-          disabled={busy || !view.configured}
-          onClick={() => act("Could not scan", ingestApi.scan())}
-        >
+        {view.configured && (
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => scan(true)}>
+            Scan without the model
+          </Button>
+        )}
+        <Button variant="secondary" size="sm" disabled={busy} onClick={() => scan(!view.configured)}>
           <RefreshCw className={cn(phase === "scanning" && "animate-spin")} />
           {view.scanned ? "Scan again" : "Scan the inbox"}
         </Button>
@@ -84,14 +86,20 @@ export default function IngestPage() {
 
       {!view.configured && (
         <p className="text-sm text-muted-foreground">
-          No model is set up. Rig needs LLM_URL and LLM_MODEL, and usually LLM_API_KEY.
+          No model is set up, so you choose each album yourself. LLM_URL and LLM_MODEL let a model plan the import.
         </p>
+      )}
+      {!view.configured && busy && (
+        <p role="status" className="text-sm text-muted-foreground">{view.detail || "Working"}…</p>
       )}
       {view.error && <p role="alert" className="text-sm text-destructive">{view.error}</p>}
 
       <div
         style={{ "--chat": `${chatShare}%` } as CSSProperties}
-        className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_1rem_var(--chat)] lg:grid-rows-[minmax(0,1fr)] lg:gap-0"
+        className={cn(
+          "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-rows-[minmax(0,1fr)] lg:gap-0",
+          view.configured && "lg:grid-cols-[minmax(0,1fr)_1rem_var(--chat)]",
+        )}
       >
         <div className="order-2 flex min-h-0 flex-col gap-4 lg:order-1 lg:overflow-y-auto">
           {view.albums.map((album) => (
@@ -101,6 +109,7 @@ export default function IngestPage() {
               disabled={busy}
               onEdit={(edits) => act("Could not change it", ingestApi.edit(album.id, edits))}
               onPick={pick(album.id)}
+              onUseFiles={fromFiles(album.id)}
               onImport={() => approve([album.id])}
             />
           ))}
@@ -115,25 +124,36 @@ export default function IngestPage() {
                   <li key={path} className="break-words">
                     {path}
                     <span className="mb-1.5 block text-xs text-muted-foreground">{reason}</span>
-                    {id && <AlbumFinder id={id} label="Find album" disabled={busy} onPick={pick(id)} />}
+                    {id && (
+                      <div className="flex flex-wrap items-start gap-2">
+                        <AlbumFinder id={id} label="Find album" disabled={busy} onPick={pick(id)} />
+                        <Button variant="outline" size="xs" disabled={busy} onClick={fromFiles(id)}>
+                          Use the files’ tags
+                        </Button>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
             </section>
           )}
         </div>
-        <SplitHandle
-          share={chatShare}
-          onChange={(share) => setSetting("importChatShare", share)}
-          className="hidden lg:order-2 lg:flex"
-        />
-        <div className="order-1 h-[28rem] min-h-0 lg:order-3 lg:h-auto">
-          <ChatPanel
-            view={view}
-            onSend={(message) => act("Could not send", ingestApi.send(message))}
-            onStop={() => act("Could not stop", ingestApi.stop())}
-          />
-        </div>
+        {view.configured && (
+          <>
+            <SplitHandle
+              share={chatShare}
+              onChange={(share) => setSetting("importChatShare", share)}
+              className="hidden lg:order-2 lg:flex"
+            />
+            <div className="order-1 h-[28rem] min-h-0 lg:order-3 lg:h-auto">
+              <ChatPanel
+                view={view}
+                onSend={(message) => act("Could not send", ingestApi.send(message))}
+                onStop={() => act("Could not stop", ingestApi.stop())}
+              />
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

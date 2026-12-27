@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nextRequest } from "@/test-helpers";
 
 const service = vi.hoisted(() => ({
-  view: vi.fn(() => ({ phase: "idle" })), editAlbum: vi.fn(), findAlbum: vi.fn(async () => [{ id: "E1" }]), pickAlbum: vi.fn(), sendMessage: vi.fn(), startImport: vi.fn(), imagePath: vi.fn(() => null),
+  view: vi.fn(() => ({ phase: "idle" })), editAlbum: vi.fn(), useFiles: vi.fn(), startScan: vi.fn(), stop: vi.fn(), findAlbum: vi.fn(async () => [{ id: "E1" }]), pickAlbum: vi.fn(), sendMessage: vi.fn(), startImport: vi.fn(), imagePath: vi.fn(() => null),
 }));
 vi.mock("@/lib/ingest/service", () => service);
 vi.mock("@/lib/server-helpers", () => ({ remoteUserHeader: async () => ({ "remote-user": "me" }), triggerRescan: vi.fn() }));
@@ -10,6 +10,8 @@ vi.mock("@/lib/server-helpers", () => ({ remoteUserHeader: async () => ({ "remot
 import { ApiError } from "@/lib/api-error";
 import { triggerRescan } from "@/lib/server-helpers";
 import { PATCH } from "./album/route";
+import { POST as files } from "./files/route";
+import { POST as scan } from "./route";
 import { POST as find, PUT as pick } from "./editions/route";
 import { GET as image } from "./image/route";
 import { POST as approve } from "./import/route";
@@ -40,6 +42,18 @@ describe("import routes", () => {
     expect(service.findAlbum.mock.calls).toEqual([["F1", "x"], ["F1", null]]);
     expect(await (await pick(send({ id: "F1", edition: "E1" }))).json()).toEqual({ phase: "idle" });
     expect(service.pickAlbum).toHaveBeenCalledWith("F1", "E1");
+  });
+
+  it("scan with or without the model", async () => {
+    await scan(nextRequest("http://rig/api/ingest", { method: "POST" }));
+    await scan(nextRequest("http://rig/api/ingest?manual", { method: "POST" }));
+    expect(service.startScan.mock.calls).toEqual([[{ manual: false }], [{ manual: true }]]);
+  });
+
+  it("stage from the files", async () => {
+    expect((await files(send({}))).status).toBe(400);
+    expect((await files(send({ id: "F1" }))).status).toBe(200);
+    expect(service.useFiles.mock.calls).toEqual([["F1"]]);
   });
 
   it("rescan as the user who approved", async () => {

@@ -4,6 +4,7 @@ import { ApiError } from "@/lib/api-error";
 import { INGEST_DIR, MUSIC_DIR } from "@/lib/env";
 import { findExisting, importAlbum } from "./apply";
 import { addCandidates, albumLink, findEditions, guessAlbum, parseName, type AlbumLink, type AlbumQuery } from "./candidates";
+import { editionFromFiles } from "./from-files";
 import { addLyrics, type LyricsCache } from "./lyrics";
 import { matchTracks } from "./match";
 import { chat, modelConfigured, type ChatMessage } from "./model";
@@ -285,14 +286,15 @@ function requireModel() {
   if (!modelConfigured()) throw new ApiError("No model is set up: LLM_URL and LLM_MODEL are needed", 503);
 }
 
-/** Read the inbox from scratch and have the model plan it. */
-export function startScan() {
-  requireModel();
+/** Read the inbox from scratch and have the model plan it, or with `manual` leave every folder to the owner. */
+export function startScan({ manual = false } = {}) {
+  if (!manual) requireModel();
   const s = session();
   run("scanning", async (signal) => {
     s.detail = "Reading the inbox";
     const survey = await surveyInbox(INBOX);
     Object.assign(s, { ...fresh(), phase: s.phase, detail: s.detail, abort: s.abort, revision: s.revision + 1, queue: s.queue, survey });
+    if (manual) return;
     for (const folder of survey.folders.filter((f) => f.tracks.length)) {
       await lookUp(guessAlbum(folder), signal);
     }
@@ -365,7 +367,7 @@ export async function findAlbum(id: string, query: string | null): Promise<Editi
   }
   const wanted = link || (query
     ? parseName(query)
-    : staged ? { site: "musicbrainz" as const, type: "release-group", id: staged.releaseGroup } : guessAlbum(folders[0]));
+    : staged?.releaseGroup ? { site: "musicbrainz" as const, type: "release-group", id: staged.releaseGroup } : guessAlbum(folders[0]));
   const total = trackCount(folders);
   const found = await findEditions(wanted, [total], inLibrary, AbortSignal.timeout(FIND_TIMEOUT_MS)).catch((e) => {
     throw new ApiError(`Could not search MusicBrainz: ${text(e)}`, 502);
@@ -397,7 +399,19 @@ async function applyPick(id: string, offer: string) {
   if (unplaced.length) throw new ApiError(`This edition has no place for ${unplaced.join(", ")}`, 400);
   const known = s.candidates.find((c) => sameTracks(c, edition));
   const release = known ?? { id: `R${s.candidates.length + 1}`, ...edition };
-  const candidates = known ? s.candidates : [...s.candidates, release];
+  await stageByHand(folders, release, known ? s.candidates : [...s.candidates, release], tracks);
+}
+
+/** Stages a rip with the names its own files give, for the owner to correct. */
+export const useFiles = (id: string) => byHand(async () => {
+  const folders = ripOf(id);
+  const { release, tracks } = editionFromFiles(folders);
+  const candidate = { id: `R${session().candidates.length + 1}`, ...release };
+  await stageByHand(folders, candidate, [...session().candidates, candidate], tracks);
+});
+
+async function stageByHand(folders: InboxFolder[], release: Candidate, candidates: Candidate[], tracks: Record<string, string>) {
+  const s = session();
   const change: Plan = { imports: [{ folders: folders.map((f) => f.id), release: release.id, tracks, cover: null }], leave: [] };
   const plan = mergePlan(currentPlan(s), change);
   const { errors } = checkPlan(plan, { folders: s.survey!.folders, candidates });
@@ -406,7 +420,7 @@ async function applyPick(id: string, offer: string) {
   dropStaleEdits(plan, s.plan);
   await restage(plan, true);
   // Said in the conversation, so that the model knows and leaves it alone
-  say("note", `Picked by hand for ${folders.map((f) => f.path).join(" + ")}: ${edition.artist} - ${edition.album}, ${edition.edition}`);
+  say("note", `Picked by hand for ${folders.map((f) => f.path).join(" + ")}: ${release.artist || "unknown artist"} - ${release.album}, ${release.edition}`);
 }
 
 async function applyEdit(id: string, edits: AlbumEdits) {

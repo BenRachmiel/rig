@@ -128,13 +128,12 @@ function coverOptions(folders: InboxFolder[], sources: InboxFolder[], release: C
   const embedded: CoverOption[] = withArt
     ? [{ key: "embedded", label: "Already in the files", url: `/api/library/cover?file=${encodeURIComponent(`${inboxDir}/${withArt}`)}` }]
     : [];
-  const archive: CoverOption = {
-    key: "archive",
-    label: "Cover Art Archive",
-    url: `https://coverartarchive.org/release-group/${release.releaseGroup}/front-500`,
-  };
+  const archive: CoverOption[] = release.releaseGroup
+    ? [{ key: "archive", label: "Cover Art Archive", url: `https://coverartarchive.org/release-group/${release.releaseGroup}/front-500` }]
+    : [];
   const none: CoverOption = { key: "none", label: "No cover", url: null };
-  return { best: [...own, ...paired, ...embedded, archive][0].key, options: [...own, ...paired, ...embedded, archive, ...others, none] };
+  const usable = [...own, ...paired, ...embedded, ...archive];
+  return { best: (usable[0] ?? none).key, options: [...usable, ...others, none] };
 }
 
 function rank(file: string): number {
@@ -167,7 +166,10 @@ async function stageAlbum(
     }
   };
 
-  const dest = named(() => albumFolder(artist, album));
+  if (release.warning) warnings.push(release.warning);
+  if (!artist) problems.push("No artist");
+  if (!album) problems.push("No album name");
+  const dest = artist && album ? named(() => albumFolder(artist, album)) : "";
   const existing = dest && (await findExisting(artist, album));
   if (existing) problems.push(`${existing} is already in the library`);
   if (year && !/^\d{4}$/.test(year)) problems.push("The year must have four digits");

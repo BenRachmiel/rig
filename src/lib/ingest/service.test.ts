@@ -11,7 +11,7 @@ const music = await fs.mkdtemp(path.join(os.tmpdir(), "rig-ingest-"));
 vi.stubEnv("MUSIC_DIR", music);
 vi.stubEnv("LLM_URL", "http://llm/v1");
 vi.stubEnv("LLM_MODEL", "m");
-const { startScan, sendMessage, editAlbum, findAlbum, pickAlbum, startImport, stop, view, imagePath } = await import("./service");
+const { startScan, sendMessage, editAlbum, findAlbum, pickAlbum, useFiles, startImport, stop, view, imagePath } = await import("./service");
 afterAll(() => fs.rm(music, { recursive: true, force: true }));
 
 const inbox = path.join(music, "_slskd");
@@ -307,6 +307,39 @@ describe("picking an edition by hand", () => {
     expect(view().left).toContainEqual({ id: "F1", path: "Torpedoes", reason: "Not matched to an album yet" });
     await pickAlbum("F1", (await findAlbum("F1", "TP - Torpedoes"))[0].id);
     expect(view().albums).toHaveLength(1);
+  });
+
+  it("scans without asking the model", async () => {
+    startScan({ manual: true });
+    await idle();
+    expect(sent).toEqual([]);
+    expect(view().transcript).toEqual([]);
+    expect(view().left).toContainEqual({ id: "F1", path: "Torpedoes", reason: "Not matched to an album yet" });
+    await pickAlbum("F1", (await findAlbum("F1", null))[0].id);
+    expect(view().albums).toHaveLength(1);
+  });
+
+  it("imports with the files' own names, corrected by hand, without MusicBrainz", async () => {
+    startScan({ manual: true });
+    await idle();
+    await useFiles("F1");
+    expect(view().albums).toMatchObject([{ artist: "TP", album: "Torpedoes", releaseGroup: null, problems: [] }]);
+    expect(view().albums[0].covers.map((c) => c.key)).not.toContain("archive");
+    await editAlbum("F1", { year: "1979", titles: { T2: "Even the Losers" } });
+    startImport(view().revision, ["F1"], vi.fn());
+    await idle();
+    expect(view().albums[0]).toMatchObject({ status: "imported", error: null });
+    expect((await fs.readdir(path.join(music, "TP", "Torpedoes"))).sort()).toEqual(
+      ["01 - Refugee.mp3", "02 - Even the Losers.mp3", "cover.jpg"],
+    );
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("musicbrainz"))).toEqual([]);
+  });
+
+  it("can give up on MusicBrainz's names for the files'", async () => {
+    await scan(answer("One album", PLAN));
+    await useFiles("F1");
+    expect(view().albums[0].tracks.map((t) => t.after.title)).toEqual(["Refugee", "Evn the Losers"]);
+    await expect(useFiles("F9")).rejects.toThrow("No such folder");
   });
 
   it("changes a staged album, and drops names corrected for the old one", async () => {
