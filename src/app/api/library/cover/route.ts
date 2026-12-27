@@ -4,14 +4,12 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { ApiError, badRequest, failAs, route } from "@/lib/api-error";
 import { libraryPath } from "@/lib/library-path";
-import { imageType } from "@/lib/image-type";
+import { imageType, MAX_COVER_BYTES } from "@/lib/image-type";
 import { triggerRescan } from "@/lib/server-helpers";
 import { embedCover } from "@/lib/tag-file";
 import { AUDIO_EXTS } from "@/lib/audio-ext";
 
 const COVER_NAMES = ["cover.jpg", "cover.png", "folder.jpg"];
-/** Next truncates larger bodies once a proxy is in front of the route. */
-const MAX_COVER_BYTES = 9 * 1024 * 1024;
 
 const noCover = () => new ApiError("No cover art", 404);
 

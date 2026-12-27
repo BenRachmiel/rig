@@ -11,7 +11,7 @@ const music = await fs.mkdtemp(path.join(os.tmpdir(), "rig-ingest-"));
 vi.stubEnv("MUSIC_DIR", music);
 vi.stubEnv("LLM_URL", "http://llm/v1");
 vi.stubEnv("LLM_MODEL", "m");
-const { startScan, sendMessage, editAlbum, findAlbum, pickAlbum, useFiles, startImport, stop, view, imagePath } = await import("./service");
+const { startScan, sendMessage, editAlbum, findAlbum, pickAlbum, useFiles, uploadCover, uploadedCover, deleteFromInbox, startImport, stop, view, imagePath } = await import("./service");
 afterAll(() => fs.rm(music, { recursive: true, force: true }));
 
 const inbox = path.join(music, "_slskd");
@@ -340,6 +340,49 @@ describe("picking an edition by hand", () => {
     await useFiles("F1");
     expect(view().albums[0].tracks.map((t) => t.after.title)).toEqual(["Refugee", "Evn the Losers"]);
     await expect(useFiles("F9")).rejects.toThrow("No such folder");
+  });
+
+  it("moves tracks, taking titles along only for a list made from the files", async () => {
+    await scan(answer("One album", PLAN));
+    await editAlbum("F1", { swap: ["T1", "T2"] });
+    const names = () => view().albums[0].tracks.map((t) => [t.id, t.to]);
+    expect(names()).toEqual([["T2", "01 - Refugee.mp3"], ["T1", "02 - Even the Losers.mp3"]]);
+
+    await useFiles("F1");
+    await editAlbum("F1", { swap: ["T1", "T2"] });
+    const before = names();
+    await editAlbum("F1", { swap: [before[0][0], before[1][0]] });
+    expect(names().map(([id]) => id)).toEqual([before[1][0], before[0][0]]);
+    expect(view().albums[0].tracks.map((t) => [t.id, t.after.title]).sort()).toEqual([["T1", "Refugee"], ["T2", "Evn the Losers"]]);
+    await expect(editAlbum("F1", { swap: ["T1", "T9"] })).rejects.toThrow("No such track");
+  });
+
+  it("writes an uploaded cover on import, and nothing before", async () => {
+    await scan(answer("One album", PLAN));
+    await uploadCover("F1", jpeg(9));
+    expect(view().albums[0].cover).toBe("upload");
+    expect(uploadedCover("F1")).toEqual(jpeg(9));
+    expect(await fs.readdir(at("Torpedoes"))).toHaveLength(3);
+    startImport(view().revision, ["F1"], vi.fn());
+    await idle();
+    expect(view().albums[0].error).toBeNull();
+    expect(await fs.readFile(path.join(music, "TP", "Torpedoes", "cover.jpg"))).toEqual(jpeg(9));
+  });
+
+  it("unstages an album whose track was deleted, and forgets a deleted folder", async () => {
+    await scan(answer("One album", PLAN));
+    await deleteFromInbox("Torpedoes/rip.log");
+    expect(view().albums[0].deletes).not.toContain("Torpedoes/rip.log");
+    const { revision } = view();
+    await deleteFromInbox("Torpedoes/01.mp3");
+    expect(view().albums).toEqual([]);
+    expect(view().revision).toBeGreaterThan(revision);
+    expect(view().left).toContainEqual({ id: "F1", path: "Torpedoes", reason: "Files were deleted: choose the album again" });
+    await useFiles("F1");
+    expect(view().albums[0].tracks).toHaveLength(1);
+    await deleteFromInbox("Torpedoes");
+    expect(view().albums).toEqual([]);
+    expect(view().left.map((l) => l.path)).not.toContain("Torpedoes");
   });
 
   it("changes a staged album, and drops names corrected for the old one", async () => {

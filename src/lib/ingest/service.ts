@@ -5,6 +5,7 @@ import { INGEST_DIR, MUSIC_DIR } from "@/lib/env";
 import { findExisting, importAlbum } from "./apply";
 import { addCandidates, albumLink, findEditions, guessAlbum, parseName, type AlbumLink, type AlbumQuery } from "./candidates";
 import { editionFromFiles } from "./from-files";
+import { listInbox, removeFromInbox } from "./inbox-files";
 import { addLyrics, type LyricsCache } from "./lyrics";
 import { matchTracks } from "./match";
 import { chat, modelConfigured, type ChatMessage } from "./model";
@@ -32,6 +33,8 @@ interface Session {
   candidates: Candidate[];
   plan: Plan | null;
   edits: Record<string, AlbumEdits>;
+  /** Cover pictures the owner uploaded, by album ID. */
+  uploads: Map<string, Buffer>;
   albums: StagedAlbum[];
   lyrics: LyricsCache;
   /** Editions the owner was shown, by the ID to pick them with. */
@@ -47,7 +50,7 @@ interface Session {
 
 const fresh = (): Session => ({
   phase: "idle", detail: "", error: null, revision: 0, survey: null, candidates: [], plan: null,
-  edits: {}, albums: [], lyrics: new Map(), offers: new Map(), finished: [], transcript: [], queue: [], abort: null,
+  edits: {}, uploads: new Map(), albums: [], lyrics: new Map(), offers: new Map(), finished: [], transcript: [], queue: [], abort: null,
   editing: Promise.resolve(),
 });
 
@@ -140,7 +143,7 @@ function dropStaleEdits(plan: Plan, previous: Plan | null) {
   for (const { folders, release } of previous?.imports ?? []) {
     const now = plan.imports.find((i) => i.folders[0] === folders[0]);
     const { edits } = session();
-    if (now && group(now.release) !== group(release)) edits[folders[0]] = { cover: edits[folders[0]]?.cover };
+    if (now && group(now.release) !== group(release)) edits[folders[0]] = { cover: edits[folders[0]]?.cover, uploaded: edits[folders[0]]?.uploaded };
   }
 }
 
@@ -428,12 +431,91 @@ async function applyEdit(id: string, edits: AlbumEdits) {
   const album = s.albums.find((a) => a.id === id);
   if (!album) throw new ApiError("No such album", 404);
   if (edits.cover !== undefined && !album.covers.some((c) => c.key === edits.cover)) throw new ApiError("No such cover", 400);
+  const { swap, ...fields } = edits;
+  if (swap) swapTracks(id, swap);
   const old = s.edits[id] ?? {};
-  s.edits[id] = { ...old, ...edits, titles: { ...old.titles, ...edits.titles } };
+  s.edits[id] = { ...old, ...fields, titles: { ...old.titles, ...fields.titles } };
   await restage(s.plan!, false);
   // Said in the conversation, so that the model knows and leaves it alone
   const changes = describeChanges(album, s.albums.find((a) => a.id === id)!);
   if (changes.length) say("note", `Changed by hand, ${album.album}: ${changes.join("; ")}`);
+}
+
+/**
+ * Two tracks trade positions. With MusicBrainz's list the files trade titles; a list made from the files
+ * takes each title along.
+ */
+function swapTracks(id: string, [a, b]: [string, string]) {
+  const s = session();
+  const entry = s.plan!.imports.find((i) => i.folders[0] === id)!;
+  const [from, to] = [entry.tracks[a], entry.tracks[b]];
+  if (!from || !to) throw new ApiError("No such track", 404);
+  s.plan = {
+    ...s.plan!,
+    imports: s.plan!.imports.map((i) => (i === entry ? { ...i, tracks: { ...i.tracks, [a]: to, [b]: from } } : i)),
+  };
+  s.candidates = s.candidates.map((c) => {
+    if (c.id !== entry.release || c.releaseGroup) return c;
+    const at = (position: string) => c.tracks.find((t) => t.position === position)!;
+    const moved = (position: string) => (position === from ? to : position === to ? from : position);
+    return { ...c, tracks: c.tracks.map((t) => ({ ...at(moved(t.position)), position: t.position })) };
+  });
+}
+
+/** A cover from the owner's computer. It is only written when the album is imported. */
+export const uploadCover = (id: string, image: Buffer) => byHand(async () => {
+  const s = session();
+  if (!s.albums.some((a) => a.id === id)) throw new ApiError("No such album", 404);
+  s.uploads.set(id, image);
+  s.edits[id] = { ...s.edits[id], cover: "upload", uploaded: (s.edits[id]?.uploaded ?? 0) + 1 };
+  await restage(s.plan!, false);
+  say("note", `Cover uploaded by hand for ${s.albums.find((a) => a.id === id)!.album}`);
+});
+
+export const uploadedCover = (id: string) => session().uploads.get(id) ?? null;
+
+export const inboxEntries = (dir: string) => listInbox(INBOX, dir);
+
+export const deleteFromInbox = (target: string) => byHand(async () => {
+  const removed = await removeFromInbox(INBOX, target);
+  say("note", `Deleted from the inbox: ${removed}`);
+  await forget(removed);
+});
+
+/** Takes what was deleted out of the survey. An album that lost tracks is unstaged, to be chosen again. */
+async function forget(removed: string) {
+  const s = session();
+  s.revision++;
+  if (!s.survey) return;
+  const gone = (...parts: string[]) => {
+    const at = path.join(...parts);
+    return at === removed || at.startsWith(removed + path.sep);
+  };
+  const changed = new Set<string>();
+  s.survey.ignored = s.survey.ignored.filter((i) => !gone(i.path));
+  s.survey.folders = s.survey.folders.flatMap((f) => {
+    const tracks = f.tracks.filter((t) => !gone(f.path, t.file));
+    if (tracks.length < f.tracks.length) changed.add(f.id);
+    if (gone(f.path)) return [];
+    return [{ ...f, tracks, images: f.images.filter((i) => !gone(f.path, i.file)), other: f.other.filter((name) => !gone(f.path, name)) }];
+  });
+  if (!s.plan) return;
+
+  const unstaged = s.plan.imports.filter((i) => i.folders.some((id) => changed.has(id)));
+  for (const { folders: [id] } of unstaged) {
+    delete s.edits[id];
+    s.uploads.delete(id);
+  }
+  const there = new Set(s.survey.folders.map((f) => f.id));
+  const plan: Plan = {
+    imports: s.plan.imports.filter((i) => !unstaged.includes(i)),
+    leave: [
+      ...s.plan.leave.filter((l) => there.has(l.folder)),
+      ...unstaged.flatMap((i) => i.folders).filter((id) => there.has(id))
+        .map((folder) => ({ folder, reason: "Files were deleted: choose the album again" })),
+    ],
+  };
+  await restage(plan, false);
 }
 
 /** Import the albums the owner approved. `rescan` runs once something has arrived. */
@@ -452,7 +534,7 @@ export function startImport(revision: number, ids: string[], rescan: () => void)
       try {
         const { leftovers } = await importAlbum(album, s.survey!.folders, INBOX, (done, total) => {
           s.detail = `${album.album}: track ${done + 1} of ${total}`;
-        });
+        }, s.uploads.get(album.id));
         album.status = "imported";
         if (leftovers.length) album.warnings.push(`Imported, but still in the inbox: ${leftovers.join(", ")}`);
         imported++;
@@ -477,6 +559,7 @@ function finish(album: StagedAlbum) {
   s.survey!.folders = s.survey!.folders.filter((f) => !gone(f.path, f.images.map((i) => i.id), f.tracks.length > 0));
   s.plan!.imports = s.plan!.imports.filter((i) => i.folders[0] !== album.id);
   s.albums = s.albums.filter((a) => a !== album);
+  s.uploads.delete(album.id);
   s.finished.push(album);
 }
 

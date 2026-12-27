@@ -8,7 +8,7 @@ import type { InboxFile, InboxFolder, InboxTrack } from "./types";
 const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp"]);
 const DISC_FOLDER = /^(cd|disc|disk)\s*\d+$/i;
 /** Another copier leaves this in the inbox while it works. */
-const BUSY_MARKER = ".migration-in-progress";
+export const BUSY_MARKER = ".migration-in-progress";
 /** A folder that changed this recently may still be downloading. */
 const SETTLE_MS = 2 * 60 * 1000;
 /** With more than this the answer gets long enough for the model to slip. */

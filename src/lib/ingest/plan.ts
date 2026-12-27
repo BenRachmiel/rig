@@ -67,7 +67,7 @@ export function checkPlan(plan: Plan, { folders, candidates }: Inbox): Verdict {
         doubts.push(`${track.id} "${track.file}" (${track.sec}s) does not look like ${position} "${target.title}" (${target.sec}s)`);
       }
     }
-    if (entry.cover && !images.has(entry.cover) && !["embedded", "archive", "none"].includes(entry.cover)) {
+    if (entry.cover && !images.has(entry.cover) && !["upload", "embedded", "archive", "none"].includes(entry.cover)) {
       errors.push(`${name}: there is no image ${entry.cover}`);
     }
   }
@@ -108,7 +108,10 @@ export type FindExisting = (artist: string, album: string) => Promise<string | n
 const imageUrl = (id: string) => `/api/ingest/image?id=${id}`;
 
 /** Every picture that could be the cover, the likeliest first. */
-function coverOptions(folders: InboxFolder[], sources: InboxFolder[], release: Candidate, inboxDir: string) {
+function coverOptions(folders: InboxFolder[], sources: InboxFolder[], release: Candidate, inboxDir: string, id: string, uploaded?: number) {
+  const upload: CoverOption[] = uploaded
+    ? [{ key: "upload", label: "Uploaded", url: `${imageUrl(`upload:${id}`)}&v=${uploaded}` }]
+    : [];
   const own: CoverOption[] = sources
     .flatMap((f) => f.images.map((image) => ({ f, image })))
     .sort((a, b) => rank(a.image.file) - rank(b.image.file))
@@ -132,7 +135,7 @@ function coverOptions(folders: InboxFolder[], sources: InboxFolder[], release: C
     ? [{ key: "archive", label: "Cover Art Archive", url: `https://coverartarchive.org/release-group/${release.releaseGroup}/front-500` }]
     : [];
   const none: CoverOption = { key: "none", label: "No cover", url: null };
-  const usable = [...own, ...paired, ...embedded, ...archive];
+  const usable = [...upload, ...own, ...paired, ...embedded, ...archive];
   return { best: (usable[0] ?? none).key, options: [...usable, ...others, none] };
 }
 
@@ -217,7 +220,7 @@ async function stageAlbum(
     warnings.push(`Not in this rip: ${named}${missing.length > MAX_NAMED ? ` and ${missing.length - MAX_NAMED} more` : ""}`);
   }
 
-  const { best, options } = coverOptions(folders, sources, release, inboxDir);
+  const { best, options } = coverOptions(folders, sources, release, inboxDir, entry.folders[0], edits.uploaded);
   const cover = [edits.cover, entry.cover].find((key) => options.some((o) => o.key === key)) ?? best;
   if (cover === "none") warnings.push("No cover");
 

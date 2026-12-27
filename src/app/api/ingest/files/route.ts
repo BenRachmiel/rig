@@ -1,10 +1,18 @@
 import { badRequest, bodyOf, route } from "@/lib/api-error";
-import { useFiles, view } from "@/lib/ingest/service";
+import { deleteFromInbox, inboxEntries, view } from "@/lib/ingest/service";
+import type { NextRequest } from "next/server";
 
-/** Stage a folder with the names its own files give. */
-export const POST = route(async (request: Request) => {
-  const { id } = await bodyOf(request);
-  if (typeof id !== "string") throw badRequest("id required");
-  await useFiles(id);
+export const dynamic = "force-dynamic";
+
+/** What is in a folder of the inbox. */
+export const GET = route(async (request: NextRequest) =>
+  Response.json(await inboxEntries(request.nextUrl.searchParams.get("dir") ?? "")),
+);
+
+/** Delete a file or folder from the inbox. */
+export const DELETE = route(async (request: Request) => {
+  const { path } = await bodyOf(request);
+  if (typeof path !== "string" || !path) throw badRequest("path required");
+  await deleteFromInbox(path);
   return Response.json(view());
 });
