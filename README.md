@@ -47,6 +47,8 @@ A language model of your choice matches the rips in your inbox to MusicBrainz al
 
 A model is optional. Without one, or with **Scan without the model**, you pick each album and edition from MusicBrainz yourself. For what MusicBrainz does not have, **Use the files’ tags** stages the names and numbers the files already carry, for you to correct.
 
+Before approving you can move tracks up and down and upload a cover. **Files in the inbox** shows everything waiting there, and lets you delete folders and files for good.
+
 The model never touches files. Once you approve an album, Rig copies it, checks that the audio is identical, moves it into the library, and only then removes the originals. The session lives in memory, so a restart means scanning again.
 
 ### Listening: what you have been playing

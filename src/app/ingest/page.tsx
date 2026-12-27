@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronRight, RefreshCw, Trash2 } from "lucide-react";
 import { AlbumFinder } from "@/components/ingest/album-finder";
 import { AlbumReview } from "@/components/ingest/album-review";
 import { ChatPanel } from "@/components/ingest/chat-panel";
+import { InboxFiles } from "@/components/ingest/inbox-files";
 import { SplitHandle } from "@/components/ingest/split-handle";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ingestApi } from "@/lib/ingest-api";
 import { reportError } from "@/lib/report-error";
@@ -20,6 +22,8 @@ const BUSY_POLL_MS = 700;
 
 export default function IngestPage() {
   const [view, setView] = useState<IngestView | null>(null);
+  /** Waiting for the owner to confirm. */
+  const [doomed, setDoomed] = useState<string | null>(null);
   const chatShare = useSettingsStore((s) => s.importChatShare);
   const setSetting = useSettingsStore((s) => s.set);
 
@@ -110,6 +114,7 @@ export default function IngestPage() {
               onEdit={(edits) => act("Could not change it", ingestApi.edit(album.id, edits))}
               onPick={pick(album.id)}
               onUseFiles={fromFiles(album.id)}
+              onUpload={(image) => act("Could not use this picture", ingestApi.uploadCover(album.id, image))}
               onImport={() => approve([album.id])}
             />
           ))}
@@ -132,11 +137,21 @@ export default function IngestPage() {
                         </Button>
                       </div>
                     )}
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      className="mt-1 text-destructive"
+                      disabled={busy}
+                      onClick={() => setDoomed(path)}
+                    >
+                      <Trash2 /> Delete
+                    </Button>
                   </li>
                 ))}
               </ul>
             </section>
           )}
+          <InboxFiles revision={view.revision} disabled={busy} onDelete={setDoomed} />
         </div>
         {view.configured && (
           <>
@@ -155,6 +170,14 @@ export default function IngestPage() {
           </>
         )}
       </div>
+      <ConfirmDialog
+        open={!!doomed}
+        onOpenChange={(open) => !open && setDoomed(null)}
+        title="Delete from the inbox?"
+        description={`${doomed} will be gone for good. A folder goes with everything in it.`}
+        confirmLabel="Delete"
+        onConfirm={() => act("Could not delete", ingestApi.remove(doomed!))}
+      />
     </div>
   );
 }

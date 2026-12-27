@@ -1,3 +1,6 @@
+/** Next truncates larger bodies once a proxy is in front of the route. */
+export const MAX_COVER_BYTES = 9 * 1024 * 1024;
+
 const SIGNATURES: [string, number[]][] = [
   ["image/jpeg", [0xff, 0xd8, 0xff]],
   ["image/png", [0x89, 0x50, 0x4e, 0x47]],

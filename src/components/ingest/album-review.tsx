@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Check, ImageOff, Loader2 } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Check, ImageOff, Loader2, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,13 +16,14 @@ interface Props {
   onEdit: (edits: AlbumEdits) => void;
   onPick: (edition: string) => Promise<unknown>;
   onUseFiles: () => void;
+  onUpload: (image: File) => void;
   onImport: () => void;
 }
 
 const duration = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 
 /** Everything importing this album would do, before it is done. */
-export function AlbumReview({ album, disabled, onEdit, onPick, onUseFiles, onImport }: Props) {
+export function AlbumReview({ album, disabled, onEdit, onPick, onUseFiles, onUpload, onImport }: Props) {
   const done = album.status === "imported";
   const locked = disabled || done;
   return (
@@ -69,7 +70,7 @@ export function AlbumReview({ album, disabled, onEdit, onPick, onUseFiles, onImp
               </Button>
             )}
           </div>
-          <CoverPicker album={album} disabled={locked} onPick={(cover) => onEdit({ cover })} />
+          <CoverPicker album={album} disabled={locked} onPick={(cover) => onEdit({ cover })} onUpload={onUpload} />
           <div className="grid grid-cols-2 gap-2 @lg:grid-cols-4">
             {(["artist", "album", "year", "genre"] as const).map((name) => (
               <div key={name} className="flex flex-col items-start gap-1 text-xs text-muted-foreground">
@@ -148,7 +149,13 @@ function UseOld({ value, now, disabled, onUse }: { value: string | null; now: st
   );
 }
 
-function CoverPicker({ album, disabled, onPick }: { album: StagedAlbum; disabled: boolean; onPick: (key: string) => void }) {
+function CoverPicker({ album, disabled, onPick, onUpload }: {
+  album: StagedAlbum;
+  disabled: boolean;
+  onPick: (key: string) => void;
+  onUpload: (image: File) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
   return (
     <div role="radiogroup" aria-label="Cover" className="flex gap-3 overflow-x-auto p-1">
       {album.covers.map((option) => (
@@ -169,6 +176,21 @@ function CoverPicker({ album, disabled, onPick }: { album: StagedAlbum; disabled
           <span className="line-clamp-2 break-words">{option.label}</span>
         </button>
       ))}
+      <input
+        ref={input}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(e) => {
+          const [image] = e.target.files ?? [];
+          if (image) onUpload(image);
+          // So that the same file can be chosen again
+          e.target.value = "";
+        }}
+      />
+      <Button variant="outline" size="sm" className="self-center" disabled={disabled} onClick={() => input.current?.click()}>
+        <Upload /> Upload
+      </Button>
     </div>
   );
 }
@@ -271,8 +293,23 @@ function Tracks({ album, disabled, onEdit }: Pick<Props, "album" | "disabled" | 
         </div>
       )}
       <ol className="flex flex-col divide-y">
-        {album.tracks.map((track) => (
-          <li key={track.id} className="grid gap-x-4 gap-y-1 py-2 @2xl:grid-cols-2">
+        {album.tracks.map((track, i) => (
+          <li key={track.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 py-2 @2xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)]">
+            <div className="row-span-2 flex flex-col @2xl:row-span-1">
+              {([["up", ArrowUp, album.tracks[i - 1]], ["down", ArrowDown, album.tracks[i + 1]]] as const).map(([way, Arrow, other]) => (
+                <Button
+                  key={way}
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Move ${track.to} ${way}`}
+                  title={`Move ${way}`}
+                  disabled={disabled || !other}
+                  onClick={() => onEdit({ swap: [track.id, other.id] })}
+                >
+                  <Arrow />
+                </Button>
+              ))}
+            </div>
             <div className="min-w-0">
               <EditField
                 value={track.after.title ?? ""}

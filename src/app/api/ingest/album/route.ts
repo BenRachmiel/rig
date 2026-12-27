@@ -6,7 +6,7 @@ const FIELDS = ["artist", "album", "year", "genre", "cover"] as const;
 
 /** The owner's corrections to a staged album. */
 export const PATCH = route(async (request: Request) => {
-  const { id, titles, ...fields } = await bodyOf(request);
+  const { id, titles, swap, ...fields } = await bodyOf(request);
   if (typeof id !== "string") throw badRequest("id required");
   const edits: AlbumEdits = {};
   for (const name of FIELDS) {
@@ -20,6 +20,12 @@ export const PATCH = route(async (request: Request) => {
       throw badRequest("titles must map tracks to text");
     }
     edits.titles = Object.fromEntries(Object.entries(titles as Record<string, string>).map(([k, t]) => [k, t.trim()]));
+  }
+  if (swap !== undefined) {
+    if (!Array.isArray(swap) || swap.length !== 2 || !swap.every((t) => typeof t === "string")) {
+      throw badRequest("swap must name two tracks");
+    }
+    edits.swap = swap as [string, string];
   }
   await editAlbum(id, edits);
   return Response.json(view());

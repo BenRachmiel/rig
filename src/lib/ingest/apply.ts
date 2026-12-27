@@ -31,10 +31,15 @@ export async function findExisting(artist: string, album: string): Promise<strin
   return albumDir && `${artistDir}/${albumDir}`;
 }
 
-async function loadCover(album: StagedAlbum, folders: InboxFolder[], inbox: string): Promise<{ image: Buffer; mime: string } | null> {
+async function loadCover(
+  album: StagedAlbum, folders: InboxFolder[], inbox: string, upload?: Buffer,
+): Promise<{ image: Buffer; mime: string } | null> {
   if (album.cover === "none") return null;
   let image: Buffer;
-  if (album.cover === "archive") {
+  if (album.cover === "upload") {
+    if (!upload) throw new Error("The uploaded cover is gone: upload it again");
+    image = upload;
+  } else if (album.cover === "archive") {
     const url = `https://coverartarchive.org/release-group/${album.releaseGroup}/front-1200`;
     const res = await fetch(url, { signal: AbortSignal.timeout(ARCHIVE_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`The Cover Art Archive has no cover (${res.status}): choose another`);
@@ -82,6 +87,7 @@ export async function importAlbum(
   folders: InboxFolder[],
   inbox: string,
   progress: (done: number, total: number) => void,
+  upload?: Buffer,
 ): Promise<{ leftovers: string[] }> {
   if (album.problems.length) throw new Error(album.problems[0]);
   const dest = resolveSafe(album.dest);
@@ -89,7 +95,7 @@ export async function importAlbum(
   const taken = await findExisting(album.artist, album.album);
   if (taken) throw new Error(`${taken} is already in the library`);
   const seen = new Map(folders.flatMap((f) => [...f.tracks, ...f.images].map((x) => [`${f.path}/${x.file}`, x] as [string, InboxFile])));
-  const cover = await loadCover(album, folders, inbox);
+  const cover = await loadCover(album, folders, inbox, upload);
 
   // In the inbox, because a rename only works within one filesystem; the scan skips dot folders
   const work = path.join(inbox, `.rig-import-${randomBytes(8).toString("hex")}`);

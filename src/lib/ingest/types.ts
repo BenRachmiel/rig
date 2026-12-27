@@ -82,6 +82,19 @@ export interface AlbumEdits {
   /** Track ID -> title. */
   titles?: Record<string, string>;
   cover?: string;
+  /** Two tracks that trade places. */
+  swap?: [string, string];
+  /** Set by the server when a picture is uploaded, so that its address changes with it. */
+  uploaded?: number;
+}
+
+/** A file or folder in the inbox. */
+export interface InboxEntry {
+  name: string;
+  /** Relative to the inbox. */
+  path: string;
+  dir: boolean;
+  size: number;
 }
 
 export interface CoverOption {

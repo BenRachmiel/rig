@@ -1,5 +1,5 @@
 import { jsonBody, readJson } from "@/lib/read-json";
-import type { AlbumEdits, EditionOption, IngestView } from "@/lib/ingest/types";
+import type { AlbumEdits, EditionOption, InboxEntry, IngestView } from "@/lib/ingest/types";
 
 const API = "/api/ingest";
 
@@ -17,6 +17,14 @@ export const ingestApi = {
   find: (id: string, query?: string) => request<EditionOption[]>("/editions", "POST", { id, query }),
   pick: (id: string, edition: string) => request("/editions", "PUT", { id, edition }),
   /** Stage a folder with the names its files already give. */
-  fromFiles: (id: string) => request("/files", "POST", { id }),
+  fromFiles: (id: string) => request("/from-files", "POST", { id }),
+  uploadCover: async (id: string, image: File): Promise<IngestView> => {
+    const form = new FormData();
+    form.set("id", id);
+    form.set("image", image);
+    return readJson(await fetch(`${API}/cover`, { method: "POST", body: form }));
+  },
+  files: (dir: string) => request<InboxEntry[]>(`/files?dir=${encodeURIComponent(dir)}`, "GET"),
+  remove: (path: string) => request("/files", "DELETE", { path }),
   import: (revision: number, ids: string[]) => request("/import", "POST", { revision, ids }),
 };
