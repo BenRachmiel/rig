@@ -37,7 +37,7 @@ Downloading a track ahead to draw its waveform works in Chromium-based browsers 
 
 ![The library as a grid of album covers](docs/images/library.webp)
 
-Browse by date added, name or artist, open an artist's albums in place and play them from the cover, and edit tags, covers and folders in place. **Maintenance** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album. The count beside its button leaves out lyrics.
+Browse by date added, name or artist, open an artist's albums in place and play them from the cover, search by lyrics, genre and year, and edit tags, covers and folders in place. **Maintenance** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album. The count beside its button leaves out lyrics.
 
 Lyrics come from [LRCLIB](https://lrclib.net). You read what was found and untick what you don't want before anything is written. A track known to have no words is marked `[Instrumental]`, so it stops counting as a gap.
 
@@ -137,7 +137,7 @@ Rig has no sign-in of its own, so never expose it without a proxy in front. If y
 | `PREAMP_ADMIN_URL` | `http://localhost:4534` | Preamp admin API |
 | `PREAMP_URL` | `http://localhost:4533` | Preamp Subsonic API |
 | `MUSIC_DIR` | `/music` | Path to music library, writable |
-| `DATA_DIR` | `/data` | rig's database (`rig.db`): recommendations, artist matches and photos, About text. A `discover.json` from an older version is imported once |
+| `DATA_DIR` | `/data` | rig's database (`rig.db`): recommendations, artist matches and photos, About text, and the index of tags and lyrics that search uses. A `discover.json` from an older version is imported once |
 | `LISTENBRAINZ_TOKEN` | unset | ListenBrainz user token; required to refresh recommendations |
 | `INGEST_DIR` | `_slskd` | Folder in `MUSIC_DIR` where rips wait to be imported |
 | `LLM_URL` | unset | OpenAI-compatible API, including `/v1`, that plans imports |

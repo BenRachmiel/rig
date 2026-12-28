@@ -11,7 +11,7 @@ const READS = new Set(["GET", "HEAD", "OPTIONS"]);
 // Listeners get what is named here; anything else is for admins, so a new route starts out closed.
 /** What any active user may change: their own stars, plays and credentials. */
 const OWN = /^\/api\/(reverb|preamp\/credentials)(\/|$)/;
-const LISTENER_READS = /^\/api\/(reverb|library\/(about|browse|cover|tags|scan)|preamp\/(credentials|listening|playcounts|stats|scan|whoami))(\/|$)/;
+const LISTENER_READS = /^\/api\/(reverb|library\/(about|browse|cover|tags|scan|search)|preamp\/(credentials|listening|playcounts|stats|scan|whoami))(\/|$)/;
 const ADMIN_PAGES = /^\/(discover|ingest|library-maintenance)(\/|$)/;
 
 const needsAdmin = (method: string, path: string) =>

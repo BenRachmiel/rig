@@ -30,6 +30,12 @@ const MIGRATIONS = [
   CREATE INDEX release_group_artist ON release_group (artist_mbid);
   CREATE INDEX link_mbid ON link (mbid);
   `,
+  `
+  CREATE TABLE track (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, mtime REAL, size INTEGER);
+  CREATE VIRTUAL TABLE track_text USING fts5(
+    title, artist, album, albumartist, genre, year, lyrics, tokenize = 'unicode61 remove_diacritics 2'
+  );
+  `,
 ];
 
 // Kept on globalThis so every route bundle shares one connection
