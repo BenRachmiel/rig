@@ -10,20 +10,34 @@ const audio = (...channels: number[][]) => ({
 });
 
 describe("computePeaks", () => {
-  it("takes the loudest sample of every channel in each slice, relative to the loudest", () => {
-    const left = new Array<number>(960).fill(0);
-    const right = new Array<number>(960).fill(0);
-    left[0] = -0.5;
-    right[955] = 0.25;
-    const peaks = computePeaks(audio(left, right));
+  /** A track whose slices are each ten samples at one level. */
+  const levels = (of: (bar: number) => number) => Array.from({ length: 960 }, (_, i) => of(Math.floor(i / 10)));
+
+  it("stretches the average loudness of the slices over the track's own range", () => {
+    // Loud material throughout, differing by little, and one half a touch louder
+    const peaks = computePeaks(audio(levels((bar) => (bar < 48 ? 0.8 : 0.9))));
     expect(peaks).toHaveLength(96);
-    expect(peaks[0]).toBe(255);
-    expect(peaks[95]).toBe(128);
-    expect(peaks[50]).toBe(0);
+    expect(peaks[0]).toBe(20);
+    expect(peaks[95]).toBe(255);
   });
 
-  it("is flat for silence", () => {
+  it("is not moved by one stray loud sample", () => {
+    const data = levels((bar) => (bar < 48 ? 0.2 : 0.4));
+    data[0] = 1;
+    const peaks = computePeaks(audio(data));
+    expect(peaks[0]).toBeGreaterThan(peaks[1]);
+    expect(peaks[95]).toBeGreaterThan(200);
+  });
+
+  it("takes every channel into account", () => {
+    const peaks = computePeaks(audio(levels(() => 0), levels((bar) => (bar === 5 ? 0.5 : 0))));
+    expect(peaks[5]).toBe(255);
+    expect(peaks[6]).toBe(20);
+  });
+
+  it("is flat for silence and full for a track that never changes", () => {
     expect(computePeaks(audio([0, 0])).every((v) => v === 0)).toBe(true);
+    expect(computePeaks(audio(levels(() => 0.5))).every((v) => v === 255)).toBe(true);
   });
 });
 
