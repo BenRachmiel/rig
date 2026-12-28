@@ -536,7 +536,7 @@ export function IssueWizard({
               {currentIndex + 1} of {stepCount}
             </span>
             {resolved > 0 && (
-              <span className="text-green-600">({resolved} fixed)</span>
+              <span className="text-muted-foreground">({resolved} fixed)</span>
             )}
           </div>
           <Progress value={progressPct} />

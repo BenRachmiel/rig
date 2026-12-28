@@ -14,7 +14,7 @@ const SHELF_SIZE = 12;
 
 export default function Home() {
   return (
-    <div className="max-w-6xl mx-auto px-4 py-4 md:px-6 md:py-6 flex flex-col gap-8">
+    <div className="page flex flex-col gap-8">
       <Shelf title="Recently added" type="newest" />
       <Shelf title="Random picks" type="random" />
       <Link

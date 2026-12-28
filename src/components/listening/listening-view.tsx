@@ -29,7 +29,7 @@ export function ListeningView() {
   const result = loaded?.key === key ? loaded : null;
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+    <div className="page">
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Listening</h1>

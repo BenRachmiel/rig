@@ -97,7 +97,7 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
                 <Link
                   key={a.id}
                   href={`/library/${encodeURIComponent(a.name)}`}
-                  className="flex items-center justify-between rounded-lg border px-3 py-2 hover:bg-accent transition-colors"
+                  className="flex items-center justify-between border-b px-3 py-2 hover:bg-accent transition-colors"
                 >
                   <span className="text-sm truncate">{a.name}</span>
                   <span className="text-xs text-muted-foreground shrink-0 ml-2">
@@ -114,7 +114,7 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
                 <Link
                   key={a.id}
                   href={`/library-album/${encodeURIComponent(a.id)}`}
-                  className="flex items-center justify-between rounded-lg border px-3 py-2 hover:bg-accent transition-colors"
+                  className="flex items-center justify-between border-b px-3 py-2 hover:bg-accent transition-colors"
                 >
                   <div className="flex flex-col min-w-0">
                     <span className="text-sm truncate">{a.name}</span>
@@ -134,7 +134,7 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
                 <Link
                   key={s.id}
                   href={`/library-album/${encodeURIComponent(s.albumId)}`}
-                  className="flex items-center justify-between rounded-lg border px-3 py-2 hover:bg-accent transition-colors"
+                  className="flex items-center justify-between border-b px-3 py-2 hover:bg-accent transition-colors"
                 >
                   <div className="flex flex-col min-w-0">
                     <span className="text-sm truncate">{s.title}</span>
@@ -162,8 +162,8 @@ function ResultSection({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground uppercase tracking-wider">
+    <div className="flex flex-col">
+      <div className="flex items-center gap-1.5 border-b pb-1.5 text-xs text-muted-foreground uppercase tracking-wider">
         <Icon className="h-3 w-3" />
         {title}
       </div>

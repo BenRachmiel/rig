@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { reverbApi } from "@/lib/reverb-api";
 import { cn } from "@/lib/utils";
-import { gradientFor, initialOf } from "./wrapped-helpers";
+import { initialOf } from "./wrapped-helpers";
 
 interface Props {
   albumId: string;
@@ -13,11 +13,11 @@ interface Props {
   className?: string;
 }
 
-/** Album artwork over a generated gradient, which stays if the cover fails to load. Fills its parent's box. */
+/** Album artwork over a grey tile with an initial, which stays if the cover fails to load. Fills its parent's box. */
 export function CoverArt({ albumId, name, size = 256, className }: Props) {
   const [failed, setFailed] = useState(false);
   return (
-    <div className={cn("relative overflow-hidden", className)} style={{ background: gradientFor(name) }}>
+    <div className={cn("relative overflow-hidden bg-neutral-800", className)}>
       <span aria-hidden className="absolute inset-0 grid place-items-center text-3xl font-black text-white/70">
         {initialOf(name)}
       </span>

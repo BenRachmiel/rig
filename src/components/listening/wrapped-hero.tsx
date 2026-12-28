@@ -11,19 +11,13 @@ import { formatCount, hourBars, topGenres } from "./wrapped-helpers";
 /** From this many minutes the big number is set smaller so it still fits its card. */
 const HUGE = 100_000;
 
-/** A gradient between two chart colours, pulled toward black so white type stays readable in both themes. */
-const gradient = (from: number, to: number, angle = 145) =>
-  `linear-gradient(${angle}deg, color-mix(in oklab, var(--chart-${from}) 78%, black), color-mix(in oklab, var(--chart-${to}) 58%, black))`;
-
 function Card({
   index,
   className,
-  background,
   children,
 }: {
   index: number;
   className?: string;
-  background?: string;
   children: React.ReactNode;
 }) {
   const reduce = useReducedMotion();
@@ -32,9 +26,8 @@ function Card({
       initial={reduce ? false : { opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.55, delay: index * 0.07, ease: "easeOut" }}
-      style={{ background }}
       className={cn(
-        "relative isolate flex h-[26rem] w-[82%] max-w-80 shrink-0 snap-center flex-col justify-between overflow-hidden rounded-3xl p-5 text-white ring-1 ring-white/10",
+        "relative isolate flex bg-neutral-900 h-[26rem] w-[82%] max-w-80 shrink-0 snap-center flex-col justify-between overflow-hidden rounded-3xl p-5 text-white ring-1 ring-white/10",
         "lg:h-auto lg:w-auto lg:max-w-none lg:p-6",
         className,
       )}
@@ -116,8 +109,7 @@ export function WrappedHero({ stats }: { stats: ListeningStats }) {
         "lg:mx-0 lg:grid lg:auto-rows-[11rem] lg:grid-flow-dense lg:grid-cols-12 lg:overflow-visible lg:px-0 lg:pb-0",
       )}
     >
-      <Card index={i++} background={gradient(1, 5)} className="lg:col-span-5 lg:row-span-2">
-        <div aria-hidden className="absolute -right-20 -top-20 -z-10 size-72 rounded-full bg-white/25 blur-3xl" />
+      <Card index={i++} className="lg:col-span-5 lg:row-span-2">
         <Label>Time listened</Label>
         <div>
           <div
@@ -195,7 +187,7 @@ export function WrappedHero({ stats }: { stats: ListeningStats }) {
       )}
 
       {genreList[0] && (
-        <Card index={i++} background={gradient(3, 2, 160)} className="lg:col-span-3">
+        <Card index={i++} className="lg:col-span-3">
           <Label>Top genre</Label>
           <div>
             <h3 className="line-clamp-2 text-4xl font-black leading-none tracking-tight lg:text-3xl">{genreList[0].name}</h3>
@@ -214,7 +206,7 @@ export function WrappedHero({ stats }: { stats: ListeningStats }) {
       )}
 
       {hour !== null && (
-        <Card index={i++} background={gradient(2, 1, 200)} className="lg:col-span-3">
+        <Card index={i++} className="lg:col-span-3">
           <Label>Peak hour</Label>
           <div>
             <div className="text-6xl font-black leading-none tracking-tighter lg:text-5xl">{formatHour(hour)}</div>
@@ -233,7 +225,7 @@ export function WrappedHero({ stats }: { stats: ListeningStats }) {
       )}
 
       {topAlbums.length > 1 && (
-        <Card index={i++} background="oklch(0.17 0 0)" className="lg:col-span-6 lg:justify-center">
+        <Card index={i++} className="lg:col-span-6 lg:justify-center">
           <Label>Your albums</Label>
           <div className="grid grid-cols-3 gap-1.5 lg:grid-cols-6 lg:mt-3">
             {topAlbums.slice(0, 9).map((a) => (

@@ -1,19 +1,6 @@
 /** 12,480 */
 export const formatCount = (n: number) => Math.round(n).toLocaleString("en-US");
 
-/** A hue (0-359) that is always the same for the same name, so a missing cover keeps its colour. */
-export function hueOf(name: string): number {
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + ch.codePointAt(0)!) >>> 0;
-  return hash % 360;
-}
-
-/** Placeholder artwork: a gradient in the name's own hue. */
-export function gradientFor(name: string): string {
-  const hue = hueOf(name);
-  return `linear-gradient(135deg, oklch(0.62 0.19 ${hue}), oklch(0.38 0.15 ${(hue + 50) % 360}))`;
-}
-
 /** The first letter to show on placeholder artwork, skipping a leading "The ". */
 export function initialOf(name: string): string {
   const trimmed = name.trim().replace(/^the\s+/i, "");

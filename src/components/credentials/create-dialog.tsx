@@ -140,7 +140,7 @@ export function CreateCredentialDialog({ onCreated }: Props) {
                 </Button>
               </div>
             </div>
-            <div className="rounded-md bg-amber-500/10 border border-amber-500/20 px-3 py-2 text-xs text-amber-500">
+            <div className="rounded-md bg-muted border px-3 py-2 text-xs">
               This secret will not be shown again. Store it securely.
             </div>
             <div className="flex justify-end">
