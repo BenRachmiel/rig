@@ -2,14 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AudioLines, Pause, Play, SkipForward, X } from "lucide-react";
+import { Pause, Play, SkipForward, X } from "lucide-react";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
+import { LoadFailed } from "@/components/library/load-failed";
+import { RowMark } from "@/components/library/row-mark";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { CoverWash } from "@/components/library/cover-wash";
 import { PlayBar } from "@/components/library/play-bar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useReverbSession } from "@/contexts/reverb-session-context";
+import { sameAlbum, useReverbSession } from "@/contexts/reverb-session-context";
 import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { usePlayback } from "@/contexts/playback-context";
 import type { ShelfAlbum } from "@/lib/artist-albums";
@@ -46,6 +48,18 @@ export function AlbumPanel(props: PanelProps) {
 function InPage(props: PanelProps) {
   const box = useRef<HTMLDivElement>(null);
 
+  const close = useRef(props.onClose);
+  useEffect(() => { close.current = props.onClose; });
+
+  // Escape closes from anywhere on the page, not only while focus is inside
+  useEffect(() => {
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) close.current();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, []);
+
   // Once, on opening: the page must not be pulled back here when something in it changes
   useEffect(() => {
     const el = box.current!;
@@ -62,7 +76,6 @@ function InPage(props: PanelProps) {
     <div
       ref={box}
       tabIndex={-1}
-      onKeyDown={(e) => e.key === "Escape" && props.onClose()}
       className="relative isolate overflow-hidden rounded-lg border p-4 outline-none"
     >
       <CoverWash src={props.album.coverSrc} className="h-full" />
@@ -90,7 +103,7 @@ function NowPlaying() {
 
 function AlbumTracks({ album, counts, onClose, Title }: PanelProps & { Title: React.ElementType }) {
   const { indexed } = album;
-  const { loadAlbum } = useReverbSession();
+  const { loadAlbum, pending } = useReverbSession();
   const playing = usePlaybackStore((s) => s.song);
   const [songs, setSongs] = useState<SongID3[] | null>(null);
   const id = indexed?.id;
@@ -123,7 +136,7 @@ function AlbumTracks({ album, counts, onClose, Title }: PanelProps & { Title: Re
         <div className="flex-1 min-w-0">
           <Title className="text-lg font-semibold break-words">{album.name}</Title>
           {meta && <p className="font-mono text-xs uppercase text-muted-foreground">{meta}</p>}
-          <Link href={album.href} className="text-sm underline text-muted-foreground hover:text-foreground">
+          <Link href={album.href} className="text-sm underline text-muted-foreground hover:text-foreground pointer-coarse:inline-block pointer-coarse:py-2">
             Album page
           </Link>
         </div>
@@ -138,10 +151,7 @@ function AlbumTracks({ album, counts, onClose, Title }: PanelProps & { Title: Re
       {!indexed ? (
         <p className="text-sm text-muted-foreground">Not indexed yet, so it cannot be played from here.</p>
       ) : failed ? (
-        <p className="flex items-center gap-3 text-sm text-muted-foreground" role="alert">
-          Could not load the tracks.
-          <Button variant="outline" size="sm" onClick={() => { setFailed(false); setAttempt(attempt + 1); }}>Retry</Button>
-        </p>
+        <LoadFailed what="the tracks" onRetry={() => { setFailed(false); setAttempt(attempt + 1); }} />
       ) : !songs ? (
         <div className="flex flex-col gap-2" aria-busy>
           {Array.from({ length: Math.min(indexed.songCount, 8) }, (_, i) => <Skeleton key={i} className="h-8" />)}
@@ -158,7 +168,9 @@ function AlbumTracks({ album, counts, onClose, Title }: PanelProps & { Title: Re
                   className="flex w-full items-center gap-3 px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent aria-[current=true]:bg-accent"
                 >
                   <span className="w-6 shrink-0 font-mono text-muted-foreground">
-                    {current ? <AudioLines className="size-4" aria-label="Now playing" /> : song.track || index + 1}
+                    <RowMark current={current} pending={sameAlbum(pending, indexed) && pending?.startIndex === index}>
+                      {song.track || index + 1}
+                    </RowMark>
                   </span>
                   <span className="flex-1 min-w-0 break-words">{song.title}</span>
                   {most > 0 && <PlayBar plays={counts?.get(song.id) ?? 0} max={most} />}

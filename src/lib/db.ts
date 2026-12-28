@@ -4,10 +4,8 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { DATA_DIR } from "@/lib/env";
 
-/**
- * Anything that must outlive a rescan or a rename (queues, playlists, resume points) is to be kept by
- * preamp's song ids, never by path, folder name or `track.id`.
- */
+// Queues, playlists and resume points are to be kept by preamp's song ids, never by path or `track.id`.
+// What is filed by folder name (overrides, clusters, photos) does not follow a rename.
 /** Each entry upgrades the schema by one version. Never edit one that has shipped. */
 const MIGRATIONS = [
   `
@@ -21,8 +19,8 @@ const MIGRATIONS = [
   CREATE TABLE similar_list (mbid TEXT PRIMARY KEY);
   CREATE TABLE similar (mbid TEXT, position INTEGER, other TEXT, name TEXT, score REAL);
   CREATE TABLE similar_fetch (mbid TEXT PRIMARY KEY, at INTEGER);
-  CREATE TABLE top_albums (artist_mbid TEXT PRIMARY KEY, at INTEGER);
-  CREATE TABLE release_group (artist_mbid TEXT, position INTEGER, mbid TEXT, name TEXT, year TEXT, listens INTEGER);
+  CREATE TABLE top_album_fetch (artist_mbid TEXT PRIMARY KEY, at INTEGER);
+  CREATE TABLE top_album (artist_mbid TEXT, position INTEGER, mbid TEXT, name TEXT, year TEXT, listens INTEGER);
   CREATE TABLE photo (folder TEXT PRIMARY KEY, mbid TEXT, at INTEGER, hash TEXT);
   CREATE TABLE link_fetch (mbid TEXT PRIMARY KEY, at INTEGER);
   CREATE TABLE link (mbid TEXT, position INTEGER, type TEXT, url TEXT);
@@ -31,7 +29,7 @@ const MIGRATIONS = [
   CREATE INDEX cluster_member_cluster ON cluster_member (cluster);
   CREATE INDEX similar_mbid ON similar (mbid);
   CREATE INDEX similar_other ON similar (other);
-  CREATE INDEX release_group_artist ON release_group (artist_mbid);
+  CREATE INDEX top_album_artist ON top_album (artist_mbid);
   CREATE INDEX link_mbid ON link (mbid);
   `,
   `

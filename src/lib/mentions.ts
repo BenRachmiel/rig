@@ -1,18 +1,27 @@
 /** Finding the names of tracks and albums in running text, so that they can be played from it. */
-import type { AlbumName } from "@/contexts/reverb-session-context";
+import { sameAlbum, type AlbumName, type ReverbSession } from "@/contexts/reverb-session-context";
 import type { Track } from "@/lib/my-plays";
 
 export interface Mention {
   name: string;
   kind: "track" | "album";
   play: () => void;
+  /** On its way, having been asked for. */
+  pending?: boolean;
 }
 
 /** Everything by these names that can be played. */
-export function mentionsOf(albums: AlbumName[], tracks: Track[], loadAlbum: (artist: string, album: string, index?: number) => void): Mention[] {
+export function mentionsOf(albums: AlbumName[], tracks: Track[], { loadAlbum, pending }: Pick<ReverbSession, "loadAlbum" | "pending">): Mention[] {
+  const mention = (name: string, kind: Mention["kind"], album: AlbumName, index?: number) => ({
+    name,
+    kind,
+    // A link that says play never pauses
+    play: () => loadAlbum(album.artist, album.name, index, false),
+    pending: sameAlbum(pending, album) && pending?.startIndex === index,
+  });
   return [
-    ...albums.map(({ artist, name }) => ({ name, kind: "album" as const, play: () => loadAlbum(artist, name) })),
-    ...tracks.map((t) => ({ name: t.song.title, kind: "track" as const, play: () => loadAlbum(t.album.artist, t.album.name, t.index) })),
+    ...albums.map((album) => mention(album.name, "album", album)),
+    ...tracks.map((t) => mention(t.song.title, "track", t.album, t.index)),
   ];
 }
 

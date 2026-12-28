@@ -17,7 +17,7 @@ type Props = Omit<React.ComponentProps<typeof Button>, "onClick" | "children"> &
 /** Plays an album, and pauses it while it is on. */
 export function AlbumPlayButton({ album, title = album.name, text, className, ...props }: Props) {
   const { state, pending, loadAlbum } = useReverbSession();
-  const playing = usePlaybackStore((s) => s.isPlaying);
+  const playing = usePlaybackStore((s) => s.wantsPlay);
   const loading = sameAlbum(pending, album);
   const on = !loading && state.phase === "album" && sameAlbum(state.album, album) && playing;
   const Icon = loading ? Loader2 : on ? Pause : Play;

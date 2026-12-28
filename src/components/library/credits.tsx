@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useLoaded } from "@/hooks/use-loaded";
 import type { Credit } from "@/lib/about/credits";
@@ -22,7 +23,11 @@ export function Credits({ artist, album, renewed }: { artist: string; album: str
     },
     [artist, album, renewed],
   );
-  const credits = useLoaded(load).data?.credits;
+  const { data, error } = useLoaded(load);
+  const credits = data?.credits;
+  useEffect(() => {
+    if (error && renewed) toast.error("Could not update credits");
+  }, [error, renewed]);
   const [all, setAll] = useState(false);
   if (!credits?.length) return null;
 

@@ -12,22 +12,25 @@ export interface AlbumName {
   name: string;
 }
 
+/** An album on its way, and the track of it that was chosen, if one was. */
+type Pending = AlbumName & { startIndex?: number };
+
 /** Tags and preamp need not agree on case. */
 export const sameAlbum = (a: AlbumName | null | undefined, b: AlbumName) =>
   !!a && a.artist.toLowerCase() === b.artist.toLowerCase() && a.name.toLowerCase() === b.name.toLowerCase();
 
-interface ReverbSession {
+export interface ReverbSession {
   state: ReverbState;
   dispatch: (action: ReverbAction) => void;
   /** Leave the clip for its album. */
   commit: () => void;
   /**
-   * Play a named album, replacing whatever is on. Asked for what is on already, it pauses or resumes:
-   * with no `startIndex` the album, else that track of it.
+   * Play a named album, replacing whatever is on. Asked for what is on already (with no `startIndex`
+   * the album, else that track of it), it pauses or resumes; without `toggle` it never pauses.
    */
-  loadAlbum: (artist: string, album: string, startIndex?: number) => void;
+  loadAlbum: (artist: string, album: string, startIndex?: number, toggle?: boolean) => void;
   /** The album being fetched to be played. */
-  pending: AlbumName | null;
+  pending: Pending | null;
   /** Repeat the load that ended in `state.error`. */
   retry: () => void;
   /** Stop and forget the session. */
@@ -48,22 +51,40 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
   const sessionRef = useRef(0);
   /** The album asked for by name, or null when albums come from clips. */
   const directLoadRef = useRef<{ artist: string; album: string; startIndex?: number } | null>(null);
-  const [pending, setPending] = useState<AlbumName | null>(null);
-  const pendingRef = useRef<AlbumName | null>(null);
-  const setLoading = useCallback((album: AlbumName | null) => {
+  const [pending, setPending] = useState<Pending | null>(null);
+  const pendingRef = useRef<Pending | null>(null);
+  const setLoading = useCallback((album: Pending | null) => {
     pendingRef.current = album;
     setPending(album);
   }, []);
+  /** Bumped for each album asked for by name, so that only the last one lands. */
+  const loadRef = useRef(0);
+  /** The album that was on plays while the next loads. */
+  const keptRef = useRef(false);
+  /** What became of that album meanwhile: paused by the listener, or finished. */
+  const pausedRef = useRef(false);
+  const endedRef = useRef(false);
+  const cancelLoad = useCallback(() => {
+    ++loadRef.current;
+    keptRef.current = false;
+    setLoading(null);
+  }, [setLoading]);
   const onReverb = usePathname().startsWith("/reverb");
 
-  const { setCallbacks, clearCallbacks, stop, playAlbumTrack, pause, resume, isPlaying } = engine;
+  const { setCallbacks, clearCallbacks, stop, playAlbumTrack, pause, resume, wantsPlay, pauseRequested } = engine;
+
+  // Only a change while something is loading counts: picking an album while paused asks to play
+  useEffect(() => {
+    if (pendingRef.current) pausedRef.current = pauseRequested;
+  }, [pauseRequested]);
 
   const end = useCallback(() => {
     ++sessionRef.current;
-    setLoading(null);
+    cancelLoad();
+    pausedRef.current = false;
     stop();
     dispatch({ type: "RESET" });
-  }, [stop, setLoading]);
+  }, [stop, cancelLoad]);
 
   // Clips are auditions, heard on the Reverb screen only. An album that was chosen carries on.
   useEffect(() => {
@@ -79,60 +100,76 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
       onCrossfadeStart: () => dispatch({ type: "SKIP" }),
       onAlbumTrackChange: (index) => dispatch({ type: "TRACK_CHANGE", index }),
       // A finished album just ends, unless the next is on its way; clips start when asked for
-      onAlbumEnd: () => { if (!pendingRef.current) end(); },
+      onAlbumEnd: () => {
+        if (pendingRef.current) endedRef.current = true;
+        else end();
+      },
     });
     return clearCallbacks;
   }, [setCallbacks, clearCallbacks, end]);
 
   const commit = useCallback(() => {
-    setLoading(null);
+    cancelLoad();
     stop();
     directLoadRef.current = null;
     dispatch({ type: "COMMIT" });
-  }, [stop, setLoading]);
+  }, [stop, cancelLoad]);
 
-  const loadAlbum = useCallback((artist: string, album: string, startIndex?: number) => {
-    const wanted = { artist, name: album };
+  const loadAlbum = useCallback((artist: string, album: string, startIndex?: number, toggle = true) => {
+    const wanted = { artist, name: album, startIndex };
     if (state.phase === "album" && sameAlbum(state.album, wanted)) {
       // Back to what is on: whatever else was on its way is no longer wanted
-      if (pendingRef.current) {
-        ++sessionRef.current;
-        setLoading(null);
-      }
+      if (pendingRef.current) cancelLoad();
       if (startIndex !== undefined && startIndex !== state.albumTrackIndex) playAlbumTrack(startIndex);
-      else if (isPlaying) pause();
-      else resume();
+      else if (!wantsPlay) resume();
+      else if (toggle) pause();
       return;
     }
-    if (sameAlbum(pendingRef.current, wanted)) return;
+    // Asked for again while loading; a track of it chosen meanwhile starts over, to begin there
+    if (sameAlbum(pendingRef.current, wanted) && startIndex === undefined) return;
 
-    const session = ++sessionRef.current;
-    // An album that is on plays until the new one can, so that there is no silence in between
+    const load = ++loadRef.current;
+    // An album that is on plays until the next one can, so that there is no silence in between
     const keep = state.phase === "album";
+    keptRef.current = keep;
+    pausedRef.current = false;
+    endedRef.current = false;
     if (!keep) {
+      ++sessionRef.current;
       stop();
       directLoadRef.current = { artist, album, startIndex };
       dispatch({ type: "DIRECT_ALBUM_LOADING" });
     }
     setLoading(wanted);
-    const fail = (text: string) => {
-      if (keep) toast.error(text, { id: "playback" });
-      else dispatch({ type: "ERROR", message: text });
+
+    const fail = (reason: string) => {
+      const text = `Could not play "${album}": ${reason}`;
+      if (!keep) return dispatch({ type: "ERROR", message: text });
+      toast.error(text, { id: "playback" });
+      // Nothing is left of what was on
+      if (endedRef.current) end();
     };
     reverbApi.findAlbum(artist, album).then(
       (found) => {
-        if (sessionRef.current !== session) return;
+        if (loadRef.current !== load) return;
+        keptRef.current = false;
         setLoading(null);
         if (found) dispatch({ type: "DIRECT_ALBUM", album: found, startIndex });
-        else fail(`Album "${album}" by "${artist}" not found`);
+        else fail(`not found by "${artist}"`);
       },
       (e) => {
-        if (sessionRef.current !== session) return;
+        if (loadRef.current !== load) return;
+        keptRef.current = false;
         setLoading(null);
         fail(message(e, "Failed to load album"));
       },
     );
-  }, [stop, playAlbumTrack, pause, resume, isPlaying, setLoading, state.phase, state.album, state.albumTrackIndex]);
+  }, [stop, end, cancelLoad, playAlbumTrack, pause, resume, wantsPlay, setLoading, state.phase, state.album, state.albumTrackIndex]);
+
+  // Leaving the album that was kept on (back to clips) also drops the one that was to follow it
+  useEffect(() => {
+    if (keptRef.current && state.phase !== "album") cancelLoad();
+  }, [state.phase, cancelLoad]);
 
   const fetchPool = useCallback(async () => {
     const session = sessionRef.current;
@@ -180,7 +217,10 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
   }, [state.phase]);
 
   useEffect(() => {
-    if (state.phase === "album" && state.album) engine.playAlbum(state.album.song, state.albumTrackIndex);
+    if (state.phase === "album" && state.album) {
+      engine.playAlbum(state.album.song, state.albumTrackIndex, pausedRef.current);
+      pausedRef.current = false;
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.album]);
 

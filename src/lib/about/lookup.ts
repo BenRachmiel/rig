@@ -50,11 +50,16 @@ interface ReleaseGroup {
 /** MusicBrainz writes typographic quotes and dashes where files have the plain ones. */
 const plain = (s: string) => s.replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"').replace(/[‐-―−]/g, "-");
 
-/** A name without the edition in brackets after it: "(Deluxe) [Remastered]" and the like. */
-export const withoutEdition = (name: string) => name.replace(/(\s*[([][^)\]]*[)\]])+\s*$/, "") || name;
+/**
+ * A name without the edition in brackets after it: "(Deluxe) [Remastered]" and the like. Other
+ * brackets stay, as they can tell albums apart: "Weezer (Green Album)".
+ */
+const EDITION = /(\s*[([][^)\]]*\b(deluxe|remaster(ed)?|expanded|anniversary|edition|bonus|version|reissue)\b[^)\]]*[)\]])+\s*$/i;
+export const withoutEdition = (name: string) => name.replace(EDITION, "") || name;
 
 /** Library names are folder names, which drop some characters, so both sides are compared as folders. */
-export const same = (name: string, folder: string) => cleanFilename(plain(name)).toLowerCase() === plain(folder).toLowerCase();
+const key = (name: string) => cleanFilename(plain(name)).toLowerCase();
+export const same = (name: string, folder: string) => key(name) === key(folder);
 const isArtist = (artist: Named, folder: string) =>
   [artist, ...(artist.aliases ?? [])].some((a) => same(a.name, folder));
 

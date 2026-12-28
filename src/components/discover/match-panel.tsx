@@ -9,7 +9,6 @@ import { parseMbid } from "@/components/discover/helpers";
 import { discoverApi } from "@/lib/discover-api";
 import type { ArtistCandidate } from "@/lib/discover/artist-search";
 
-
 /** Pick the MusicBrainz artist a library folder really is: search by name, or paste an ID or URL. */
 export function MatchPanel({ artist, onMatched }: { artist: string; onMatched: () => void }) {
   const [candidates, setCandidates] = useState<ArtistCandidate[] | null>(null);

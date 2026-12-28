@@ -33,8 +33,10 @@ export function creditsFor(database: DatabaseSync, releaseGroup: string): Credit
   return [...people.values()];
 }
 
-export function saveMatch(database: DatabaseSync, artist: string, album: string, releaseGroup: string) {
-  database.prepare("INSERT OR REPLACE INTO album_match VALUES (?, ?, ?)").run(artist, album, releaseGroup);
+/** Which release an album folder is, or that it is none known. */
+export function saveMatch(database: DatabaseSync, artist: string, album: string, releaseGroup: string | null) {
+  if (releaseGroup) database.prepare("INSERT OR REPLACE INTO album_match VALUES (?, ?, ?)").run(artist, album, releaseGroup);
+  else database.prepare("DELETE FROM album_match WHERE artist = ? AND album = ?").run(artist, album);
 }
 
 export function saveTies(database: DatabaseSync, artist: string, { connections, releases }: Ties) {

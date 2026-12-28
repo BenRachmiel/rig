@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Play } from "lucide-react";
+import { Loader2, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Answer as Kept } from "@/lib/about/cache";
 import type { About as Known } from "@/lib/about/lookup";
@@ -32,7 +32,7 @@ function Story({ text, mentions }: { text: string; mentions: Mention[] }) {
   return findMentions(text, mentions).map((piece, i) =>
     typeof piece === "string" ? piece : (
       <button key={i} onClick={piece.mention.play} className="underline decoration-primary/50 underline-offset-4 hover:decoration-primary" aria-label={`Play ${piece.text}`}>
-        <Play className="mr-0.5 inline size-2.5 fill-current" />
+        {piece.mention.pending ? <Loader2 className="mr-0.5 inline size-2.5 animate-spin" /> : <Play className="mr-0.5 inline size-2.5 fill-current" />}
         {piece.text}
       </button>
     ),
@@ -94,6 +94,8 @@ export function About({ artist, album, mentions = [], onRenewed }: {
       className="h-auto p-0 text-xs text-muted-foreground underline pointer-coarse:min-h-11"
       title={answer ? status(answer, answer.now) : undefined}
       disabled={busy}
+      // So that keyboard focus stays on it while it works
+      focusableWhenDisabled
       onClick={retry}
     >
       {busy ? "Updating…" : label}
@@ -125,7 +127,8 @@ export function About({ artist, album, mentions = [], onRenewed }: {
           </span>
         )}
         {links.map((l) => <span key={l.url}>{link(l.url, l.label)}</span>)}
-        {answer?.failed && <span role="status">{status(answer, answer.now)}</span>}
+        {answer && failed && <span role="status">Update failed.</span>}
+        {answer?.failed && !failed && <span role="status">{status(answer, answer.now)}</span>}
         {!answer && <span role="status">Could not look up more about this.</span>}
         {update(answer ? "Update" : "Retry")}
       </p>

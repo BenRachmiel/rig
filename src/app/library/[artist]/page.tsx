@@ -3,6 +3,7 @@
 import { Suspense, use, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { About } from "@/components/library/about";
+import { LoadFailed } from "@/components/library/load-failed";
 import { Connections } from "@/components/library/connections";
 import { useConnections } from "@/hooks/use-connections";
 import { AlbumPanel } from "@/components/library/album-panel";
@@ -45,14 +46,25 @@ export default function ArtistPage({ params }: { params: Promise<{ artist: strin
 function Artist({ name }: { name: string }) {
   const [artist, setArtist] = useState<Awaited<ReturnType<typeof loadArtist>> | null>(null);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const open = useSearchParams().get(OPEN_PARAM);
 
   useEffect(() => {
     loadArtist(name)
       .then(setArtist)
-      .catch(reportError("Could not load albums"))
+      .catch((e) => {
+        setFailed(true);
+        reportError("Could not load albums")(e);
+      })
       .finally(() => setLoading(false));
-  }, [name]);
+  }, [name, attempt]);
+
+  const reload = () => {
+    setFailed(false);
+    setLoading(true);
+    setAttempt((n) => n + 1);
+  };
 
   const albums = artist?.albums ?? NO_ALBUMS;
   const songs = useTracks(albums);
@@ -60,11 +72,11 @@ function Artist({ name }: { name: string }) {
   const [renewed, setRenewed] = useState(0);
   const onRenewed = useCallback(() => setRenewed((n) => n + 1), []);
   const ties = useConnections(name, renewed);
-  const { loadAlbum } = useReverbSession();
+  const session = useReverbSession();
   const plays = new Map(
     counts && albums.map((a) => [a.name, playsOf(songs.filter((t) => t.album.id === a.indexed?.id).map((t) => t.song), counts)]),
   );
-  const mentions = mentionsOf(albums.flatMap((a) => a.indexed ?? []), songs, loadAlbum);
+  const mentions = mentionsOf(albums.flatMap((a) => a.indexed ?? []), songs, session);
   const opened = albums.find((a) => a.name === open);
   const tracks = albums.reduce((sum, a) => sum + (a.indexed?.songCount ?? 0), 0);
 
@@ -90,7 +102,7 @@ function Artist({ name }: { name: string }) {
         <div className="min-w-0">
           <h1 className="text-4xl md:text-6xl font-bold tracking-tight break-words">{name}</h1>
           <p className="font-mono text-xs uppercase text-muted-foreground">
-            {albums.length} album{albums.length !== 1 ? "s" : ""}
+            {!failed && `${albums.length} album${albums.length !== 1 ? "s" : ""}`}
             {tracks > 0 && ` · ${tracks} track${tracks !== 1 ? "s" : ""}`}
           </p>
         </div>
@@ -120,6 +132,8 @@ function Artist({ name }: { name: string }) {
             <Skeleton key={i} className="aspect-square rounded-md" />
           ))}
         </div>
+      ) : failed ? (
+        <LoadFailed what="the albums" onRetry={reload} />
       ) : (
         <AlbumShelf
           title="Albums"

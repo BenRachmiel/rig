@@ -103,7 +103,7 @@ export function AlbumHero({
   );
 
   const seconds = tracks.reduce((sum, t) => sum + (t.tags?.duration ?? 0), 0);
-  const meta = [initialYear, initialGenre, `${tracks.length} track${tracks.length !== 1 ? "s" : ""}`, seconds > 0 && formatTime(seconds)]
+  const meta = [initialYear, initialGenre, tracks.length > 0 && `${tracks.length} track${tracks.length !== 1 ? "s" : ""}`, seconds > 0 && formatTime(seconds)]
     .filter(Boolean)
     .join(" · ");
 

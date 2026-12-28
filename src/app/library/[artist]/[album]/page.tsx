@@ -22,14 +22,14 @@ import { libraryHref } from "@/lib/album-path";
 import { About } from "@/components/library/about";
 import { AlbumNeighbours } from "@/components/library/album-neighbours";
 import { AlbumShelf } from "@/components/library/album-shelf";
+import { LoadFailed } from "@/components/library/load-failed";
 import { Credits } from "@/components/library/credits";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useLoaded } from "@/hooks/use-loaded";
 import { useArtistAlbums, useTracks } from "@/hooks/use-tracks";
 import { formatListenTime } from "@/lib/listening-format";
 import { mentionsOf } from "@/lib/mentions";
-import { placeOf } from "@/lib/my-plays";
-import { loadPlays, summarise } from "@/lib/my-plays";
+import { loadPlays, placeOf, summarise } from "@/lib/my-plays";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryEntry, TagData } from "@/types/api";
@@ -68,12 +68,12 @@ export default function AlbumPage({
   const others = artistAlbums.filter((a) => a.name !== albumName);
   const songs = useTracks(useMemo(() => artistAlbums.filter((a) => a.name === albumName), [artistAlbums, albumName]));
   const counts = useLoaded(loadPlays).data;
-  const { loadAlbum } = useReverbSession();
+  const session = useReverbSession();
   const listened = counts && summarise(songs, counts);
   const plays = new Map(songs.map((t) => [placeOf(t.song.disc, t.song.track, t.song.title), counts?.get(t.song.id) ?? 0]));
   const [renewed, setRenewed] = useState(0);
   const onRenewed = useCallback(() => setRenewed((n) => n + 1), []);
-  const mentions = mentionsOf(others.flatMap((a) => a.indexed ?? []), songs, loadAlbum);
+  const mentions = mentionsOf(others.flatMap((a) => a.indexed ?? []), songs, session);
 
   const [tracks, setTracks] = useState<TrackWithTags[]>([]);
   const [loading, setLoading] = useState(true);
@@ -96,8 +96,10 @@ export default function AlbumPage({
     changes: ReturnType<typeof artistChanges>;
   } | null>(null);
 
+  const [failed, setFailed] = useState(false);
   const loadTracks = useCallback(async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const { entries } = await libraryApi.browse(basePath);
       const files = entries.filter((e) => e.type === "file");
@@ -124,6 +126,7 @@ export default function AlbumPage({
         setInitialYear(firstTags.year != null ? String(firstTags.year) : "");
       }
     } catch (e) {
+      setFailed(true);
       reportError("Could not load the album")(e);
     } finally {
       setLoading(false);
@@ -358,6 +361,8 @@ export default function AlbumPage({
             </div>
           ))}
         </div>
+      ) : failed && tracks.length === 0 ? (
+        <LoadFailed what="the tracks" onRetry={loadTracks} />
       ) : tracks.length === 0 ? (
         <div className="rounded-lg border p-8 text-center text-muted-foreground">
           No audio files found

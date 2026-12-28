@@ -15,7 +15,7 @@ export const GET = route(async (request: NextRequest) => {
   // The entry says when the rows were read
   await cached<boolean>(
     db(),
-    () => ["connections", artist, mbid, ""],
+    () => ["connections", mbid],
     () =>
       failAs(502, async () => {
         saveTies(db(), mbid, await tiesOf(mbid));

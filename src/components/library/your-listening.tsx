@@ -1,8 +1,8 @@
 "use client";
 
-import { AudioLines } from "lucide-react";
+import { RowMark } from "@/components/library/row-mark";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
-import { useReverbSession } from "@/contexts/reverb-session-context";
+import { sameAlbum, useReverbSession } from "@/contexts/reverb-session-context";
 import { useLoaded } from "@/hooks/use-loaded";
 import { loadMonthlyPlays, playsOf, summarise, type Track } from "@/lib/my-plays";
 import type { PlayCounts } from "@/lib/stats/query";
@@ -13,7 +13,7 @@ const monthName = (key: string, month: "narrow" | "long") =>
 
 /** Your history with an artist. Nothing until you have played them, or where preamp cannot say. */
 export function YourListening({ tracks, total }: { tracks: Track[]; total?: PlayCounts }) {
-  const { loadAlbum } = useReverbSession();
+  const { loadAlbum, pending } = useReverbSession();
   const months = useLoaded(loadMonthlyPlays).data;
   const playing = usePlaybackStore((s) => s.song?.id);
   if (!total) return null;
@@ -53,7 +53,7 @@ export function YourListening({ tracks, total }: { tracks: Track[]; total?: Play
               className="flex w-full items-center gap-3 px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent aria-[current=true]:bg-accent"
             >
               <span className="w-5 font-mono text-muted-foreground">
-                {playing === t.song.id ? <AudioLines className="size-4" aria-label="Now playing" /> : i + 1}
+                <RowMark current={playing === t.song.id} pending={sameAlbum(pending, t.album) && pending?.startIndex === t.index}>{i + 1}</RowMark>
               </span>
               {/* The album under the title on a phone, beside it where there is room */}
               <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">

@@ -9,7 +9,8 @@ export function useLoaded<T>(load: () => Promise<T>) {
       .then((data) => current && setState({ data }))
       .catch((e: Error) => {
         console.warn("not loaded", e);
-        if (current) setState({ error: e.message });
+        // What was loaded before is still better than nothing
+        if (current) setState((was) => ({ data: was.data, error: e.message }));
       });
     return () => {
       current = false;

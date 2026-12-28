@@ -18,7 +18,8 @@ const engine = {
   stop: vi.fn(),
   pause: vi.fn(),
   resume: vi.fn(),
-  isPlaying: true,
+  wantsPlay: true,
+  pauseRequested: false,
   setCallbacks: (c: AudioEngineCallbacks) => { callbacks = c; },
   clearCallbacks: () => {},
 };
@@ -85,6 +86,65 @@ describe("ReverbSessionProvider", () => {
     expect(session).toMatchObject({ pending: { artist: "A", name: "Y" }, state: { phase: "album" } });
     await act(async () => finish({ name: "Y", artist: "A", song: songs } as never));
     expect(session).toMatchObject({ pending: null, state: { album: { name: "Y" } } });
+  });
+
+  it("starts at a track chosen while its album is loading", async () => {
+    path = "/library";
+    render();
+    const find = vi.spyOn(reverbApi, "findAlbum").mockReturnValue(new Promise(() => {}));
+    act(() => session.loadAlbum("A", "X"));
+    act(() => session.loadAlbum("A", "X"));
+    expect(find).toHaveBeenCalledTimes(1);
+    find.mockResolvedValue({ name: "X", artist: "A", song: songs } as never);
+    await act(async () => session.loadAlbum("A", "X", 2));
+    expect(session.state).toMatchObject({ phase: "album", albumTrackIndex: 2 });
+  });
+
+  /** An album on, and another on its way. */
+  async function switching() {
+    const find = vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ name: "X", artist: "A", song: songs } as never);
+    await act(async () => session.loadAlbum("A", "X"));
+    let finish!: (a: never) => void;
+    let fail!: (e: Error) => void;
+    find.mockReturnValue(new Promise((ok, no) => { finish = ok; fail = no; }));
+    act(() => session.loadAlbum("A", "Y"));
+    const y = { name: "Y", artist: "A", song: songs } as never;
+    return { arrive: () => act(async () => finish(y)), fail: () => act(async () => fail(new Error("down"))) };
+  }
+
+  it("starts the next album paused when pause was pressed while it loaded", async () => {
+    const next = await switching();
+    engine.pauseRequested = true;
+    render();
+    await next.arrive();
+    expect(engine.playAlbum).toHaveBeenLastCalledWith(songs, 0, true);
+    engine.pauseRequested = false;
+  });
+
+  it("drops the next album on going back to clips", async () => {
+    await act(async () => session.dispatch({ type: "RESTART" }));
+    const next = await switching();
+    act(() => session.dispatch({ type: "ABANDON_ALBUM" }));
+    await next.arrive();
+    expect(session.pending).toBeNull();
+    expect(session.state.phase).not.toBe("album");
+  });
+
+  it("ends the session when the next album fails after the last one finished", async () => {
+    path = "/library";
+    render();
+    const next = await switching();
+    act(() => callbacks.onAlbumEnd());
+    await next.fail();
+    expect(session.state.phase).toBe("idle");
+    expect(toastError).toHaveBeenCalledWith('Could not play "Y": down', expect.anything());
+  });
+
+  it("never pauses for a link that says play", async () => {
+    vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ name: "X", artist: "A", song: songs } as never);
+    await act(async () => session.loadAlbum("A", "X"));
+    act(() => session.loadAlbum("A", "X", 0, false));
+    expect(engine.pause).not.toHaveBeenCalled();
   });
 
   it("says why an album started away from Reverb did not play", async () => {

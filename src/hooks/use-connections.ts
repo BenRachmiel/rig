@@ -1,4 +1,5 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
+import { toast } from "sonner";
 import { useLoaded } from "@/hooks/use-loaded";
 import type { Connection, Release } from "@/lib/about/connections";
 import { readJson } from "@/lib/read-json";
@@ -14,5 +15,9 @@ export function useConnections(artist: string, renewed: number) {
     },
     [artist, renewed],
   );
-  return useLoaded(load).data;
+  const { data, error } = useLoaded(load);
+  useEffect(() => {
+    if (error && renewed) toast.error("Could not update connections");
+  }, [error, renewed]);
+  return data;
 }

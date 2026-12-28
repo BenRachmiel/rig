@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import { ArticleError, findAlbum, findArtist } from "./artist";
 import { cached } from "./cache";
+import { saveMatch } from "./rows";
 import { ApiError, failAs } from "@/lib/api-error";
 import { db } from "@/lib/db";
 import { mbidOf } from "@/lib/discover/crawl";
@@ -31,8 +32,9 @@ export async function matchOf(artist: string, album: string | null) {
     return { mbid: found?.mbid, state, albums };
   } catch (e) {
     const cause = e instanceof Error ? e.cause : undefined;
-    if (!(cause instanceof Error && cause.name === "ArticleError")) throw e;
-    return { mbid: (cause as ArticleError).found.mbid, state: await getState(), albums: await folders(artist) };
+    if (!(cause instanceof ArticleError)) throw e;
+    if (album) saveMatch(db(), artist, album, cause.found.mbid);
+    return { mbid: cause.found.mbid, state: await getState(), albums: await folders(artist) };
   }
 }
 
@@ -48,5 +50,6 @@ export async function aboutOf(artist: string, album: string | null, { refresh = 
     (renewal) => failAs(502, () => (album ? findAlbum(artist, album, { renewal }) : findArtist(artist, albums, { renewal }))),
     { refresh },
   );
+  if (album) saveMatch(db(), artist, album, answer.found?.mbid ?? null);
   return { ...answer, state, albums };
 }

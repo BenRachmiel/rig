@@ -87,9 +87,9 @@ const TABLES: Table[] = [
     rows: (s) => each(s.graph, (list, m) => list.map((r, i) => [m, i, r.artist_mbid, r.name, r.score])),
   },
   { name: "similar_fetch", columns: ["mbid", "at"], rows: (s) => each(s.fetched, (at, m) => [[m, at]]) },
-  { name: "top_albums", columns: ["artist_mbid", "at"], rows: (s) => each(s.albums, (a, m) => [[m, a.at]]) },
+  { name: "top_album_fetch", columns: ["artist_mbid", "at"], rows: (s) => each(s.albums, (a, m) => [[m, a.at]]) },
   {
-    name: "release_group",
+    name: "top_album",
     columns: ["artist_mbid", "position", "mbid", "name", "year", "listens"],
     rows: (s) => each(s.albums, (a, m) => a.items.map((r, i) => [m, i, r.mbid, r.name, r.year, r.listens])),
   },
@@ -130,10 +130,10 @@ export function loadState(database: DatabaseSync): State {
     state.graph[r.mbid].push({ artist_mbid: r.other, name: r.name, score: r.score });
   }
   for (const r of all<{ mbid: string; at: number }>("SELECT * FROM similar_fetch")) state.fetched[r.mbid] = r.at;
-  for (const r of all<{ artist_mbid: string; at: number }>("SELECT * FROM top_albums")) {
+  for (const r of all<{ artist_mbid: string; at: number }>("SELECT * FROM top_album_fetch")) {
     state.albums[r.artist_mbid] = { at: r.at, items: [] };
   }
-  for (const r of all<TopAlbum & { artist_mbid: string }>("SELECT * FROM release_group ORDER BY artist_mbid, position")) {
+  for (const r of all<TopAlbum & { artist_mbid: string }>("SELECT * FROM top_album ORDER BY artist_mbid, position")) {
     state.albums[r.artist_mbid].items.push({ mbid: r.mbid, name: r.name, year: r.year, listens: r.listens });
   }
   for (const r of all<{ folder: string; mbid: string; at: number; hash: string | null }>("SELECT * FROM photo")) {

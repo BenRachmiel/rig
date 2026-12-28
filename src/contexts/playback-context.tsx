@@ -17,7 +17,7 @@ const noopCallbacks: AudioEngineCallbacks = {
 
 export interface PlaybackContextValue {
   playClip: (clip: Clip, quick?: boolean) => Promise<void>;
-  playAlbum: (songs: SongID3[], startIndex: number) => Promise<void>;
+  playAlbum: (songs: SongID3[], startIndex: number, paused?: boolean) => Promise<void>;
   playAlbumTrack: (index: number) => Promise<void>;
   nextTrack: () => Promise<void>;
   previousTrack: () => Promise<void>;
@@ -28,6 +28,10 @@ export interface PlaybackContextValue {
   /** The album track that is on, or null. */
   song: SongID3 | null;
   isPlaying: boolean;
+  /** Sounding, or about to. */
+  wantsPlay: boolean;
+  /** Pause was asked for and nothing has asked to play since. */
+  pauseRequested: boolean;
   isBuffering: boolean;
   isNormalizing: boolean;
   isStalled: boolean;
@@ -65,7 +69,10 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
 
   // Clips stop on leaving Reverb, so only albums have a song to show
   const song = engine.nowPlaying?.kind === "track" ? engine.nowPlaying.song : null;
-  useEffect(() => { usePlaybackStore.setState({ song, isPlaying: engine.isPlaying }); }, [song, engine.isPlaying]);
+  useEffect(
+    () => { usePlaybackStore.setState({ song, isPlaying: engine.isPlaying, wantsPlay: engine.wantsPlay }); },
+    [song, engine.isPlaying, engine.wantsPlay],
+  );
   useEffect(() => { bufferTrack(song); }, [song]);
 
   // Memoize stable methods (identity doesn't change between renders)
@@ -92,6 +99,8 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     ...methods,
     song,
     isPlaying: engine.isPlaying,
+    wantsPlay: engine.wantsPlay,
+    pauseRequested: engine.pauseRequested,
     isBuffering: engine.isBuffering,
     isNormalizing: engine.isNormalizing,
     isStalled: engine.isStalled,
@@ -102,7 +111,7 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     albumTrackIndex: engine.albumTrackIndex,
     analyserNode: engine.analyserNode,
     normalizationEnabled: engine.normalizationEnabled,
-  }), [methods, song, engine.isPlaying, engine.isBuffering, engine.isNormalizing,
+  }), [methods, song, engine.isPlaying, engine.wantsPlay, engine.pauseRequested, engine.isBuffering, engine.isNormalizing,
        engine.isStalled, engine.buffered, engine.nextReady,
        engine.progress, engine.position, engine.albumTrackIndex, engine.analyserNode,
        engine.normalizationEnabled]);
