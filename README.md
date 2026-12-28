@@ -9,7 +9,7 @@
 [![CI](https://github.com/BenRachmiel/rig/actions/workflows/ci.yaml/badge.svg)](https://github.com/BenRachmiel/rig/actions/workflows/ci.yaml)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 
-<img src="docs/images/reverb.webp" alt="Reverb playing an album: cover art above an oscilloscope, with synced lyrics scrolling beside them">
+<img src="docs/images/home.webp" alt="The home page: a ridgeline with a play button that opens Reverb, a line summing up the week's listening, and recently played albums">
 
 </div>
 
@@ -21,19 +21,23 @@ Rig is the web interface for [Preamp](https://github.com/BenRachmiel/preamp), a 
 
 ### Reverb: listen without knowing
 
-Blind music discovery. Anonymous 30-second clips from your own library: skip, go back, or commit and play the whole album. A Joy Division-style oscilloscope, the cover art, or both move with the sound, and synced lyrics come in several layouts.
+Blind music discovery. Anonymous 30-second clips from your own library: skip, go back, or commit and play the whole album. A Joy Division-style oscilloscope moves with the sound, or choose the cover art, or both. Synced lyrics come in several layouts, and an album's seek bar is the track's waveform.
+
+Downloading a track ahead to draw its waveform works in Chromium-based browsers only.
+
+![Reverb playing an album: an oscilloscope above the track's waveform and controls, with synced lyrics scrolling beside them](docs/images/reverb.webp)
 
 <p align="center">
   <img src="docs/images/clip-mobile.webp" width="280" alt="An anonymous clip on a phone, showing only the oscilloscope">
   &nbsp;&nbsp;
-  <img src="docs/images/album-mobile.webp" width="280" alt="The same screen once an album is playing">
+  <img src="docs/images/album-mobile.webp" width="280" alt="An album playing on a phone: the oscilloscope, the track's waveform and the controls above the tab bar">
 </p>
 
 ### Library: browse and repair
 
 ![The library as a grid of album covers](docs/images/library.webp)
 
-Browse by date added, name or artist, and edit tags, covers and folders in place. **Maintenance** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album.
+Browse by date added, name or artist, and edit tags, covers and folders in place. **Maintenance** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album. The count beside its button leaves out lyrics.
 
 Lyrics come from [LRCLIB](https://lrclib.net). You read what was found and untick what you don't want before anything is written. A track known to have no words is marked `[Instrumental]`, so it stops counting as a gap.
 
@@ -59,9 +63,9 @@ Built from the plays Preamp records, whichever Subsonic client they came from.
 
 ### And the rest
 
-- **Home**: recently added albums and random picks.
+- **Home**: the way into Reverb, your week's listening in a line, and albums to jump back into, from a decade, and recently added.
 - **Discover**: artists you don't have yet, recommended from the ones you do with ListenBrainz data. Group your artists into clusters to ask for more of one kind.
-- **Credentials**: create, renew and revoke logins for Subsonic clients such as Symfonium, Feishin and Supersonic.
+- **Credentials**: create, renew and revoke logins for Subsonic clients such as Symfonium, Feishin and Supersonic, on the Users page (called Keys for listeners).
 - **Users**: everyone has their own stars, ratings, playlists, plays, listening statistics and credentials, and shares the library. Name the superadmins (`PREAMP_SUPERADMINS`, chart: `preamp.config.superadmins`, the OIDC `sub` of each) and anyone else who signs in waits for approval. Listeners play music; admins also import, edit, delete, rescan, manage Discover and approve listeners; only superadmins grant or remove admin. A credential can be made to record no plays, or to be read-only.
 
 ## How it fits together
@@ -98,7 +102,7 @@ Rig edits, moves and deletes files in that folder when you ask it to, so keep a 
 
 **There is no sign-in**, for Rig or for Subsonic clients, so it only listens on this machine. `RIG_LISTEN=0.0.0.0:3000` opens it to your network, and to everyone on it.
 
-To add sign-in, put a proxy in front that sets `X-Forwarded-User` to a permanent id for the person, and `X-Forwarded-Preferred-Username` and `X-Forwarded-Email` if it has them, drops any of those that the visitor sent, and lets `/rest` through for Subsonic clients. Then set `PREAMP_NO_AUTH=0` and `PREAMP_ENCRYPTION_KEY` to the output of `openssl rand -hex 32`, so clients need a login from the Credentials tab.
+To add sign-in, put a proxy in front that sets `X-Forwarded-User` to a permanent id for the person, and `X-Forwarded-Preferred-Username` and `X-Forwarded-Email` if it has them, drops any of those that the visitor sent, and lets `/rest` through for Subsonic clients. Then set `PREAMP_NO_AUTH=0` and `PREAMP_ENCRYPTION_KEY` to the output of `openssl rand -hex 32`, so clients need a login from the Users page.
 
 Preamp will not start like that until `PREAMP_SUPERADMINS` names who is in charge, or `PREAMP_OPEN=1` makes everyone who signs in an admin.
 
@@ -162,7 +166,7 @@ MusicBrainz throttles anonymous or generic User-Agents together in one shared bu
 
 ### Artist photos
 
-After each refresh on the Discover tab, Rig looks for a photo of every matched artist and saves it as `artist.jpg` or `artist.png` in the artist's folder, where Preamp finds it. Each artist is looked up once, and again after 30 days if there was no photo. Correcting an artist's match replaces the photo on the next refresh. A photo you put there yourself is never touched.
+After each refresh on the Discover page, Rig looks for a photo of every matched artist and saves it as `artist.jpg` or `artist.png` in the artist's folder, where Preamp finds it. Each artist is looked up once, and again after 30 days if there was no photo. Correcting an artist's match replaces the photo on the next refresh. A photo you put there yourself is never touched.
 
 ## Development
 
