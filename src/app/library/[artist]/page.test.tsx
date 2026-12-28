@@ -17,6 +17,8 @@ vi.mock("next/navigation", () => ({
 }));
 const album = (name: string): ShelfAlbum => ({ name, href: `/library/Art/${name}`, coverSrc: "" });
 vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ loadAlbum: () => {} }) }));
+vi.mock("@/hooks/use-connections", () => ({ useConnections: () => undefined }));
+vi.mock("@/components/library/connections", () => ({ Connections: () => null }));
 vi.mock("@/components/library/your-listening", () => ({ YourListening: () => null }));
 vi.mock("@/lib/my-plays", () => ({ loadPlays: async () => new Map(), playsOf: () => 0 }));
 vi.mock("@/lib/artist-albums", () => ({ loadTracks: async () => [], loadArtist: async () => ({ folder: "Art", albums: [album("One"), album("Two")] }) }));

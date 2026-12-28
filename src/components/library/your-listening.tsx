@@ -25,7 +25,7 @@ export function YourListening({ tracks, total }: { tracks: Track[]; total?: Play
   const unplayed = tracks.find((t) => playsOf(tracks.filter((o) => o.album.id === t.album.id).map((o) => o.song), total) === 0)?.album;
 
   return (
-    <section className="flex min-w-0 flex-col gap-3" aria-label="Your history">
+    <section id="history" className="flex min-w-0 scroll-mt-4 flex-col gap-3" aria-label="Your history">
       <h2 className="text-lg font-semibold">
         Your history <span className="ml-1 text-xs font-normal text-muted-foreground">{plays} plays</span>
       </h2>

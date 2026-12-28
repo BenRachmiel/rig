@@ -93,10 +93,10 @@ export function About({ artist, album, mentions = [] }: { artist: string; album?
   if (!answer && busy) return null;
 
   return (
-    <section className="flex max-w-2xl flex-col gap-3" aria-label="About">
+    <section id="about" className="flex max-w-2xl scroll-mt-4 flex-col gap-3" aria-label="About">
       {article && (
         <>
-          <h2 className="text-lg font-semibold">{album ? "The story" : "About"}</h2>
+          <h2 className="text-lg font-semibold">About</h2>
           <p className={cn("whitespace-pre-line font-serif text-base leading-relaxed", long && !open && "line-clamp-5")}>
             <Story text={article.text} mentions={mentions} />
           </p>

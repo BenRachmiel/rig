@@ -3,6 +3,8 @@
 import { Suspense, use, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { About } from "@/components/library/about";
+import { Connections } from "@/components/library/connections";
+import { useConnections } from "@/hooks/use-connections";
 import { AlbumPanel } from "@/components/library/album-panel";
 import { AlbumShelf } from "@/components/library/album-shelf";
 import { ALBUM_GRID } from "@/components/library/album-tile";
@@ -47,6 +49,7 @@ function Artist({ name }: { name: string }) {
   const albums = artist?.albums ?? NO_ALBUMS;
   const songs = useTracks(albums);
   const counts = useLoaded(loadPlays).data;
+  const ties = useConnections(name);
   const { loadAlbum } = useReverbSession();
   const plays = new Map(
     counts && albums.map((a) => [a.name, playsOf(songs.filter((t) => t.album.id === a.indexed?.id).map((t) => t.song), counts)]),
@@ -88,6 +91,23 @@ function Artist({ name }: { name: string }) {
         </div>
       </div>
 
+      <nav className="flex flex-wrap gap-1 text-sm text-muted-foreground" aria-label="On this page">
+        {[
+          ["#albums", "Albums", true],
+          ["#history", "Your history", [...plays.values()].some((n) => n > 0)],
+          ["#about", "About", true],
+          ["#connections", "Connections", !!ties?.connections.length],
+        ].map(
+          ([href, label, shown]) =>
+            shown && (
+              <a key={String(href)} href={String(href)} className="rounded-full px-3 py-1.5 hover:bg-accent hover:text-foreground pointer-coarse:py-3">
+                {label}
+              </a>
+            ),
+        )}
+      </nav>
+
+      <div id="albums" className="scroll-mt-4">
       {loading ? (
         <div className={ALBUM_GRID}>
           {Array.from({ length: 6 }, (_, i) => (
@@ -100,9 +120,11 @@ function Artist({ name }: { name: string }) {
           albums={albums}
           selected={opened?.name}
           plays={plays}
+          missing={ties?.missing}
           onOpen={(album) => (album.name === open ? close() : show(album.name))}
         />
       )}
+      </div>
 
       {opened && <AlbumPanel key={opened.name} album={opened} onClose={close} />}
 
@@ -111,6 +133,8 @@ function Artist({ name }: { name: string }) {
         <YourListening tracks={songs} total={counts} />
         {artist && <About key={artist.folder} artist={artist.folder} mentions={mentions} />}
       </div>
+
+      {ties && <Connections connections={ties.connections} />}
     </div>
     </div>
   );

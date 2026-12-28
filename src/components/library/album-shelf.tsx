@@ -8,11 +8,13 @@ import { ALBUM_GRID } from "@/components/library/album-tile";
 import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 import { FadeImage } from "@/components/ui/fade-image";
 import { useReverbSession } from "@/contexts/reverb-session-context";
+import type { Release } from "@/lib/about/connections";
 import type { ShelfAlbum } from "@/lib/artist-albums";
 import { cn } from "@/lib/utils";
 
 /** Share of the visible row that an arrow moves by. */
 const PAGE_SHARE = 0.8;
+const MB_RELEASE_GROUP = "https://musicbrainz.org/release-group/";
 const ARROW = "absolute top-[35%] z-10 rounded-full shadow-lg pointer-coarse:hidden";
 
 interface AlbumShelfProps {
@@ -21,12 +23,14 @@ interface AlbumShelfProps {
   selected?: string;
   /** Your plays, by album folder. */
   plays?: Map<string, number>;
+  /** Releases the library does not have, shown after those it does. */
+  missing?: Release[];
   /** Opens an album in place. Without it, a cover leads to the album page. */
   onOpen?: (album: ShelfAlbum) => void;
 }
 
 /** Albums in a row that scrolls sideways, or all of them in a grid. */
-export function AlbumShelf({ title, albums, selected, plays, onOpen }: AlbumShelfProps) {
+export function AlbumShelf({ title, albums, selected, plays, missing = [], onOpen }: AlbumShelfProps) {
   const [grid, setGrid] = useState(false);
   const [more, setMore] = useState({ left: false, right: false });
   const row = useRef<HTMLUListElement>(null);
@@ -43,7 +47,7 @@ export function AlbumShelf({ title, albums, selected, plays, onOpen }: AlbumShel
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [measure, albums, grid]);
+  }, [measure, albums, missing.length, grid]);
 
   const move = (direction: 1 | -1) =>
     row.current?.scrollBy({ left: direction * row.current.clientWidth * PAGE_SHARE, behavior: "smooth" });
@@ -55,7 +59,7 @@ export function AlbumShelf({ title, albums, selected, plays, onOpen }: AlbumShel
         <h2 className="text-lg font-semibold">{title}</h2>
         {overflowing && (
           <Button variant="outline" size="sm" className="rounded-full pointer-coarse:min-h-11" onClick={() => setGrid(!grid)}>
-            {grid ? "Show less" : `Show all ${albums.length}`}
+            {grid ? "Show less" : `Show all ${albums.length + missing.length}`}
           </Button>
         )}
       </div>
@@ -74,6 +78,19 @@ export function AlbumShelf({ title, albums, selected, plays, onOpen }: AlbumShel
               onOpen={onOpen}
               className={grid ? "" : "w-32 sm:w-40 shrink-0"}
             />
+          ))}
+          {missing.map((release) => (
+            <li key={release.mbid} className={cn("min-w-0", !grid && "w-32 sm:w-40 shrink-0")}>
+              <a href={`${MB_RELEASE_GROUP}${release.mbid}`} target="_blank" rel="noreferrer" className="group flex flex-col gap-1.5 text-muted-foreground">
+                <div className="flex aspect-square items-center justify-center rounded-md border border-dashed p-3 text-center text-xs">
+                  Not in your library
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm truncate group-hover:underline" title={release.title}>{release.title}</p>
+                  <p className="text-xs">{release.year}</p>
+                </div>
+              </a>
+            </li>
           ))}
         </ul>
         {!grid && more.left && (

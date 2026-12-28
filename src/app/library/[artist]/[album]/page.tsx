@@ -22,6 +22,7 @@ import { libraryHref } from "@/lib/album-path";
 import { About } from "@/components/library/about";
 import { AlbumNeighbours } from "@/components/library/album-neighbours";
 import { AlbumShelf } from "@/components/library/album-shelf";
+import { Credits } from "@/components/library/credits";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useLoaded } from "@/hooks/use-loaded";
 import { useArtistAlbums, useTracks } from "@/hooks/use-tracks";
@@ -377,10 +378,15 @@ export default function AlbumPage({
 
       {!editing && <About key={basePath} artist={artistName} album={albumName} mentions={mentions} />}
       </div>
-      {!editing && !!listened?.plays && (
-        <aside className="flex gap-6 rounded-xl border p-5 lg:w-64 lg:shrink-0" aria-label="Your plays">
-          <p className="text-xs text-muted-foreground"><span className="block text-2xl font-bold text-foreground">{listened.plays}</span>track plays</p>
-          <p className="text-xs text-muted-foreground"><span className="block text-2xl font-bold text-foreground">{formatListenTime(listened.seconds)}</span>listened</p>
+      {!editing && (
+        <aside className="flex flex-col gap-6 empty:hidden lg:w-72 lg:shrink-0">
+          {!!listened?.plays && (
+            <section className="flex gap-6 rounded-xl border p-5" aria-label="Your plays">
+              <p className="text-xs text-muted-foreground"><span className="block text-2xl font-bold text-foreground">{listened.plays}</span>track plays</p>
+              <p className="text-xs text-muted-foreground"><span className="block text-2xl font-bold text-foreground">{formatListenTime(listened.seconds)}</span>listened</p>
+            </section>
+          )}
+          <Credits key={basePath} artist={artistName} album={albumName} />
         </aside>
       )}
       </div>
