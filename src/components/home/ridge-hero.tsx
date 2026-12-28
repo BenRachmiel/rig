@@ -3,48 +3,54 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { Play } from "lucide-react";
+import { useSettingsStore } from "@/stores/settings-store";
 import { RIDGE_HEIGHT, RIDGE_ROWS, RIDGE_WIDTH, ridgePath } from "./ridge";
 
 /** Recorded rows passed per second. */
 const DRIFT_PER_S = 0.25;
-/** Slow movement needs no more than this. */
-const FRAME_MS = 100;
+/** Enough to look continuous, at half the work of following the screen. */
+const FRAME_MS = 1000 / 30;
+/** The most one frame moves on, so that a tab coming back carries on from where it was. */
+const MAX_STEP_MS = 100;
 
 const ROWS = Array.from({ length: RIDGE_ROWS }, (_, i) => i);
 
-/** Move the lines while they can be seen, unless the system asks for stillness. */
+/**
+ * Move the lines while they can be seen, if asked for in settings and the system does not ask for
+ * stillness. A hidden tab gets no animation frames, so it costs nothing either.
+ */
 function useDrift() {
   const ref = useRef<SVGSVGElement>(null);
+  const drift = useRef(0);
+  const moving = useSettingsStore((s) => s.homeMotion);
   useEffect(() => {
     const svg = ref.current;
-    if (!svg || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    let onScreen = false;
-    let drift = 0;
-    const step = () => {
-      drift += (DRIFT_PER_S * FRAME_MS) / 1000;
-      Array.from(svg.children).forEach((path, row) => path.setAttribute("d", ridgePath(row, drift)));
+    if (!svg || !moving || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame: number | undefined;
+    let last: number | undefined;
+    const step = (now: number) => {
+      frame = requestAnimationFrame(step);
+      last ??= now;
+      // A millisecond early counts, or screen timing would drop every other frame
+      if (now - last < FRAME_MS - 1) return;
+      drift.current += (DRIFT_PER_S * Math.min(now - last, MAX_STEP_MS)) / 1000;
+      last = now;
+      Array.from(svg.children).forEach((path, row) => path.setAttribute("d", ridgePath(row, drift.current)));
     };
-    const update = () => {
-      const run = onScreen && !document.hidden;
-      if (run) timer ??= setInterval(step, FRAME_MS);
-      else {
-        clearInterval(timer);
-        timer = undefined;
-      }
+    const stop = () => {
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = last = undefined;
     };
     const observer = new IntersectionObserver(([entry]) => {
-      onScreen = entry.isIntersecting;
-      update();
+      if (entry.isIntersecting) frame ??= requestAnimationFrame(step);
+      else stop();
     });
     observer.observe(svg);
-    document.addEventListener("visibilitychange", update);
     return () => {
       observer.disconnect();
-      document.removeEventListener("visibilitychange", update);
-      clearInterval(timer);
+      stop();
     };
-  }, []);
+  }, [moving]);
   return ref;
 }
 
@@ -72,7 +78,7 @@ export function RidgeHero() {
           />
         ))}
       </svg>
-      {/* The front lines fade out. A gradient on top: a mask would be applied again at every frame */}
+      {/* The front lines fade out. A gradient on top: a mask would be applied again at every frame of motion */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[30%] bg-gradient-to-t from-background to-transparent" />
       <Link
         href="/reverb"

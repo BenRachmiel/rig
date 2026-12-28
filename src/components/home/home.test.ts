@@ -5,16 +5,24 @@ import { createRoot } from "react-dom/client";
 import { pickDecade } from "@/lib/decade";
 import { listeningApi, type ListeningStats } from "@/lib/listening-api";
 import { reverbApi } from "@/lib/reverb-api";
+import { useSettingsStore } from "@/stores/settings-store";
 import type { AlbumSummary } from "@/types/api";
 import { RIDGE_HEIGHT, RIDGE_ROWS, ridgePath } from "./ridge";
 import { RidgeHero } from "./ridge-hero";
 import { FromADecade, JumpBackIn } from "./shelves";
 import { WeekLine } from "./week-line";
 
-beforeEach(() => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+// Before the imports: the settings store takes hold of the storage as it is made
+const store = vi.hoisted(() => {
   const store = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+  return store;
+});
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+  store.clear();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -94,7 +102,8 @@ describe("ridgeline", () => {
     heights(ridgePath(3, 1)).forEach((y, i) => expect(Math.abs(y - before[i])).toBeLessThan(1));
   });
 
-  function hero(reduced: boolean) {
+  function hero({ motion = true, reduced = false }) {
+    useSettingsStore.setState({ homeMotion: motion });
     let seen: (entries: { isIntersecting: boolean }[]) => void = () => {};
     vi.stubGlobal("IntersectionObserver", class {
       constructor(callback: typeof seen) {
@@ -109,7 +118,7 @@ describe("ridgeline", () => {
   }
 
   it("moves only while on screen", async () => {
-    const see = hero(false);
+    const see = hero({});
     const { container, root } = await render(RidgeHero);
     const line = () => container.querySelector("path")!.getAttribute("d");
     const still = line();
@@ -125,10 +134,31 @@ describe("ridgeline", () => {
     act(() => root.unmount());
   });
 
-  it("is still when motion is to be reduced", async () => {
-    hero(true);
-    const interval = vi.spyOn(globalThis, "setInterval");
-    await render(RidgeHero);
-    expect(interval).not.toHaveBeenCalled();
+  it.each([
+    ["unless motion is turned on", { motion: false }],
+    ["when the system asks for less motion", { reduced: true }],
+  ])("is still %s", async (_, options) => {
+    const see = hero(options);
+    const frames = vi.spyOn(globalThis, "requestAnimationFrame");
+    const { root } = await render(RidgeHero);
+    see(true);
+    expect(frames).not.toHaveBeenCalled();
+    act(() => root.unmount());
+  });
+
+  it("starts and stops with the setting", async () => {
+    const see = hero({ motion: false });
+    const { container, root } = await render(RidgeHero);
+    const line = () => container.querySelector("path")!.getAttribute("d");
+    const still = line();
+    act(() => useSettingsStore.setState({ homeMotion: true }));
+    see(true);
+    vi.advanceTimersByTime(1000);
+    expect(line()).not.toBe(still);
+    act(() => useSettingsStore.setState({ homeMotion: false }));
+    const stopped = line();
+    vi.advanceTimersByTime(1000);
+    expect(line()).toBe(stopped);
+    act(() => root.unmount());
   });
 });
