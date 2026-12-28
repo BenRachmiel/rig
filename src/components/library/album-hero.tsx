@@ -31,6 +31,8 @@ interface AlbumHeroProps {
   initialGenre: string;
   initialYear: string;
   onStartRename: () => void;
+  /** Cover upload, renaming and tag editing are for admins. */
+  canEdit: boolean;
 }
 
 export function AlbumHero({
@@ -46,6 +48,7 @@ export function AlbumHero({
   initialGenre,
   initialYear,
   onStartRename,
+  canEdit,
 }: AlbumHeroProps) {
   const [coverSrc, setCoverSrc] = useState<string | null>(null);
   const [coverKey, setCoverKey] = useState(0);
@@ -131,14 +134,16 @@ export function AlbumHero({
             Listen
           </Link>
 
-          <Button
-            variant={editing ? "secondary" : "outline"}
-            size="sm"
-            onClick={onToggleEdit}
-          >
-            <Pencil className="h-3.5 w-3.5 mr-1.5" />
-            {editing ? "Done" : "Edit"}
-          </Button>
+          {canEdit && (
+            <Button
+              variant={editing ? "secondary" : "outline"}
+              size="sm"
+              onClick={onToggleEdit}
+            >
+              <Pencil className="h-3.5 w-3.5 mr-1.5" />
+              {editing ? "Done" : "Edit"}
+            </Button>
+          )}
 
           <a
             href={rymSearchUrl(artistName, albumName)}
@@ -157,36 +162,40 @@ export function AlbumHero({
             </Button>
           )}
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={handleUpload}
-          />
+          {canEdit && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleUpload}
+              />
 
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="More actions" />
-              }
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploading}
-              >
-                <Upload className="h-4 w-4" />
-                {uploading ? "Uploading..." : "Upload cover"}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onStartRename}>
-                <Pencil className="h-4 w-4" />
-                Rename artist
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="More actions" />
+                  }
+                >
+                  <MoreHorizontal className="h-4 w-4" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                  >
+                    <Upload className="h-4 w-4" />
+                    {uploading ? "Uploading..." : "Upload cover"}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={onStartRename}>
+                    <Pencil className="h-4 w-4" />
+                    Rename artist
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          )}
         </div>
       </div>
     </div>

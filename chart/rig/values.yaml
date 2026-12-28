@@ -19,6 +19,10 @@ oauthProxy:
     limits:
       memory: 64Mi
 
+# Sign-in names (preferred_username, such as a GitHub login) that may import, edit
+# and delete the library. Empty: everyone who can sign in.
+admins: []
+
 resources:
   requests:
     cpu: 50m

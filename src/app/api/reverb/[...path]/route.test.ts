@@ -271,6 +271,30 @@ describe("Reverb proxy route", () => {
     expect(preamp.minted).toBe(1);
   });
 
+  it("gives each signed-in user their own key", async () => {
+    const minted: string[] = [];
+    const used: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      if (!input.startsWith("http://preamp-admin")) {
+        used.push(new URL(input).searchParams.get("apiKey")!);
+        return Response.json({});
+      }
+      const user = (init!.headers as Record<string, string>)["remote-user"];
+      if (init?.method !== "POST") return emptyCredsResponse();
+      minted.push(user);
+      return Response.json({ secret: `key-of-${user}` });
+    }));
+    const route = await loadRoute();
+    for (const user of ["Alice", "bob", "Alice"]) {
+      const request = nextRequest("http://localhost/api/reverb/ping", {
+        headers: { "x-forwarded-preferred-username": user, "x-forwarded-user": "opaque" },
+      });
+      await route.GET(request, { params: Promise.resolve({ path: ["ping"] }) });
+    }
+    expect(minted).toEqual(["Alice", "bob"]);
+    expect(used).toEqual(["key-of-Alice", "key-of-bob", "key-of-Alice"]);
+  });
+
   it("mints a new key when preamp rejects the cached one", async () => {
     const preamp = fakePreamp();
     const route = await loadRoute();

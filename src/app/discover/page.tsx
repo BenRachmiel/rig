@@ -10,6 +10,7 @@ import { ReviewDialog } from "@/components/discover/review-dialog";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import { discoverApi, type Clusters, type RefreshState } from "@/lib/discover-api";
 import type { Recommendation, Recommendations } from "@/lib/discover/recommend";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,7 @@ export default function DiscoverPage() {
   const wasRunning = useRef(false);
   // For callbacks that outlive a render, such as a toast's Undo.
   const selected = useRef(WHOLE_LIBRARY);
+  const admin = useIsAdmin();
 
   const fetchRecs = useMemo(
     () =>
@@ -156,10 +158,12 @@ export default function DiscoverPage() {
             </p>
           )}
         </div>
-        <Button variant="secondary" size="sm" onClick={refresh} disabled={running}>
-          <RefreshCw className={cn("size-3.5", running && "animate-spin")} />
-          {running ? "Refreshing" : "Refresh"}
-        </Button>
+        {admin && (
+          <Button variant="secondary" size="sm" onClick={refresh} disabled={running}>
+            <RefreshCw className={cn("size-3.5", running && "animate-spin")} />
+            {running ? "Refreshing" : "Refresh"}
+          </Button>
+        )}
       </div>
 
       <div className="flex items-center gap-2">
@@ -176,13 +180,17 @@ export default function DiscoverPage() {
             ))}
           </SelectContent>
         </Select>
-        <ClusterDialog library={library} clusters={clusters} onSaved={clustersSaved} />
-        <ReviewDialog
-          unmatched={state?.unmatched ?? []}
-          overrides={state?.overrides ?? {}}
-          onRestored={() => loadRecs(cluster)}
-          onMatchChanged={refresh}
-        />
+        {admin && (
+          <>
+            <ClusterDialog library={library} clusters={clusters} onSaved={clustersSaved} />
+            <ReviewDialog
+              unmatched={state?.unmatched ?? []}
+              overrides={state?.overrides ?? {}}
+              onRestored={() => loadRecs(cluster)}
+              onMatchChanged={refresh}
+            />
+          </>
+        )}
       </div>
 
       {!recs && recsError ? (
@@ -199,7 +207,7 @@ export default function DiscoverPage() {
         </p>
       ) : (
         <>
-          <RecommendationList items={recs.items} onDismiss={dismiss} />
+          <RecommendationList items={recs.items} onDismiss={admin ? dismiss : undefined} />
           {recs.skipped.length > 0 && (
             <p className="text-xs text-muted-foreground">
               {recs.skipped.length} of these artists have no ListenBrainz match and were left out.

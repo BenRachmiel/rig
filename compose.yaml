@@ -20,6 +20,7 @@ services:
     environment:
       PREAMP_URL: http://preamp:4533
       PREAMP_ADMIN_URL: http://preamp:4534
+      ADMIN_USERS: ${ADMIN_USERS:-}
       INGEST_DIR: ${INGEST_DIR:-_slskd}
       LISTENBRAINZ_TOKEN: ${LISTENBRAINZ_TOKEN:-}
       LLM_URL: ${LLM_URL:-}

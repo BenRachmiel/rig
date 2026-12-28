@@ -11,6 +11,7 @@ import { issueCount } from "@/components/library/issue-panel";
 import { LibrarySearch } from "@/components/library/library-search";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import { preampApi } from "@/lib/preamp-api";
 import { reverbApi } from "@/lib/reverb-api";
 import { reportError } from "@/lib/report-error";
@@ -34,6 +35,7 @@ export default function LibraryPage() {
   const [issues, setIssues] = useState(0);
   const [scan, setScan] = useState<ScanStatus>({ scanning: false, count: 0 });
   const rootRef = useRef<HTMLDivElement>(null);
+  const admin = useIsAdmin();
 
   const fetchIssues = () =>
     preampApi.stats().then((s) => setIssues(issueCount(s)), reportError("Could not load library stats"));
@@ -77,34 +79,38 @@ export default function LibraryPage() {
         {scan.scanning && (
           <span className="text-xs text-muted-foreground tabular-nums">Scanning… {scan.count}</span>
         )}
-        <Link
-          href="/ingest"
-          className={cn(buttonVariants({ variant: "ghost" }), "pointer-coarse:min-h-11 gap-1.5")}
-          title="Import rips"
-        >
-          <Import className="size-4" />
-          Import
-        </Link>
-        <Link
-          href="/library-maintenance"
-          className={cn(buttonVariants({ variant: "ghost" }), "pointer-coarse:min-h-11 gap-1.5")}
-          aria-label={`Maintenance, ${issues} data quality issues`}
-          title="Maintenance"
-        >
-          <TriangleAlert className={cn("size-4", issues > 0 && "text-amber-500")} />
-          {issues > 0 && <span className="tabular-nums">{issues}</span>}
-        </Link>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="pointer-coarse:size-11"
-          onClick={() => libraryApi.startScan().then(setScan, reportError("Could not start a scan"))}
-          disabled={scan.scanning}
-          aria-label="Rescan library"
-          title="Rescan library"
-        >
-          <RefreshCw className={cn("size-4", scan.scanning && "animate-spin")} />
-        </Button>
+        {admin && (
+          <>
+            <Link
+              href="/ingest"
+              className={cn(buttonVariants({ variant: "ghost" }), "pointer-coarse:min-h-11 gap-1.5")}
+              title="Import rips"
+            >
+              <Import className="size-4" />
+              Import
+            </Link>
+            <Link
+              href="/library-maintenance"
+              className={cn(buttonVariants({ variant: "ghost" }), "pointer-coarse:min-h-11 gap-1.5")}
+              aria-label={`Maintenance, ${issues} data quality issues`}
+              title="Maintenance"
+            >
+              <TriangleAlert className={cn("size-4", issues > 0 && "text-amber-500")} />
+              {issues > 0 && <span className="tabular-nums">{issues}</span>}
+            </Link>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="pointer-coarse:size-11"
+              onClick={() => libraryApi.startScan().then(setScan, reportError("Could not start a scan"))}
+              disabled={scan.scanning}
+              aria-label="Rescan library"
+              title="Rescan library"
+            >
+              <RefreshCw className={cn("size-4", scan.scanning && "animate-spin")} />
+            </Button>
+          </>
+        )}
       </div>
 
       <LibrarySearch>
