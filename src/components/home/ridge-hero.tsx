@@ -4,50 +4,57 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { Play } from "lucide-react";
 import { useSettingsStore } from "@/stores/settings-store";
-import { RIDGE_HEIGHT, RIDGE_ROWS, RIDGE_WIDTH, ridgePath } from "./ridge";
+import { drawRidge } from "./ridge";
 
 /** Recorded rows passed per second. */
 const DRIFT_PER_S = 0.25;
-/** Enough to look continuous, at half the work of following the screen. */
-const FRAME_MS = 1000 / 30;
 /** The most one frame moves on, so that a tab coming back carries on from where it was. */
 const MAX_STEP_MS = 100;
-
-const ROWS = Array.from({ length: RIDGE_ROWS }, (_, i) => i);
+/** Sharper than this cannot be told apart, and costs more to fill. */
+const MAX_PIXEL_RATIO = 2;
 
 /**
- * Move the lines while they can be seen, if asked for in settings and the system does not ask for
- * stillness. A hidden tab gets no animation frames, so it costs nothing either.
+ * Draw the ridgeline, and move it at the screen's own rate while it can be seen, if asked for in
+ * settings and the system does not ask for stillness. A hidden tab gets no animation frames.
  */
-function useDrift() {
-  const ref = useRef<SVGSVGElement>(null);
+function useRidge() {
+  const ref = useRef<HTMLCanvasElement>(null);
   const drift = useRef(0);
   const moving = useSettingsStore((s) => s.homeMotion);
   useEffect(() => {
-    const svg = ref.current;
-    if (!svg || !moving || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const canvas = ref.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const scale = () => Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
+    const draw = () => drawRidge(ctx, drift.current, scale());
+    const size = new ResizeObserver(() => {
+      canvas.width = canvas.clientWidth * scale();
+      canvas.height = canvas.clientHeight * scale();
+      draw();
+    });
+    size.observe(canvas);
+    if (!moving || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return () => size.disconnect();
+
     let frame: number | undefined;
     let last: number | undefined;
     const step = (now: number) => {
       frame = requestAnimationFrame(step);
-      last ??= now;
-      // A millisecond early counts, or screen timing would drop every other frame
-      if (now - last < FRAME_MS - 1) return;
-      drift.current += (DRIFT_PER_S * Math.min(now - last, MAX_STEP_MS)) / 1000;
+      drift.current += (DRIFT_PER_S * Math.min(now - (last ?? now), MAX_STEP_MS)) / 1000;
       last = now;
-      Array.from(svg.children).forEach((path, row) => path.setAttribute("d", ridgePath(row, drift.current)));
+      draw();
     };
     const stop = () => {
       if (frame !== undefined) cancelAnimationFrame(frame);
       frame = last = undefined;
     };
-    const observer = new IntersectionObserver(([entry]) => {
+    const sight = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) frame ??= requestAnimationFrame(step);
       else stop();
     });
-    observer.observe(svg);
+    sight.observe(canvas);
     return () => {
-      observer.disconnect();
+      size.disconnect();
+      sight.disconnect();
       stop();
     };
   }, [moving]);
@@ -56,29 +63,11 @@ function useDrift() {
 
 /** A ridgeline, and the way into Reverb. */
 export function RidgeHero() {
-  const ref = useDrift();
+  const ref = useRidge();
   return (
     <div className="relative h-56 md:h-80">
-      <svg
-        ref={ref}
-        viewBox={`0 0 ${RIDGE_WIDTH} ${RIDGE_HEIGHT}`}
-        preserveAspectRatio="none"
-        className="size-full text-foreground"
-        aria-hidden
-      >
-        {ROWS.map((row) => (
-          // Filled with the page colour, so that a line hides what is behind it
-          <path
-            key={row}
-            d={ridgePath(row, 0)}
-            className="fill-background"
-            stroke="currentColor"
-            strokeOpacity={0.14 + 0.6 * (row / RIDGE_ROWS) ** 1.2}
-            vectorEffect="non-scaling-stroke"
-          />
-        ))}
-      </svg>
-      {/* The front lines fade out. A gradient on top: a mask would be applied again at every frame of motion */}
+      <canvas ref={ref} className="block size-full invert dark:invert-0" aria-hidden />
+      {/* The front lines fade out */}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[30%] bg-gradient-to-t from-background to-transparent" />
       <Link
         href="/reverb"
