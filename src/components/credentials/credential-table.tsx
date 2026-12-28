@@ -15,15 +15,18 @@ import type { Credential } from "@/types/api";
 
 interface Props {
   credentials: Credential[];
+  /** Who is looking. Only their own keys can be renewed. */
+  owner?: string;
+  showOwner?: boolean;
   onRenew: (id: string) => void;
   onRevoke: (id: string) => void;
 }
 
-export function CredentialTable({ credentials, onRenew, onRevoke }: Props) {
+export function CredentialTable({ credentials, owner, showOwner, onRenew, onRevoke }: Props) {
   if (credentials.length === 0) {
     return (
       <div className="rounded-lg border p-8 text-center text-muted-foreground">
-        No credentials yet. Create one to connect a Subsonic client.
+        No credentials here. A Subsonic client needs one to connect.
       </div>
     );
   }
@@ -34,6 +37,7 @@ export function CredentialTable({ credentials, onRenew, onRevoke }: Props) {
         <TableHeader>
           <TableRow>
             <TableHead>Client</TableHead>
+            {showOwner && <TableHead>User</TableHead>}
             <TableHead>Type</TableHead>
             <TableHead>Created</TableHead>
             <TableHead>Expires</TableHead>
@@ -44,6 +48,7 @@ export function CredentialTable({ credentials, onRenew, onRevoke }: Props) {
           {credentials.map((c) => (
             <TableRow key={c.id}>
               <TableCell className="font-medium">{c.client_name}</TableCell>
+              {showOwner && <TableCell>{c.username}</TableCell>}
               <TableCell>
                 <Badge variant={c.legacy_auth ? "secondary" : "outline"}>
                   {c.legacy_auth ? "Legacy" : "API Key"}
@@ -71,7 +76,7 @@ export function CredentialTable({ credentials, onRenew, onRevoke }: Props) {
               </TableCell>
               <TableCell className="text-right">
                 <div className="inline-flex gap-2">
-                  {c.expires_at && (
+                  {c.expires_at && c.username === owner && (
                     <Button
                       variant="secondary"
                       size="sm"

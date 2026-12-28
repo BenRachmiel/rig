@@ -3,13 +3,13 @@ import { preampHeaders } from "@/lib/identity";
 import { whoami } from "@/lib/whoami";
 import type { Me } from "@/types/api";
 
-export const config = { matcher: ["/api/:path*", "/ingest/:path*", "/library-maintenance/:path*", "/users/:path*"] };
+export const config = { matcher: ["/api/:path*", "/ingest/:path*", "/library-maintenance/:path*"] };
 
 const READS = new Set(["GET", "HEAD", "OPTIONS"]);
 /** What any active user may change: their own stars, plays and credentials. */
 const OWN = /^\/api\/(reverb|preamp\/credentials)(\/|$)/;
 /** Pages and reads for admins only: the inbox and other accounts are nobody else's business. */
-const ADMIN_ONLY = /^\/(api\/ingest|api\/preamp\/users|ingest|library-maintenance|users)(\/|$)/;
+const ADMIN_ONLY = /^\/(api\/ingest|api\/preamp\/users|ingest|library-maintenance)(\/|$)/;
 
 /** A write is for admins unless listed above, so a new route starts out closed. */
 const needsAdmin = (method: string, path: string) =>

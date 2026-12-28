@@ -75,7 +75,7 @@ describe("a listener", () => {
     expect(await as(path, method)).toBe(403);
   });
 
-  it.each(["/ingest", "/library-maintenance", "/users"])("is sent from %s to the library", async (path) => {
+  it.each(["/ingest", "/library-maintenance"])("is sent from %s to the library", async (path) => {
     expect(await as(path)).toBe(307);
   });
 });
@@ -90,7 +90,7 @@ describe("an account that is not active", () => {
   it("nor does anyone while preamp cannot say who they are", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await request("/api/library/browse", { user: "nobody" })).toBe(503);
-    expect(await request("/users", { user: "nobody" })).toBe(307);
+    expect(await request("/ingest", { user: "nobody" })).toBe(307);
   });
 });
 
