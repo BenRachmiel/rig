@@ -1,28 +1,46 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { preampApi } from "@/lib/preamp-api";
 import { CredentialTable } from "@/components/credentials/credential-table";
 import { CreateCredentialDialog } from "@/components/credentials/create-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { UserList } from "@/components/users/user-list";
+import { useMe } from "@/hooks/use-me";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { Credential } from "@/types/api";
+import type { Credential, User } from "@/types/api";
 import { reportError } from "@/lib/report-error";
 
+/** The filter that shows every user's keys; the others are `user:<name>`. */
+const EVERYONE = "everyone";
+
+/** Your keys; for admins, also the accounts and everyone's keys. */
 export default function CredentialsPage() {
+  const me = useMe();
+  const admin = me?.admin ?? false;
+  const [users, setUsers] = useState<User[]>([]);
+  /** Whose keys an admin is looking at; their own until they choose. */
+  const [filter, setFilter] = useState<string | null>(null);
+  const keysHeading = useRef<HTMLDivElement>(null);
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [loading, setLoading] = useState(true);
   const [revokeId, setRevokeId] = useState<string | null>(null);
 
   const fetchCredentials = useCallback(async () => {
     try {
-      setCredentials(await preampApi.listCredentials());
+      const [keys, accounts] = await Promise.all([
+        preampApi.listCredentials(admin),
+        admin ? preampApi.listUsers() : [],
+      ]);
+      setCredentials(keys);
+      setUsers(accounts);
     } catch (e) {
       reportError("Could not load credentials")(e);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [admin]);
 
   useEffect(() => {
     fetchCredentials();
@@ -42,16 +60,62 @@ export default function CredentialsPage() {
     await preampApi.deleteCredential(revokeId).then(fetchCredentials, reportError("Could not revoke"));
   };
 
+  const mine = `user:${me?.username}`;
+  const chosen = filter ?? mine;
+  const shown = !admin || chosen === EVERYONE ? credentials : credentials.filter((c) => `user:${c.username}` === chosen);
+  const filters: Record<string, string> = {
+    [mine]: "My keys",
+    [EVERYONE]: "Everyone's keys",
+    ...Object.fromEntries(users.filter((u) => u.name !== me?.username).map((u) => [`user:${u.name}`, u.name])),
+  };
+  const keyCounts = new Map<string, number>();
+  for (const c of credentials) keyCounts.set(c.username, (keyCounts.get(c.username) ?? 0) + 1);
+  const revoking = credentials.find((c) => c.id === revokeId);
+
   return (
     <div className="max-w-4xl mx-auto px-6 py-6">
-      <div className="flex items-center justify-between mb-6">
+      {admin && (
+        <section className="mb-8">
+          <h1 className="text-xl font-semibold tracking-tight">Users</h1>
+          <p className="text-sm text-muted-foreground mb-4">
+            Listeners play music and keep their own stars, playlists and keys. Admins can also change the library and manage users.
+          </p>
+          <UserList
+            users={users}
+            keys={keyCounts}
+            onChange={fetchCredentials}
+            onShowKeys={(name) => {
+              setFilter(`user:${name}`);
+              keysHeading.current?.scrollIntoView({ behavior: "smooth" });
+            }}
+          />
+        </section>
+      )}
+
+      <div ref={keysHeading} className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Credentials</h1>
           <p className="text-sm text-muted-foreground">
             Manage Subsonic client credentials
           </p>
         </div>
-        <CreateCredentialDialog onCreated={fetchCredentials} />
+        <div className="flex items-center gap-2">
+          {admin && (
+            <Select value={chosen} onValueChange={(v: string | null) => v && setFilter(v)} items={filters}>
+              <SelectTrigger aria-label="Whose keys">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(filters).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <CreateCredentialDialog onCreated={fetchCredentials} />
+        </div>
       </div>
 
       {loading ? (
@@ -70,7 +134,9 @@ export default function CredentialsPage() {
         </div>
       ) : (
         <CredentialTable
-          credentials={credentials}
+          credentials={shown}
+          owner={me?.username}
+          showOwner={admin && chosen !== mine}
           onRenew={handleRenew}
           onRevoke={handleRevoke}
         />
@@ -80,7 +146,11 @@ export default function CredentialsPage() {
         open={revokeId !== null}
         onOpenChange={(open) => !open && setRevokeId(null)}
         title="Revoke credential"
-        description="Revoke this credential? Connected clients will lose access."
+        description={
+          revoking && revoking.username !== me?.username
+            ? `Revoke ${revoking.username}'s credential "${revoking.client_name}"? Their clients using it will lose access.`
+            : "Revoke this credential? Connected clients will lose access."
+        }
         confirmLabel="Revoke"
         onConfirm={confirmRevoke}
       />

@@ -16,7 +16,8 @@ export const preampApi = {
 
   deleteUser: (id: string) => api<null>(`/users/${id}`, { method: "DELETE" }),
 
-  listCredentials: () => api<Credential[]>("/credentials"),
+  /** Your own; with `everyone`, which only an admin may ask for, all of them. */
+  listCredentials: (everyone = false) => api<Credential[]>(everyone ? "/credentials?scope=all" : "/credentials"),
 
   createCredential: (body: {
     client_name: string;

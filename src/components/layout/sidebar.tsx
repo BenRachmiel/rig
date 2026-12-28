@@ -17,13 +17,15 @@ const allNav = [
   { href: "/discover", label: "Discover", icon: Compass },
   { href: "/listening", label: "Listening", icon: AudioLines },
   { href: "/credentials", label: "Keys", icon: KeyRound },
-  { href: "/users", label: "Users", icon: Users, adminOnly: true },
 ];
+
+/** For admins the keys page is also where accounts are. */
+const adminNav = allNav.map((item) => (item.href === "/credentials" ? { ...item, label: "Users", icon: Users } : item));
 
 export function Sidebar() {
   const pathname = usePathname();
   const admin = useIsAdmin();
-  const nav = allNav.filter((item) => admin || !item.adminOnly);
+  const nav = admin ? adminNav : allNav;
   const isMobile = useMediaQuery("(max-width: 860px)");
   const [localRevealed, setLocalRevealed] = useState(false);
   const externalRevealed = useNavStore((s) => s.mobileNavRevealed);
