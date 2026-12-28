@@ -19,6 +19,7 @@ import { cn, formatTime } from "@/lib/utils";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
 import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
+import { CoverWash } from "@/components/library/cover-wash";
 
 const COVER = "w-24 h-24 md:w-32 md:h-32 rounded-md border shrink-0";
 const COVER_LARGE = "lg:w-full lg:h-auto lg:aspect-square";
@@ -106,6 +107,7 @@ export function AlbumHero({
 
   return (
     <div className={cn("flex items-start gap-4", !editing && "lg:w-72 lg:shrink-0 lg:flex-col")}>
+      <CoverWash src={coverSrc} />
       {coverSrc ? (
         <img
           key={coverKey}

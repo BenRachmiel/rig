@@ -37,7 +37,7 @@ Downloading a track ahead to draw its waveform works in Chromium-based browsers 
 
 ![The library as a grid of album covers](docs/images/library.webp)
 
-Browse by date added, name or artist, and edit tags, covers and folders in place. **Maintenance** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album. The count beside its button leaves out lyrics.
+Browse by date added, name or artist, open an artist's albums in place and play them from the cover, and edit tags, covers and folders in place. **Maintenance** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album. The count beside its button leaves out lyrics.
 
 Lyrics come from [LRCLIB](https://lrclib.net). You read what was found and untick what you don't want before anything is written. A track known to have no words is marked `[Instrumental]`, so it stops counting as a gap.
 

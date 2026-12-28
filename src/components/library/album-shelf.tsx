@@ -1,0 +1,137 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { ChevronLeft, ChevronRight, Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ALBUM_GRID } from "@/components/library/album-tile";
+import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
+import { FadeImage } from "@/components/ui/fade-image";
+import { useReverbSession } from "@/contexts/reverb-session-context";
+import type { ShelfAlbum } from "@/lib/artist-albums";
+import { cn } from "@/lib/utils";
+
+/** Share of the visible row that an arrow moves by. */
+const PAGE_SHARE = 0.8;
+const ARROW = "absolute top-[35%] z-10 rounded-full shadow-lg pointer-coarse:hidden";
+
+interface AlbumShelfProps {
+  title: string;
+  albums: ShelfAlbum[];
+  selected?: string;
+  /** Opens an album in place. Without it, a cover leads to the album page. */
+  onOpen?: (album: ShelfAlbum) => void;
+}
+
+/** Albums in a row that scrolls sideways, or all of them in a grid. */
+export function AlbumShelf({ title, albums, selected, onOpen }: AlbumShelfProps) {
+  const [grid, setGrid] = useState(false);
+  const [more, setMore] = useState({ left: false, right: false });
+  const row = useRef<HTMLUListElement>(null);
+
+  const measure = useCallback(() => {
+    const el = row.current;
+    if (!el) return;
+    const left = el.scrollLeft > 1;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setMore((was) => (was.left === left && was.right === right ? was : { left, right }));
+  }, []);
+
+  useEffect(() => {
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [measure, albums, grid]);
+
+  const move = (direction: 1 | -1) =>
+    row.current?.scrollBy({ left: direction * row.current.clientWidth * PAGE_SHARE, behavior: "smooth" });
+  const overflowing = grid || more.left || more.right;
+
+  return (
+    <section className="flex flex-col gap-3 min-w-0" aria-label={title}>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">{title}</h2>
+        {overflowing && (
+          <Button variant="outline" size="sm" className="rounded-full pointer-coarse:min-h-11" onClick={() => setGrid(!grid)}>
+            {grid ? "Show less" : `Show all ${albums.length}`}
+          </Button>
+        )}
+      </div>
+      <div className="relative">
+        <ul
+          ref={row}
+          onScroll={measure}
+          className={cn(grid ? ALBUM_GRID : "flex gap-3 overflow-x-auto scrollbar-none")}
+        >
+          {albums.map((album) => (
+            <AlbumShelfTile
+              key={album.name}
+              album={album}
+              selected={album.name === selected}
+              onOpen={onOpen}
+              className={grid ? "" : "w-32 sm:w-40 shrink-0"}
+            />
+          ))}
+        </ul>
+        {!grid && more.left && (
+          <Button variant="secondary" size="icon" className={cn(ARROW, "left-1")} onClick={() => move(-1)} aria-label="Scroll back">
+            <ChevronLeft />
+          </Button>
+        )}
+        {!grid && more.right && (
+          <>
+            <div className="pointer-events-none absolute inset-y-0 right-0 w-12 sm:w-24 bg-gradient-to-l from-background to-transparent" />
+            <Button variant="secondary" size="icon" className={cn(ARROW, "right-1")} onClick={() => move(1)} aria-label="Scroll on">
+              <ChevronRight />
+            </Button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function AlbumShelfTile({ album, selected, onOpen, className }: {
+  album: ShelfAlbum;
+  selected: boolean;
+  onOpen?: (album: ShelfAlbum) => void;
+  className: string;
+}) {
+  const { loadAlbum } = useReverbSession();
+  const { indexed } = album;
+
+  const open = (e: React.MouseEvent) => {
+    // A modified click still opens the album page in another tab
+    if (!onOpen || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    onOpen(album);
+  };
+
+  return (
+    <li className={cn("relative min-w-0", className)}>
+      <Link href={album.href} onClick={open} aria-current={selected} className="group flex flex-col gap-1.5">
+        <div className={cn("relative aspect-square overflow-hidden rounded-md border bg-muted", selected && "ring-2 ring-foreground ring-inset border-foreground")}>
+          <CoverPlaceholder />
+          <FadeImage src={album.coverSrc} loading="lazy" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-sm truncate group-hover:underline" title={album.name}>{album.name}</p>
+          <p className="text-xs text-muted-foreground">{indexed?.year || <>&nbsp;</>}</p>
+        </div>
+      </Link>
+      {indexed && (
+        // A square over the cover, so the button sits in its corner and is not nested in the link
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-square items-end justify-end p-2">
+          <Button
+            size="icon"
+            className="pointer-events-auto size-9 pointer-coarse:size-11 rounded-full shadow-lg"
+            onClick={() => loadAlbum(indexed.artist, indexed.name, 0)}
+            aria-label={`Play ${album.name}`}
+          >
+            <Play className="fill-current" />
+          </Button>
+        </div>
+      )}
+    </li>
+  );
+}

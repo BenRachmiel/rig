@@ -18,6 +18,7 @@ import { editTags, isValidEdit } from "@/lib/track-edits";
 import { AlbumHero } from "@/components/library/album-hero";
 import { AlbumBulkEditPanel } from "@/components/library/album-bulk-edit";
 import { TrackList } from "@/components/library/track-list";
+import { MoreAlbums } from "@/components/library/more-albums";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryEntry, TagData } from "@/types/api";
@@ -254,7 +255,10 @@ export default function AlbumPage({
 
   return (
     // Cover beside the tracks on a wide screen; editing needs the whole width
-    <div className={`page flex flex-col gap-4 ${editing ? "" : "lg:flex-row lg:items-start lg:gap-10"}`}>
+    // The outer box lets the cover's wash span the window, which is wider than the page column
+    <div className="relative isolate">
+    <div className="page flex flex-col gap-8">
+      <div className={`flex flex-col gap-4 ${editing ? "" : "lg:flex-row lg:items-start lg:gap-10"}`}>
       <AlbumHero
         basePath={basePath}
         tracks={tracks}
@@ -350,6 +354,9 @@ export default function AlbumPage({
       )}
 
       </div>
+      </div>
+
+      {!editing && <MoreAlbums key={artistName} artist={artistName} except={albumName} />}
 
       <ConfirmDialog
         open={renamePlan !== null}
@@ -370,6 +377,7 @@ export default function AlbumPage({
         variant="destructive"
         onConfirm={discardAndExitEdit}
       />
+    </div>
     </div>
   );
 }
