@@ -6,17 +6,21 @@ import { Button } from "@/components/ui/button";
 import { useLoaded } from "@/hooks/use-loaded";
 import type { Credit } from "@/lib/about/credits";
 import { libraryHref } from "@/lib/album-path";
+import { musicBrainzArtistUrl } from "@/lib/links";
 import { readJson } from "@/lib/read-json";
 
 const FOLD_PEOPLE = 8;
-export const MB_ARTIST = "https://musicbrainz.org/artist/";
 
 type Located = Credit & { folder?: string };
 
-export function Credits({ artist, album }: { artist: string; album: string }) {
+/** `renewed` counts the times the page was asked to update. */
+export function Credits({ artist, album, renewed }: { artist: string; album: string; renewed: number }) {
   const load = useCallback(
-    () => fetch(`/api/library/about/credits?${new URLSearchParams({ artist, album })}`).then((r) => readJson<{ credits: Located[] }>(r)),
-    [artist, album],
+    () => {
+      const params = new URLSearchParams({ artist, album, ...(renewed && { refresh: String(renewed) }) });
+      return fetch(`/api/library/about/credits?${params}`).then((r) => readJson<{ credits: Located[] }>(r));
+    },
+    [artist, album, renewed],
   );
   const credits = useLoaded(load).data?.credits;
   const [all, setAll] = useState(false);
@@ -31,7 +35,7 @@ export function Credits({ artist, album }: { artist: string; album: string }) {
             {c.folder ? (
               <Link href={libraryHref(c.folder)} className="shrink-0 underline underline-offset-4">{c.name}</Link>
             ) : (
-              <a href={MB_ARTIST + c.mbid} target="_blank" rel="noreferrer" className="shrink-0 hover:underline">{c.name}</a>
+              <a href={musicBrainzArtistUrl(c.mbid)} target="_blank" rel="noreferrer" className="shrink-0 hover:underline">{c.name}</a>
             )}
             <span className="min-w-0 text-right text-xs text-muted-foreground">{c.roles.join(", ")}</span>
           </li>

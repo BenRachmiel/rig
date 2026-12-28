@@ -27,6 +27,8 @@ import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useLoaded } from "@/hooks/use-loaded";
 import { useArtistAlbums, useTracks } from "@/hooks/use-tracks";
 import { formatListenTime } from "@/lib/listening-format";
+import { mentionsOf } from "@/lib/mentions";
+import { placeOf } from "@/lib/my-plays";
 import { loadPlays, summarise } from "@/lib/my-plays";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -68,13 +70,10 @@ export default function AlbumPage({
   const counts = useLoaded(loadPlays).data;
   const { loadAlbum } = useReverbSession();
   const listened = counts && summarise(songs, counts);
-  const plays = new Map(songs.map((t) => [t.song.title, counts?.get(t.song.id) ?? 0]));
-  const mentions = [
-    ...songs.map((t) => ({ name: t.song.title, kind: "track" as const, play: () => loadAlbum(t.album.artist, t.album.name, t.index) })),
-    ...others.flatMap(({ indexed }) =>
-      indexed ? [{ name: indexed.name, kind: "album" as const, play: () => loadAlbum(indexed.artist, indexed.name, 0) }] : [],
-    ),
-  ];
+  const plays = new Map(songs.map((t) => [placeOf(t.song.disc, t.song.track, t.song.title), counts?.get(t.song.id) ?? 0]));
+  const [renewed, setRenewed] = useState(0);
+  const onRenewed = useCallback(() => setRenewed((n) => n + 1), []);
+  const mentions = mentionsOf(others.flatMap((a) => a.indexed ?? []), songs, loadAlbum);
 
   const [tracks, setTracks] = useState<TrackWithTags[]>([]);
   const [loading, setLoading] = useState(true);
@@ -376,7 +375,7 @@ export default function AlbumPage({
         />
       )}
 
-      {!editing && <About key={basePath} artist={artistName} album={albumName} mentions={mentions} />}
+      {!editing && <About key={basePath} artist={artistName} album={albumName} mentions={mentions} onRenewed={onRenewed} />}
       </div>
       {!editing && (
         <aside className="flex flex-col gap-6 empty:hidden lg:w-72 lg:shrink-0">
@@ -386,7 +385,7 @@ export default function AlbumPage({
               <p className="text-xs text-muted-foreground"><span className="block text-2xl font-bold text-foreground">{formatListenTime(listened.seconds)}</span>listened</p>
             </section>
           )}
-          <Credits key={basePath} artist={artistName} album={albumName} />
+          <Credits key={basePath} artist={artistName} album={albumName} renewed={renewed} />
         </aside>
       )}
       </div>

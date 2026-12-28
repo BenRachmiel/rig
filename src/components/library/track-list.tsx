@@ -3,6 +3,7 @@
 import { albumArtistOf } from "@/lib/album-order";
 import { AudioLines, Save } from "lucide-react";
 import { PlayBar } from "@/components/library/play-bar";
+import { placeOf } from "@/lib/my-plays";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isValidEdit } from "@/lib/track-edits";
@@ -17,7 +18,7 @@ interface TrackListProps {
   albumName: string;
   editing?: boolean;
   saving?: Set<string>;
-  /** Your plays, by title. */
+  /** Your plays, by `placeOf`. */
   plays?: Map<string, number>;
   onUpdateField?: (idx: number, field: string, value: string | number | null) => void;
   onSaveTrack?: (idx: number) => void;
@@ -139,7 +140,7 @@ export function TrackList({
                 {trackArtist}
               </span>
             )}
-            {most > 0 && <PlayBar plays={plays?.get(title) ?? 0} max={most} />}
+            {most > 0 && <PlayBar plays={plays?.get(placeOf(track.tags?.disc, track.tags?.track, title)) ?? 0} max={most} />}
             {track.tags?.duration != null && (
               <span className="font-mono text-xs text-muted-foreground tabular-nums shrink-0">
                 {formatTime(track.tags.duration)}

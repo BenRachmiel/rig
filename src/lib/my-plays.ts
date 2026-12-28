@@ -33,6 +33,10 @@ export function lastMonths(now: Date, count = HISTORY_MONTHS): Month[] {
   });
 }
 
+/** Which track of an album this is: titles alone repeat across discs. */
+export const placeOf = (disc: number | null | undefined, track: number | null | undefined, title: string) =>
+  `${disc || 1}/${track || 0}/${title}`;
+
 export const loadPlays = () => loadPlayCounts("", "");
 
 export const loadMonthlyPlays = () =>

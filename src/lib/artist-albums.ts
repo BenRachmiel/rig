@@ -1,7 +1,7 @@
 import { libraryHref } from "@/lib/album-path";
 import * as libraryApi from "@/lib/library-api";
 import { artistFolderFor } from "@/lib/artist-folder";
-import { cleanFilename } from "@/lib/folder-name";
+import { byName } from "@/lib/folder-name";
 import { reverbApi } from "@/lib/reverb-api";
 import type { Track } from "@/lib/my-plays";
 import type { AlbumSummary, LibraryEntry } from "@/types/api";
@@ -20,11 +20,10 @@ export interface ShelfAlbum {
 
 /** Newest first; albums of unknown year last, by name. */
 export function shelfAlbums(folder: string, entries: LibraryEntry[], indexed: AlbumSummary[]): ShelfAlbum[] {
-  const byFolder = new Map(indexed.map((a) => [cleanFilename(a.name), a]));
   return entries
     .filter((e) => e.type === "directory")
     .map((e) => {
-      const found = byFolder.get(e.name);
+      const found = byName(indexed, e.name);
       return {
         name: e.name,
         href: libraryHref(folder, e.name),

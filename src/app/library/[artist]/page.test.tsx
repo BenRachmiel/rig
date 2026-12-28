@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 const album = (name: string): ShelfAlbum => ({ name, href: `/library/Art/${name}`, coverSrc: "" });
-vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ loadAlbum: () => {} }) }));
+vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ loadAlbum: () => {}, state: { phase: "idle" }, pending: null }), sameAlbum: () => false }));
 vi.mock("@/hooks/use-connections", () => ({ useConnections: () => undefined }));
 vi.mock("@/components/library/connections", () => ({ Connections: () => null }));
 vi.mock("@/components/library/your-listening", () => ({ YourListening: () => null }));

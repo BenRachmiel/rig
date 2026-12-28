@@ -2,19 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { AlbumPlayButton } from "@/components/library/album-play-button";
 import { Button } from "@/components/ui/button";
 import { ALBUM_GRID } from "@/components/library/album-tile";
 import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 import { FadeImage } from "@/components/ui/fade-image";
-import { useReverbSession } from "@/contexts/reverb-session-context";
 import type { Release } from "@/lib/about/connections";
 import type { ShelfAlbum } from "@/lib/artist-albums";
+import { musicBrainzReleaseGroupUrl } from "@/lib/links";
 import { cn } from "@/lib/utils";
 
 /** Share of the visible row that an arrow moves by. */
 const PAGE_SHARE = 0.8;
-const MB_RELEASE_GROUP = "https://musicbrainz.org/release-group/";
 const ARROW = "absolute top-[35%] z-10 rounded-full shadow-lg pointer-coarse:hidden";
 
 interface AlbumShelfProps {
@@ -81,7 +81,7 @@ export function AlbumShelf({ title, albums, selected, plays, missing = [], onOpe
           ))}
           {missing.map((release) => (
             <li key={release.mbid} className={cn("min-w-0", !grid && "w-32 sm:w-40 shrink-0")}>
-              <a href={`${MB_RELEASE_GROUP}${release.mbid}`} target="_blank" rel="noreferrer" className="group flex flex-col gap-1.5 text-muted-foreground">
+              <a href={musicBrainzReleaseGroupUrl(release.mbid)} target="_blank" rel="noreferrer" className="group flex flex-col gap-1.5 text-muted-foreground">
                 <div className="flex aspect-square items-center justify-center rounded-md border border-dashed p-3 text-center text-xs">
                   Not in your library
                 </div>
@@ -118,7 +118,6 @@ function AlbumShelfTile({ album, selected, plays, onOpen, className }: {
   onOpen?: (album: ShelfAlbum) => void;
   className: string;
 }) {
-  const { loadAlbum } = useReverbSession();
   const { indexed } = album;
 
   const open = (e: React.MouseEvent) => {
@@ -145,14 +144,7 @@ function AlbumShelfTile({ album, selected, plays, onOpen, className }: {
       {indexed && (
         // A square over the cover, so the button sits in its corner and is not nested in the link
         <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-square items-end justify-end p-2">
-          <Button
-            size="icon"
-            className="pointer-events-auto size-9 pointer-coarse:size-11 rounded-full shadow-lg"
-            onClick={() => loadAlbum(indexed.artist, indexed.name, 0)}
-            aria-label={`Play ${album.name}`}
-          >
-            <Play className="fill-current" />
-          </Button>
+          <AlbumPlayButton album={indexed} title={album.name} size="icon" className="pointer-events-auto size-9 pointer-coarse:size-11 rounded-full shadow-lg" />
         </div>
       )}
     </li>

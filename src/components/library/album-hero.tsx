@@ -3,7 +3,7 @@
 import { albumArtistOf } from "@/lib/album-order";
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
-import { ExternalLink, MoreHorizontal, Pencil, Play, Save, Upload } from "lucide-react";
+import { ExternalLink, MoreHorizontal, Pencil, Save, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +16,7 @@ import * as libraryApi from "@/lib/library-api";
 import { rymSearchUrl } from "@/lib/links";
 import { reportError } from "@/lib/report-error";
 import { cn, formatTime } from "@/lib/utils";
-import { useReverbSession } from "@/contexts/reverb-session-context";
+import { AlbumPlayButton } from "@/components/library/album-play-button";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
 import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 import { CoverWash } from "@/components/library/cover-wash";
@@ -63,7 +63,6 @@ export function AlbumHero({
   const [coverKey, setCoverKey] = useState(0);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { loadAlbum } = useReverbSession();
 
   // A string, so that typing in a tag field does not check the cover again
   const embeddedPath = tracks[0]?.tags?.hasCover ? tracks[0].entry.path : null;
@@ -138,15 +137,13 @@ export function AlbumHero({
 
         <div className="flex flex-wrap items-center gap-2 mt-1.5">
           {/* By tag, which is what preamp indexes; folder names can differ */}
-          <Button
+          <AlbumPlayButton
+            album={{ artist: albumArtistOf(tags) ?? artistName, name: tags?.album ?? albumName }}
             size="sm"
             className="rounded-full px-4 pointer-coarse:min-h-11"
             disabled={tracks.length === 0}
-            onClick={() => loadAlbum(albumArtistOf(tags) ?? artistName, tags?.album ?? albumName, 0)}
-          >
-            <Play className="h-3.5 w-3.5 mr-1.5 fill-current" />
-            Play
-          </Button>
+            text
+          />
 
           {canEdit && (
             <Button

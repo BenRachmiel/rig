@@ -1,6 +1,6 @@
 import type { SongID3, AlbumSummary, ArtistSummary, AlbumWithSongsID3, SubsonicResponse, StructuredLyric } from "@/types/api";
 
-import { cleanFilename } from "@/lib/folder-name";
+import { byName, cleanFilename } from "@/lib/folder-name";
 import { readJson } from "@/lib/read-json";
 import { trackRequest } from "@/stores/net-store";
 
@@ -13,15 +13,6 @@ const send = async (path: string): Promise<void> => {
   await readJson(await fetch(`${API}${path}`));
 };
 
-/** preamp's names are unique only case-sensitively, so an exact match wins. A folder name matches last. */
-function byName<T extends { name: string }>(items: T[], name: string): T | undefined {
-  const lower = name.toLowerCase();
-  return (
-    items.find((i) => i.name === name) ??
-    items.find((i) => i.name.toLowerCase() === lower) ??
-    items.find((i) => cleanFilename(i.name) === name)
-  );
-}
 
 export const reverbApi = {
   getRandomSongs: async (count = 20): Promise<SongID3[]> => {

@@ -47,8 +47,14 @@ interface ReleaseGroup {
   "artist-credit"?: { name: string; artist: Named }[];
 }
 
+/** MusicBrainz writes typographic quotes and dashes where files have the plain ones. */
+const plain = (s: string) => s.replace(/[‘’ʼ]/g, "'").replace(/[“”]/g, '"').replace(/[‐-―−]/g, "-");
+
+/** A name without the edition in brackets after it: "(Deluxe) [Remastered]" and the like. */
+export const withoutEdition = (name: string) => name.replace(/(\s*[([][^)\]]*[)\]])+\s*$/, "") || name;
+
 /** Library names are folder names, which drop some characters, so both sides are compared as folders. */
-export const same = (name: string, folder: string) => cleanFilename(name).toLowerCase() === folder.toLowerCase();
+export const same = (name: string, folder: string) => cleanFilename(plain(name)).toLowerCase() === plain(folder).toLowerCase();
 const isArtist = (artist: Named, folder: string) =>
   [artist, ...(artist.aliases ?? [])].some((a) => same(a.name, folder));
 
@@ -96,7 +102,9 @@ export async function artistId(artist: string, albums: string[], turn?: Turn): P
  * artist is not known and artists of one name each have an album of this one.
  */
 export async function albumId(artist: string, album: string, artistMbid: string | null, turn?: Turn): Promise<string | null> {
-  const found = await releaseGroups(artist, album, artistMbid, turn);
+  let found = await releaseGroups(artist, album, artistMbid, turn);
+  // The folder as it is named comes first: brackets can be part of a title
+  if (!found.length && withoutEdition(album) !== album) found = await releaseGroups(artist, withoutEdition(album), artistMbid, turn);
   if (!artistMbid && new Set(found.flatMap((g) => g.by)).size > 1) return null;
   return (found.find((g) => g["primary-type"] === "Album") ?? found[0])?.id ?? null;
 }

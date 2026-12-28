@@ -6,7 +6,10 @@ import type { ShelfAlbum } from "@/lib/artist-albums";
 
 const loadAlbum = vi.hoisted(() => vi.fn());
 const getAlbum = vi.hoisted(() => vi.fn());
-vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ loadAlbum }) }));
+vi.mock("@/contexts/reverb-session-context", () => ({
+  useReverbSession: () => ({ loadAlbum, state: { phase: "idle" }, pending: null }),
+  sameAlbum: () => false,
+}));
 vi.mock("@/lib/reverb-api", () => ({ reverbApi: { getAlbum } }));
 
 import { AlbumShelf } from "./album-shelf";
@@ -46,7 +49,7 @@ describe("AlbumShelf", () => {
     const onOpen = vi.fn();
     await render(<AlbumShelf title="Albums" albums={albums} onOpen={onOpen} />);
     click(find('[aria-label="Play Who Me"]'));
-    expect(loadAlbum).toHaveBeenCalledWith("TP", "Who? Me", 0);
+    expect(loadAlbum).toHaveBeenCalledWith("TP", "Who? Me");
     expect(onOpen).not.toHaveBeenCalled();
     expect(document.querySelector('[aria-label="Play Bare"]')).toBeNull();
   });

@@ -4,6 +4,10 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { DATA_DIR } from "@/lib/env";
 
+/**
+ * Anything that must outlive a rescan or a rename (queues, playlists, resume points) is to be kept by
+ * preamp's song ids, never by path, folder name or `track.id`.
+ */
 /** Each entry upgrades the schema by one version. Never edit one that has shipped. */
 const MIGRATIONS = [
   `
@@ -35,6 +39,19 @@ const MIGRATIONS = [
   CREATE VIRTUAL TABLE track_text USING fts5(
     title, artist, album, albumartist, genre, year, lyrics, tokenize = 'unicode61 remove_diacritics 2'
   );
+  `,
+  // Who made what and who is tied to whom, as rows so that they can be asked across
+  `
+  CREATE TABLE person (mbid TEXT PRIMARY KEY, name TEXT NOT NULL);
+  CREATE TABLE album_match (artist TEXT, album TEXT, release_group TEXT NOT NULL, PRIMARY KEY (artist, album));
+  CREATE TABLE credit (release_group TEXT, position INTEGER, person TEXT, role TEXT);
+  CREATE TABLE tie (artist_mbid TEXT, position INTEGER, person TEXT, why TEXT);
+  CREATE TABLE discography (artist_mbid TEXT, position INTEGER, release_group TEXT, title TEXT, year TEXT);
+  CREATE INDEX credit_release ON credit (release_group);
+  CREATE INDEX credit_person ON credit (person);
+  CREATE INDEX tie_artist ON tie (artist_mbid);
+  CREATE INDEX tie_person ON tie (person);
+  CREATE INDEX discography_artist ON discography (artist_mbid);
   `,
 ];
 

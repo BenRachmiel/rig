@@ -1,9 +1,19 @@
 /** Finding the names of tracks and albums in running text, so that they can be played from it. */
+import type { AlbumName } from "@/contexts/reverb-session-context";
+import type { Track } from "@/lib/my-plays";
 
 export interface Mention {
   name: string;
   kind: "track" | "album";
   play: () => void;
+}
+
+/** Everything by these names that can be played. */
+export function mentionsOf(albums: AlbumName[], tracks: Track[], loadAlbum: (artist: string, album: string, index?: number) => void): Mention[] {
+  return [
+    ...albums.map(({ artist, name }) => ({ name, kind: "album" as const, play: () => loadAlbum(artist, name) })),
+    ...tracks.map((t) => ({ name: t.song.title, kind: "track" as const, play: () => loadAlbum(t.album.artist, t.album.name, t.index) })),
+  ];
 }
 
 /** A one-word album name shorter than this is too likely to be an ordinary word. */

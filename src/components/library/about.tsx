@@ -43,24 +43,35 @@ function Story({ text, mentions }: { text: string; mentions: Mention[] }) {
  * What Wikipedia says about an artist, or one of their albums, and where else to read about them.
  * Give it a key, so that another subject starts afresh.
  */
-export function About({ artist, album, mentions = [] }: { artist: string; album?: string; mentions?: Mention[] }) {
+export function About({ artist, album, mentions = [], onRenewed }: {
+  artist: string;
+  album?: string;
+  mentions?: Mention[];
+  /** The reader asked for an update, and it is in. */
+  onRenewed?: () => void;
+}) {
   const [answer, setAnswer] = useState<(Answer & { now: number }) | null>(null);
   const [busy, setBusy] = useState(true);
   const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
   const mounted = useRef(true);
 
   const load = useCallback(async (refresh: boolean) => {
     const params = new URLSearchParams({ artist, ...(album && { album }), ...(refresh && { refresh: "1" }) });
     try {
       const found = await readJson<Answer>(await fetch(`/api/library/about?${params}`));
-      if (mounted.current) setAnswer({ ...found, now: Date.now() });
+      if (!mounted.current) return;
+      setAnswer({ ...found, now: Date.now() });
+      setFailed(false);
+      if (refresh) onRenewed?.();
     } catch (e) {
       // An extra that depends on other people's services: the page stands without it
       console.warn("no article", e);
+      if (mounted.current) setFailed(true);
     } finally {
       if (mounted.current) setBusy(false);
     }
-  }, [artist, album]);
+  }, [artist, album, onRenewed]);
 
   useEffect(() => {
     mounted.current = true;
@@ -90,7 +101,7 @@ export function About({ artist, album, mentions = [] }: { artist: string; album?
   );
 
   // Nothing to say until the first answer, and without an article only the way to other places
-  if (!answer && busy) return null;
+  if (!answer && busy && !failed) return null;
 
   return (
     <section id="about" className="flex max-w-2xl scroll-mt-4 flex-col gap-3" aria-label="About">
@@ -115,6 +126,7 @@ export function About({ artist, album, mentions = [] }: { artist: string; album?
         )}
         {links.map((l) => <span key={l.url}>{link(l.url, l.label)}</span>)}
         {answer?.failed && <span role="status">{status(answer, answer.now)}</span>}
+        {!answer && <span role="status">Could not look up more about this.</span>}
         {update(answer ? "Update" : "Retry")}
       </p>
     </section>

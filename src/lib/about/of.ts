@@ -1,6 +1,6 @@
 /** The match and article behind a page, shared by everything on it that needs to know who is meant. */
 import fs from "node:fs/promises";
-import { findAlbum, findArtist } from "./artist";
+import { ArticleError, findAlbum, findArtist } from "./artist";
 import { cached } from "./cache";
 import { ApiError, failAs } from "@/lib/api-error";
 import { db } from "@/lib/db";
@@ -22,6 +22,18 @@ export function subject(query: URLSearchParams): { artist: string; album: string
   const album = query.get("album");
   if (!artist || artist.includes("/") || album?.includes("/")) throw new ApiError("artist and album are folder names", 400);
   return { artist, album };
+}
+
+/** Who a page is about, whether or not their article can be read just now. */
+export async function matchOf(artist: string, album: string | null) {
+  try {
+    const { found, state, albums } = await aboutOf(artist, album);
+    return { mbid: found?.mbid, state, albums };
+  } catch (e) {
+    const cause = e instanceof Error ? e.cause : undefined;
+    if (!(cause instanceof Error && cause.name === "ArticleError")) throw e;
+    return { mbid: (cause as ArticleError).found.mbid, state: await getState(), albums: await folders(artist) };
+  }
 }
 
 export async function aboutOf(artist: string, album: string | null, { refresh = false } = {}) {

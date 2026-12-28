@@ -1,8 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { Found } from "./lookup";
+import { REFRESH_MS } from "@/lib/discover/crawl";
 
 /** An answer, a miss included, is this long before it is asked for again. */
-const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+const KEEP_MS = REFRESH_MS;
 
 export interface Answer<T = Found> {
   found: T | null;

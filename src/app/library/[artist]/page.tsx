@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, use, useEffect, useState } from "react";
+import { Suspense, use, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { About } from "@/components/library/about";
 import { Connections } from "@/components/library/connections";
@@ -14,6 +14,7 @@ import { YourListening } from "@/components/library/your-listening";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useLoaded } from "@/hooks/use-loaded";
 import { useTracks } from "@/hooks/use-tracks";
+import { mentionsOf } from "@/lib/mentions";
 import { loadPlays, playsOf } from "@/lib/my-plays";
 import { Skeleton } from "@/components/ui/skeleton";
 import { loadArtist, type ShelfAlbum } from "@/lib/artist-albums";
@@ -21,6 +22,13 @@ import { reportError } from "@/lib/report-error";
 
 const PHOTO_PX = 384;
 const NO_ALBUMS: ShelfAlbum[] = [];
+/** Jump links, each shown once there is something to jump to. */
+const SECTIONS = [
+  ["#albums", "Albums", "inline-block"],
+  ["#history", "Your history", "hidden group-has-[#history]/page:inline-block"],
+  ["#about", "About", "hidden group-has-[#about_h2]/page:inline-block"],
+  ["#connections", "Connections", "hidden group-has-[#connections]/page:inline-block"],
+];
 /** The open album is in the query, so that Back closes it. */
 const OPEN_PARAM = "album";
 
@@ -49,17 +57,14 @@ function Artist({ name }: { name: string }) {
   const albums = artist?.albums ?? NO_ALBUMS;
   const songs = useTracks(albums);
   const counts = useLoaded(loadPlays).data;
-  const ties = useConnections(name);
+  const [renewed, setRenewed] = useState(0);
+  const onRenewed = useCallback(() => setRenewed((n) => n + 1), []);
+  const ties = useConnections(name, renewed);
   const { loadAlbum } = useReverbSession();
   const plays = new Map(
     counts && albums.map((a) => [a.name, playsOf(songs.filter((t) => t.album.id === a.indexed?.id).map((t) => t.song), counts)]),
   );
-  const mentions = [
-    ...albums.flatMap(({ indexed }) =>
-      indexed ? [{ name: indexed.name, kind: "album" as const, play: () => loadAlbum(indexed.artist, indexed.name, 0) }] : [],
-    ),
-    ...songs.map((t) => ({ name: t.song.title, kind: "track" as const, play: () => loadAlbum(t.album.artist, t.album.name, t.index) })),
-  ];
+  const mentions = mentionsOf(albums.flatMap((a) => a.indexed ?? []), songs, loadAlbum);
   const opened = albums.find((a) => a.name === open);
   const tracks = albums.reduce((sum, a) => sum + (a.indexed?.songCount ?? 0), 0);
 
@@ -77,7 +82,7 @@ function Artist({ name }: { name: string }) {
 
   return (
     // The outer box lets the wash span the window, which is wider than the page column
-    <div className="relative isolate">
+    <div className="group/page relative isolate">
     <CoverWash src={albums[0]?.coverSrc} />
     <div className="page flex flex-col gap-6">
       <div className="flex items-center gap-4">
@@ -92,19 +97,20 @@ function Artist({ name }: { name: string }) {
       </div>
 
       <nav className="flex flex-wrap gap-1 text-sm text-muted-foreground" aria-label="On this page">
-        {[
-          ["#albums", "Albums", true],
-          ["#history", "Your history", [...plays.values()].some((n) => n > 0)],
-          ["#about", "About", true],
-          ["#connections", "Connections", !!ties?.connections.length],
-        ].map(
-          ([href, label, shown]) =>
-            shown && (
-              <a key={String(href)} href={String(href)} className="rounded-full px-3 py-1.5 hover:bg-accent hover:text-foreground pointer-coarse:py-3">
-                {label}
-              </a>
-            ),
-        )}
+        {SECTIONS.map(([href, label, shown]) => (
+          // Scrolled to by hand: a history entry here would get between an open album and Back
+          <a
+            key={href}
+            href={href}
+            onClick={(e) => {
+              e.preventDefault();
+              document.querySelector(href)?.scrollIntoView({ behavior: "smooth" });
+            }}
+            className={`rounded-full px-3 py-1.5 hover:bg-accent hover:text-foreground pointer-coarse:py-3 ${shown}`}
+          >
+            {label}
+          </a>
+        ))}
       </nav>
 
       <div id="albums" className="scroll-mt-4">
@@ -126,12 +132,12 @@ function Artist({ name }: { name: string }) {
       )}
       </div>
 
-      {opened && <AlbumPanel key={opened.name} album={opened} onClose={close} />}
+      {opened && <AlbumPanel key={opened.name} album={opened} counts={counts} onClose={close} />}
 
       {/* Side by side only when there is an article to put there */}
       <div className="grid items-start gap-8 lg:has-[[aria-label=About]_h2]:grid-cols-2">
         <YourListening tracks={songs} total={counts} />
-        {artist && <About key={artist.folder} artist={artist.folder} mentions={mentions} />}
+        {artist && <About key={artist.folder} artist={artist.folder} mentions={mentions} onRenewed={onRenewed} />}
       </div>
 
       {ties && <Connections connections={ties.connections} />}

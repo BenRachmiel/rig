@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import { MB_PAUSE_MS } from "@/lib/musicbrainz";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { imageType } from "@/lib/image-type";
@@ -14,7 +15,6 @@ const IMAGE_PROPERTY = "P18";
 /** One of the sizes Wikimedia keeps ready. A smaller original comes as it is. */
 const PHOTO_WIDTH = 960;
 /** MusicBrainz allows one request per second, and each artist takes one. */
-const PAUSE_MS = 1100;
 export const MAX_FAILURES_IN_A_ROW = 5;
 
 /** The names preamp looks for, by type. */
@@ -79,7 +79,7 @@ export async function fetchPhotos(
   root: string,
   state: State,
   save: () => Promise<void>,
-  { now = Date.now(), pauseMs = PAUSE_MS } = {},
+  { now = Date.now(), pauseMs = MB_PAUSE_MS } = {},
 ): Promise<PhotoResult> {
   const result: PhotoResult = { saved: 0, failed: [] };
   let failuresInARow = 0;

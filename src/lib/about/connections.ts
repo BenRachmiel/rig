@@ -1,4 +1,5 @@
 /** Who an artist is tied to, and what of theirs the library does not have. */
+import { withoutEdition } from "./lookup";
 import { cleanFilename } from "@/lib/folder-name";
 import { fetchMusicBrainzInTurn, MB_BASE, nextTicket, type Turn } from "@/lib/musicbrainz";
 
@@ -64,7 +65,7 @@ export function releasesIn(groups: ReleaseGroup[]): Release[] {
 
 /** A title without its edition, punctuation or case: folders say "(Remastered)" and the like. */
 const bare = (title: string) =>
-  cleanFilename(title).replace(/\s*[([][^)\]]*[)\]]\s*$/, "").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase() || title;
+  withoutEdition(cleanFilename(title)).replace(/[^\p{L}\p{N}]/gu, "").toLowerCase() || title;
 
 export function missingFrom(releases: Release[], albums: string[]): Release[] {
   const held = new Set(albums.map(bare));

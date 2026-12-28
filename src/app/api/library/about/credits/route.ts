@@ -1,18 +1,31 @@
 import { NextRequest } from "next/server";
 import { cached } from "@/lib/about/cache";
-import { creditsOf, type Credit } from "@/lib/about/credits";
+import { creditsOf } from "@/lib/about/credits";
 import { folderFinder } from "@/lib/about/in-library";
-import { aboutOf, folders, subject } from "@/lib/about/of";
+import { folders, matchOf, subject } from "@/lib/about/of";
+import { creditsFor, saveCredits, saveMatch } from "@/lib/about/rows";
 import { badRequest, failAs, route } from "@/lib/api-error";
 import { db } from "@/lib/db";
 
 export const GET = route(async (request: NextRequest) => {
   const { artist, album } = subject(request.nextUrl.searchParams);
   if (!album) throw badRequest("credits are of an album");
-  const { found, state } = await aboutOf(artist, album);
-  if (!found) return Response.json({ credits: [] });
+  const { mbid, state } = await matchOf(artist, album);
+  if (!mbid) return Response.json({ credits: [] });
 
-  const credits = await cached<Credit[]>(db(), () => ["credits", artist, album, found.mbid], () => failAs(502, () => creditsOf(found.mbid)));
+  saveMatch(db(), artist, album, mbid);
+  // The entry says when the rows were read
+  await cached<true>(
+    db(),
+    () => ["credits", artist, album, mbid],
+    () =>
+      failAs(502, async () => {
+        const credits = await creditsOf(mbid);
+        if (credits) saveCredits(db(), mbid, credits);
+        return credits && true;
+      }),
+    { refresh: request.nextUrl.searchParams.has("refresh") },
+  );
   const locate = folderFinder(state, await folders(""));
-  return Response.json({ credits: (credits.found ?? []).map(locate) });
+  return Response.json({ credits: creditsFor(db(), mbid).map(locate) });
 });

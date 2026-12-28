@@ -1,11 +1,12 @@
 "use client";
 
-import { Play } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { AudioLines } from "lucide-react";
+import { AlbumPlayButton } from "@/components/library/album-play-button";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useLoaded } from "@/hooks/use-loaded";
 import { loadMonthlyPlays, playsOf, summarise, type Track } from "@/lib/my-plays";
 import type { PlayCounts } from "@/lib/stats/query";
+import { usePlaybackStore } from "@/stores/playback-store";
 
 const monthName = (key: string, month: "narrow" | "long") =>
   new Date(`${key}-01T00:00`).toLocaleDateString(undefined, { month });
@@ -14,6 +15,7 @@ const monthName = (key: string, month: "narrow" | "long") =>
 export function YourListening({ tracks, total }: { tracks: Track[]; total?: PlayCounts }) {
   const { loadAlbum } = useReverbSession();
   const months = useLoaded(loadMonthlyPlays).data;
+  const playing = usePlaybackStore((s) => s.song?.id);
   if (!total) return null;
   const { plays, top } = summarise(tracks, total);
   if (!plays) return null;
@@ -47,9 +49,12 @@ export function YourListening({ tracks, total }: { tracks: Track[]; total?: Play
           <li key={t.song.id} className="border-b">
             <button
               onClick={() => loadAlbum(t.album.artist, t.album.name, t.index)}
-              className="flex w-full items-center gap-3 px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent"
+              aria-current={playing === t.song.id}
+              className="flex w-full items-center gap-3 px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent aria-[current=true]:bg-accent"
             >
-              <span className="w-5 font-mono text-muted-foreground">{i + 1}</span>
+              <span className="w-5 font-mono text-muted-foreground">
+                {playing === t.song.id ? <AudioLines className="size-4" aria-label="Now playing" /> : i + 1}
+              </span>
               {/* The album under the title on a phone, beside it where there is room */}
               <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-3">
                 <span className="truncate sm:flex-1">{t.song.title}</span>
@@ -66,9 +71,7 @@ export function YourListening({ tracks, total }: { tracks: Track[]; total?: Play
             <span className="block truncate font-medium">{unplayed.name}</span>
             <span className="text-xs text-muted-foreground">In your library, never played</span>
           </p>
-          <Button size="icon" variant="outline" className="rounded-full pointer-coarse:size-11" onClick={() => loadAlbum(unplayed.artist, unplayed.name, 0)} aria-label={`Play ${unplayed.name}`}>
-            <Play className="fill-current" />
-          </Button>
+          <AlbumPlayButton album={unplayed} size="icon" variant="outline" className="rounded-full pointer-coarse:size-11" />
         </div>
       )}
     </section>

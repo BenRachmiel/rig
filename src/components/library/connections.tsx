@@ -1,14 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Play } from "lucide-react";
 import { ArtistPhoto } from "@/components/library/artist-photo";
-import { MB_ARTIST } from "@/components/library/credits";
-import { Button } from "@/components/ui/button";
-import { useReverbSession } from "@/contexts/reverb-session-context";
+import { AlbumPlayButton } from "@/components/library/album-play-button";
 import type { Located } from "@/hooks/use-connections";
 import { useArtistAlbums } from "@/hooks/use-tracks";
 import { libraryHref } from "@/lib/album-path";
+import { musicBrainzArtistUrl } from "@/lib/links";
 
 const PHOTO_PX = 96;
 /** Big bands have long lists of past members. */
@@ -35,7 +33,7 @@ export function Connections({ connections }: { connections: Located[] }) {
           <ul className="flex flex-wrap gap-2">
             {elsewhere.map((c) => (
               <li key={c.mbid}>
-                <a href={MB_ARTIST + c.mbid} target="_blank" rel="noreferrer" className="flex items-baseline gap-2 rounded-full border px-3 py-1.5 text-sm hover:bg-accent pointer-coarse:py-3">
+                <a href={musicBrainzArtistUrl(c.mbid)} target="_blank" rel="noreferrer" className="flex items-baseline gap-2 rounded-full border px-3 py-1.5 text-sm hover:bg-accent pointer-coarse:py-3">
                   {c.name}
                   <span className="text-xs text-muted-foreground">{c.why}</span>
                 </a>
@@ -49,7 +47,6 @@ export function Connections({ connections }: { connections: Located[] }) {
 }
 
 function Card({ connection, folder }: { connection: Located; folder: string }) {
-  const { loadAlbum } = useReverbSession();
   const albums = useArtistAlbums(folder);
   // Newest of theirs that can be played
   const newest = albums.find((a) => a.indexed)?.indexed;
@@ -64,9 +61,7 @@ function Card({ connection, folder }: { connection: Located; folder: string }) {
         </span>
       </Link>
       {newest && (
-        <Button size="icon" variant="outline" className="rounded-full pointer-coarse:size-11" onClick={() => loadAlbum(newest.artist, newest.name, 0)} aria-label={`Play ${connection.name}`}>
-          <Play className="fill-current" />
-        </Button>
+        <AlbumPlayButton album={newest} title={connection.name} size="icon" variant="outline" className="rounded-full pointer-coarse:size-11" />
       )}
     </li>
   );

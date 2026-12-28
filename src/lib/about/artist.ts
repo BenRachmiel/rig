@@ -1,8 +1,24 @@
 import { albumId, article, artistId, same, type Found } from "./lookup";
 import { mbidOf } from "@/lib/discover/crawl";
+import type { Relation } from "@/lib/discover/store";
 import { relationsOf } from "@/lib/discover/relations";
 import { getState, persist } from "@/lib/discover/service";
 import { nextTicket } from "@/lib/musicbrainz";
+
+/** The match was made but its article could not be read; who was meant is still good to use. */
+export class ArticleError extends Error {
+  override name = "ArticleError";
+  constructor(readonly found: Found, cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  }
+}
+
+async function read(entity: Found["entity"], mbid: string, relations: Relation[]): Promise<Found> {
+  const found = await article(relations).catch((e) => {
+    throw new ArticleError({ entity, mbid, article: null }, e);
+  });
+  return { entity, mbid, article: found };
+}
 
 interface Options {
   /** There was an answer before, so MusicBrainz is asked for the links again. */
@@ -28,7 +44,7 @@ export async function findArtist(artist: string, albums: string[], { renewal = f
   const relations = await relationsOf(state, "artist", id, { ...turn, ...(renewal && { maxAge: 0 }) });
   if (!relations) return null;
   await persist();
-  return { entity: "artist", mbid: id, article: await article(relations) };
+  return read("artist", id, relations);
 }
 
 export async function findAlbum(artist: string, album: string, { renewal = false, pauseMs }: Options = {}): Promise<Found | null> {
@@ -42,5 +58,5 @@ export async function findAlbum(artist: string, album: string, { renewal = false
   const relations = await relationsOf(state, "release-group", id, { ...turn, ...(renewal && { maxAge: 0 }) });
   if (!relations) return null;
   await persist();
-  return { entity: "release-group", mbid: id, article: await article(relations) };
+  return read("release-group", id, relations);
 }

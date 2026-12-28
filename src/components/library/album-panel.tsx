@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { AudioLines, Play, X } from "lucide-react";
+import { AudioLines, Pause, Play, SkipForward, X } from "lucide-react";
+import { AlbumPlayButton } from "@/components/library/album-play-button";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { CoverWash } from "@/components/library/cover-wash";
@@ -10,50 +11,91 @@ import { PlayBar } from "@/components/library/play-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
-import { useLoaded } from "@/hooks/use-loaded";
+import { usePlayback } from "@/contexts/playback-context";
 import type { ShelfAlbum } from "@/lib/artist-albums";
-import { loadPlays } from "@/lib/my-plays";
+import type { PlayCounts } from "@/lib/stats/query";
 import { reportError } from "@/lib/report-error";
 import { reverbApi } from "@/lib/reverb-api";
 import { formatTime } from "@/lib/utils";
 import { usePlaybackStore } from "@/stores/playback-store";
 import type { SongID3 } from "@/types/api";
 
+interface PanelProps {
+  album: ShelfAlbum;
+  counts?: PlayCounts;
+  onClose: () => void;
+}
+
 /** An album opened on the artist page: in the page on a wide screen, a bottom sheet on a phone. */
-export function AlbumPanel({ album, onClose }: { album: ShelfAlbum; onClose: () => void }) {
+export function AlbumPanel(props: PanelProps) {
   const phone = useMediaQuery(PHONE_QUERY);
 
   if (phone) {
     return (
-      <Sheet open onOpenChange={(open) => !open && onClose()}>
-        <SheetContent side="bottom" showCloseButton={false} className="max-h-[80dvh] overflow-y-auto rounded-t-xl gap-0 p-4">
-          <AlbumTracks album={album} onClose={onClose} Title={SheetTitle} />
+      <Sheet open onOpenChange={(open) => !open && props.onClose()}>
+        <SheetContent side="bottom" showCloseButton={false} className="max-h-[80dvh] overflow-y-auto rounded-t-xl gap-0 p-4 pb-0">
+          <AlbumTracks {...props} Title={SheetTitle} />
+          <NowPlaying />
         </SheetContent>
       </Sheet>
     );
   }
+  return <InPage {...props} />;
+}
+
+function InPage(props: PanelProps) {
+  const box = useRef<HTMLDivElement>(null);
+
+  // Once, on opening: the page must not be pulled back here when something in it changes
+  useEffect(() => {
+    const el = box.current!;
+    const opener = document.activeElement;
+    el.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    el.focus({ preventScroll: true });
+    return () => {
+      // Focus goes back where it was, unless it has moved on by itself
+      if (document.activeElement === document.body && opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+    };
+  }, []);
+
   return (
     <div
-      ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })}
-      className="relative isolate overflow-hidden rounded-lg border p-4"
+      ref={box}
+      tabIndex={-1}
+      onKeyDown={(e) => e.key === "Escape" && props.onClose()}
+      className="relative isolate overflow-hidden rounded-lg border p-4 outline-none"
     >
-      <CoverWash src={album.coverSrc} className="h-full" />
-      <AlbumTracks album={album} onClose={onClose} Title="h3" />
+      <CoverWash src={props.album.coverSrc} className="h-full" />
+      <AlbumTracks {...props} Title="h3" />
     </div>
   );
 }
 
-function AlbumTracks({ album, onClose, Title }: {
-  album: ShelfAlbum;
-  onClose: () => void;
-  Title: React.ElementType;
-}) {
+/** The sheet covers the player bar, so it carries the controls needed meanwhile. */
+function NowPlaying() {
+  const { song, isPlaying, pause, resume, nextTrack } = usePlayback();
+  if (!song) return <div className="h-4 shrink-0" />;
+  return (
+    <div className="sticky bottom-0 -mx-4 mt-2 flex items-center gap-2 border-t bg-background px-4 py-2">
+      <p className="min-w-0 flex-1 truncate text-sm">{song.title}</p>
+      <Button variant="ghost" size="icon" className="size-11" onClick={() => (isPlaying ? pause() : resume())} aria-label={isPlaying ? "Pause" : "Resume"}>
+        {isPlaying ? <Pause className="fill-current" /> : <Play className="fill-current" />}
+      </Button>
+      <Button variant="ghost" size="icon" className="size-11" onClick={nextTrack} aria-label="Next track">
+        <SkipForward />
+      </Button>
+    </div>
+  );
+}
+
+function AlbumTracks({ album, counts, onClose, Title }: PanelProps & { Title: React.ElementType }) {
   const { indexed } = album;
   const { loadAlbum } = useReverbSession();
   const playing = usePlaybackStore((s) => s.song);
   const [songs, setSongs] = useState<SongID3[] | null>(null);
   const id = indexed?.id;
-  const counts = useLoaded(loadPlays).data;
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const most = Math.max(0, ...(songs ?? []).map((s) => counts?.get(s.id) ?? 0));
 
   useEffect(() => {
@@ -61,10 +103,14 @@ function AlbumTracks({ album, onClose, Title }: {
     let current = true;
     reverbApi.getAlbum(id).then(
       (found) => { if (current) setSongs(found.song); },
-      (e) => { if (current) reportError("Could not load the tracks")(e); },
+      (e) => {
+        if (!current) return;
+        setFailed(true);
+        reportError("Could not load the tracks")(e);
+      },
     );
     return () => { current = false; };
-  }, [id]);
+  }, [id, attempt]);
 
   const play = (index: number) => indexed && loadAlbum(indexed.artist, indexed.name, index);
   const meta = indexed && [indexed.year || null, `${indexed.songCount} track${indexed.songCount !== 1 ? "s" : ""}`, formatTime(indexed.duration)]
@@ -82,10 +128,7 @@ function AlbumTracks({ album, onClose, Title }: {
           </Link>
         </div>
         {indexed && (
-          <Button size="sm" className="rounded-full px-4 pointer-coarse:min-h-11" onClick={() => play(0)}>
-            <Play className="h-3.5 w-3.5 mr-1.5 fill-current" />
-            Play
-          </Button>
+          <AlbumPlayButton album={indexed} size="sm" className="rounded-full px-4 pointer-coarse:min-h-11" text />
         )}
         <Button variant="ghost" size="icon" className="pointer-coarse:size-11" onClick={onClose} aria-label="Close album">
           <X />
@@ -94,6 +137,11 @@ function AlbumTracks({ album, onClose, Title }: {
 
       {!indexed ? (
         <p className="text-sm text-muted-foreground">Not indexed yet, so it cannot be played from here.</p>
+      ) : failed ? (
+        <p className="flex items-center gap-3 text-sm text-muted-foreground" role="alert">
+          Could not load the tracks.
+          <Button variant="outline" size="sm" onClick={() => { setFailed(false); setAttempt(attempt + 1); }}>Retry</Button>
+        </p>
       ) : !songs ? (
         <div className="flex flex-col gap-2" aria-busy>
           {Array.from({ length: Math.min(indexed.songCount, 8) }, (_, i) => <Skeleton key={i} className="h-8" />)}
