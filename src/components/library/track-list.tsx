@@ -1,12 +1,13 @@
 "use client";
 
 import { albumArtistOf } from "@/lib/album-order";
-import Link from "next/link";
-import { Play, Save } from "lucide-react";
+import { AudioLines, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isValidEdit } from "@/lib/track-edits";
 import { formatTime } from "@/lib/utils";
+import { useReverbSession } from "@/contexts/reverb-session-context";
+import { usePlaybackStore } from "@/stores/playback-store";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
 
 interface TrackListProps {
@@ -34,9 +35,12 @@ export function TrackList({
   onUpdateField,
   onSaveTrack,
 }: TrackListProps) {
+  const { loadAlbum } = useReverbSession();
+  const { song, isPlaying } = usePlaybackStore();
+
   if (editing) {
     return (
-      <div className="rounded-lg border divide-y">
+      <div className="border-y divide-y">
         {tracks.map((track, idx) => {
           const yearVal = String(getVal(track, "year") ?? "");
           const yearInvalid = !isValidEdit(track.edits);
@@ -105,35 +109,36 @@ export function TrackList({
   }
 
   return (
-    <div className="rounded-lg border divide-y">
+    <div className="border-y divide-y">
       {tracks.map((track, idx) => {
         const trackArtist = String(getVal(track, "artist") ?? "");
         const showArtist = trackArtist && trackArtist !== artistName;
+        const title = String(getVal(track, "title") ?? track.entry.name);
+        const album = track.tags?.album ?? albumName;
+        const current = song?.album === album && song.title === title;
+        const number = String(getVal(track, "track") ?? "");
         return (
-          <Link
+          <button
             key={track.entry.path}
-            href={`/reverb?artist=${encodeURIComponent(albumArtistOf(track.tags) ?? artistName)}&album=${encodeURIComponent(track.tags?.album ?? albumName)}&track=${idx + 1}`}
-            className="group flex items-center gap-3 px-4 py-2.5 pointer-coarse:py-3.5 transition-colors hover:bg-accent"
-            title="Play in Reverb"
+            onClick={() => loadAlbum(albumArtistOf(track.tags) ?? artistName, album, idx)}
+            aria-current={current}
+            className={`flex w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent ${current ? "bg-accent" : ""}`}
           >
-            <span className="w-8 text-right text-sm text-muted-foreground font-mono shrink-0">
-              {String(getVal(track, "track") ?? "")}
+            <span className="w-8 text-sm text-muted-foreground font-mono shrink-0">
+              {current ? <AudioLines className={`size-4 ${isPlaying ? "text-foreground" : ""}`} aria-label="Now playing" /> : number.padStart(2, "0")}
             </span>
-            <span className="flex-1 min-w-0 break-words text-sm">
-              {String(getVal(track, "title") ?? track.entry.name)}
-            </span>
+            <span className="flex-1 min-w-0 break-words text-sm">{title}</span>
             {showArtist && (
               <span className="text-xs text-muted-foreground truncate max-w-[20%] hidden md:block">
                 {trackArtist}
               </span>
             )}
             {track.tags?.duration != null && (
-              <span className="text-xs text-muted-foreground tabular-nums shrink-0">
+              <span className="font-mono text-xs text-muted-foreground tabular-nums shrink-0">
                 {formatTime(track.tags.duration)}
               </span>
             )}
-            <Play className="h-3.5 w-3.5 shrink-0 fill-current text-muted-foreground group-hover:text-foreground" />
-          </Link>
+          </button>
         );
       })}
     </div>

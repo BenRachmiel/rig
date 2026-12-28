@@ -3,9 +3,9 @@
 import { albumArtistOf } from "@/lib/album-order";
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
-import { ExternalLink, Headphones, Image as ImageIcon, MoreHorizontal, Pencil, Save, Upload } from "lucide-react";
+import { ExternalLink, Image as ImageIcon, MoreHorizontal, Pencil, Play, Save, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -15,8 +15,12 @@ import {
 import * as libraryApi from "@/lib/library-api";
 import { rymSearchUrl } from "@/lib/links";
 import { reportError } from "@/lib/report-error";
-import { cn } from "@/lib/utils";
+import { cn, formatTime } from "@/lib/utils";
+import { useReverbSession } from "@/contexts/reverb-session-context";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
+
+const COVER = "w-24 h-24 md:w-32 md:h-32 rounded-md border shrink-0";
+const COVER_LARGE = "lg:w-full lg:h-auto lg:aspect-square";
 
 interface AlbumHeroProps {
   basePath: string;
@@ -54,6 +58,7 @@ export function AlbumHero({
   const [coverKey, setCoverKey] = useState(0);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { loadAlbum } = useReverbSession();
 
   // A string, so that typing in a tag field does not check the cover again
   const embeddedPath = tracks[0]?.tags?.hasCover ? tracks[0].entry.path : null;
@@ -93,27 +98,28 @@ export function AlbumHero({
     [basePath],
   );
 
-  const meta = [initialYear, initialGenre, `${tracks.length} track${tracks.length !== 1 ? "s" : ""}`]
+  const seconds = tracks.reduce((sum, t) => sum + (t.tags?.duration ?? 0), 0);
+  const meta = [initialYear, initialGenre, `${tracks.length} track${tracks.length !== 1 ? "s" : ""}`, seconds > 0 && formatTime(seconds)]
     .filter(Boolean)
     .join(" · ");
 
   return (
-    <div className="flex items-start gap-4">
+    <div className={cn("flex items-start gap-4", !editing && "lg:w-72 lg:shrink-0 lg:flex-col")}>
       {coverSrc ? (
         <img
           key={coverKey}
           src={`${coverSrc}${coverSrc.includes("?") ? "&" : "?"}v=${coverKey}`}
           alt="Cover"
-          className="w-20 h-20 md:w-32 md:h-32 rounded-lg object-cover border shrink-0"
+          className={cn(COVER, "object-cover", !editing && COVER_LARGE)}
         />
       ) : (
-        <div className="w-20 h-20 md:w-32 md:h-32 rounded-lg border bg-muted flex items-center justify-center shrink-0">
+        <div className={cn(COVER, "bg-muted flex items-center justify-center", !editing && COVER_LARGE)}>
           <ImageIcon className="h-6 w-6 text-muted-foreground" />
         </div>
       )}
 
       <div className="flex flex-col gap-1.5 min-w-0 py-0.5">
-        <h1 className="text-xl md:text-2xl font-bold break-words">{albumName}</h1>
+        <h1 className="text-xl md:text-3xl font-bold tracking-tight break-words">{albumName}</h1>
         <Link
           href={`/library/${encodeURIComponent(artistName)}`}
           className="text-sm text-muted-foreground hover:text-foreground transition-colors break-words"
@@ -121,39 +127,32 @@ export function AlbumHero({
           {artistName}
         </Link>
         {meta && (
-          <span className="text-xs text-muted-foreground">{meta}</span>
+          <span className="font-mono text-xs uppercase text-muted-foreground">{meta}</span>
         )}
 
         <div className="flex flex-wrap items-center gap-2 mt-1.5">
           {/* By tag, which is what preamp indexes; folder names can differ */}
-          <Link
-            href={`/reverb?artist=${encodeURIComponent(albumArtistOf(tags) ?? artistName)}&album=${encodeURIComponent(tags?.album ?? albumName)}`}
-            className={cn(buttonVariants({ size: "sm" }))}
+          <Button
+            size="sm"
+            className="rounded-full px-4 pointer-coarse:min-h-11"
+            disabled={tracks.length === 0}
+            onClick={() => loadAlbum(albumArtistOf(tags) ?? artistName, tags?.album ?? albumName, 0)}
           >
-            <Headphones className="h-3.5 w-3.5 mr-1.5" />
-            Listen
-          </Link>
+            <Play className="h-3.5 w-3.5 mr-1.5 fill-current" />
+            Play
+          </Button>
 
           {canEdit && (
             <Button
               variant={editing ? "secondary" : "outline"}
               size="sm"
+              className="rounded-full px-3 pointer-coarse:min-h-11"
               onClick={onToggleEdit}
             >
               <Pencil className="h-3.5 w-3.5 mr-1.5" />
               {editing ? "Done" : "Edit"}
             </Button>
           )}
-
-          <a
-            href={rymSearchUrl(artistName, albumName)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-          >
-            <ExternalLink className="h-3.5 w-3.5 mr-1.5" />
-            RYM
-          </a>
 
           {editing && dirtyCount > 0 && (
             <Button size="sm" onClick={onSaveAll} disabled={saveDisabled}>
@@ -163,24 +162,30 @@ export function AlbumHero({
           )}
 
           {canEdit && (
-            <>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleUpload}
-              />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleUpload}
+            />
+          )}
 
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="More actions" />
-                  }
-                >
-                  <MoreHorizontal className="h-4 w-4" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button variant="ghost" size="icon" className="h-8 w-8 pointer-coarse:size-11" aria-label="More actions" />
+              }
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-44">
+              <DropdownMenuItem render={<a href={rymSearchUrl(artistName, albumName)} target="_blank" rel="noopener noreferrer" />}>
+                <ExternalLink className="h-4 w-4" />
+                Search RYM
+              </DropdownMenuItem>
+              {canEdit && (
+                <>
                   <DropdownMenuItem
                     onClick={() => fileInputRef.current?.click()}
                     disabled={uploading}
@@ -192,10 +197,10 @@ export function AlbumHero({
                     <Pencil className="h-4 w-4" />
                     Rename artist
                   </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>
-          )}
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </div>

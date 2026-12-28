@@ -176,14 +176,14 @@ export function ClipUI({
               <p>swipe left to skip, right to go back</p>
               <p>swipe up to play the album</p>
             </div>
-            <p className="pt-2 text-[10px] opacity-60">tap to dismiss</p>
+            <p className="pt-2 text-muted-foreground">tap to dismiss</p>
           </div>
         </div>
       )}
 
       {/* Oscilloscope — brief opacity dip on clip transition */}
       <div
-        className="w-full h-[50dvh] shrink-0 transition-opacity duration-150"
+        className="w-full h-[38dvh] min-[861px]:h-[50dvh] shrink-0 transition-opacity duration-150"
         style={{ opacity: scopeDip ? 0.4 : 1 }}
       >
         <ReverbStage analyserNode={analyserNode} isPlaying={isPlaying} generation={clipGeneration} quick={quick} coverArt={coverArt} />
@@ -192,7 +192,7 @@ export function ClipUI({
       {/* Controls */}
       <div className="flex flex-col items-center gap-6 pt-6 shrink-0">
         <div className="flex flex-col items-center gap-2">
-          <span className="text-xs tabular-nums tracking-wider opacity-60">
+          <span className="font-mono text-xs tabular-nums tracking-wider text-muted-foreground">
             {isBuffering ? "buffering" : isNormalizing ? "normalizing" : isStalled ? "waiting for network" : `${formatTime(progress * duration)} / ${formatTime(duration)}`}
           </span>
           <div className="w-48">
@@ -213,10 +213,10 @@ export function ClipUI({
         <div className="flex items-center gap-4">
           <button
             onClick={handleCommit}
-            className="flex flex-col items-center gap-1 px-4 py-1.5 opacity-50 hover:opacity-100 transition-opacity"
+            className="flex flex-col items-center gap-1 px-4 py-1.5 text-muted-foreground hover:text-foreground transition-colors"
           >
             <ChevronUp className="size-4" />
-            <span className="text-[10px] tracking-[0.2em] uppercase">play album</span>
+            <span className="text-xs tracking-[0.2em] uppercase">play album</span>
           </button>
           {onNormalizationToggle && (
             <button

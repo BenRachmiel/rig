@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from "react";
 import { usePathname } from "next/navigation";
+import { toast } from "sonner";
 import { reverbReducer, initialState, type ReverbAction, type ReverbState } from "@/app/reverb/reducer";
 import { usePlayback } from "@/contexts/playback-context";
 import { reverbApi } from "@/lib/reverb-api";
@@ -35,7 +36,7 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
   const directLoadRef = useRef<{ artist: string; album: string; startIndex: number } | null>(null);
   const onReverb = usePathname().startsWith("/reverb");
 
-  const { setCallbacks, clearCallbacks, stop } = engine;
+  const { setCallbacks, clearCallbacks, stop, playAlbumTrack } = engine;
 
   const end = useCallback(() => {
     ++sessionRef.current;
@@ -45,7 +46,10 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
 
   // Clips are auditions, heard on the Reverb screen only. An album that was chosen carries on.
   useEffect(() => {
-    if (!onReverb && (state.phase === "clip" || state.phase === "loading" || state.error)) end();
+    if (onReverb || !(state.phase === "clip" || state.phase === "loading" || state.error)) return;
+    // Albums are started from other pages too, where nothing else would show why one did not
+    if (state.error) toast.error(state.error, { id: "playback" });
+    end();
   }, [onReverb, state.phase, state.error, end]);
 
   useEffect(() => {
@@ -66,6 +70,11 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
   }, [stop]);
 
   const loadAlbum = useCallback((artist: string, album: string, startIndex: number) => {
+    // Another track of the album that is on needs no reload
+    if (state.phase === "album" && state.album?.artist === artist && state.album.name === album) {
+      playAlbumTrack(startIndex);
+      return;
+    }
     const session = ++sessionRef.current;
     stop();
     directLoadRef.current = { artist, album, startIndex };
@@ -80,7 +89,7 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
         if (sessionRef.current === session) dispatch({ type: "ERROR", message: message(e, "Failed to load album") });
       },
     );
-  }, [stop]);
+  }, [stop, playAlbumTrack, state.phase, state.album]);
 
   const fetchPool = useCallback(async () => {
     const session = sessionRef.current;

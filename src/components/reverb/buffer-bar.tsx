@@ -9,12 +9,10 @@ interface BufferBarProps {
   buffered: number;
   /** Waiting on the network: nothing to play yet, or playback ran dry. */
   loading: boolean;
-  /** The next track is already loaded. Omit where there is no prebuffer. */
-  nextReady?: boolean;
 }
 
 /** Played, buffered and loading in one thin line as wide as its parent, so a slow link is visible before it bites. */
-export function BufferBar({ progress, buffered, loading, nextReady }: BufferBarProps) {
+export function BufferBar({ progress, buffered, loading }: BufferBarProps) {
   const pct = (v: number) => `${(Math.min(1, Math.max(0, v)) * 100).toFixed(1)}%`;
 
   return (
@@ -35,7 +33,7 @@ export function BufferBar({ progress, buffered, loading, nextReady }: BufferBarP
               className="absolute inset-0"
             >
               <motion.div
-                className="h-full w-1/4 bg-foreground/60"
+                className="h-full w-1/4 bg-foreground/60 motion-reduce:hidden"
                 animate={{ x: ["-100%", "400%"] }}
                 transition={{ duration: 1.1, ease: "easeInOut", repeat: Infinity }}
               />
@@ -43,13 +41,6 @@ export function BufferBar({ progress, buffered, loading, nextReady }: BufferBarP
           )}
         </AnimatePresence>
       </div>
-      {nextReady !== undefined && (
-        <motion.span
-          className="absolute left-full top-1/2 -translate-y-1/2 ml-2 size-1 rounded-full bg-foreground"
-          animate={{ opacity: nextReady ? 0.6 : 0.12 }}
-          title={nextReady ? "Next track ready" : "Next track loading"}
-        />
-      )}
     </div>
   );
 }

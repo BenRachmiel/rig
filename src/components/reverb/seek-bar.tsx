@@ -1,9 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { motion } from "motion/react";
 import { BufferBar } from "./buffer-bar";
+import { WaveformBars } from "./waveform-bars";
 import { keepTouches } from "@/lib/keep-touches";
-import { formatTime } from "@/lib/utils";
+import { cn, formatTime } from "@/lib/utils";
 
 interface SeekBarProps {
   /** Playhead position, 0–1. */
@@ -13,11 +15,16 @@ interface SeekBarProps {
   buffered: number;
   loading: boolean;
   nextReady?: boolean;
+  /** The track's outline once it can be drawn; without one, or while loading, a plain line. */
+  peaks?: Uint8Array | "pending";
+  /** Times at the ends of the bar rather than under it. */
+  inline?: boolean;
+  className?: string;
   onSeek: (time: number) => void;
 }
 
-/** The buffer bar with an invisible slider over it. A drag moves the audio when let go. */
-export function SeekBar({ progress, duration, buffered, loading, nextReady, onSeek }: SeekBarProps) {
+/** A waveform or line with an invisible slider over it. A drag moves the audio when let go. */
+export function SeekBar({ progress, duration, buffered, loading, nextReady, peaks, inline, className, onSeek }: SeekBarProps) {
   /** Where a drag has got to, or null when none is under way. */
   const [dragged, setDragged] = useState<number | null>(null);
   const holdRef = useRef<{ time: number | null } | null>(null);
@@ -46,13 +53,18 @@ export function SeekBar({ progress, duration, buffered, loading, nextReady, onSe
     setDragged(to);
   };
 
+  const played = duration > 0 ? time / duration : 0;
+  const clock = "font-mono text-xs tabular-nums text-muted-foreground";
+
   return (
-    <div className="flex flex-col items-center gap-2 w-64 sm:w-80 max-w-full">
-      <span className="text-xs tabular-nums tracking-wider opacity-55">
-        {formatTime(time)} / {formatTime(duration)}
-      </span>
-      <div ref={keepTouches} className="group relative w-full rounded-full ring-ring/50 has-focus-visible:ring-3">
-        <BufferBar progress={duration > 0 ? time / duration : 0} buffered={buffered} loading={loading} nextReady={nextReady} />
+    <div className={cn("w-64 sm:w-80 max-w-full", inline ? "flex items-center gap-3" : "flex flex-col gap-1", className)}>
+      {inline && <span className={clock}>{formatTime(time)}</span>}
+      <div ref={keepTouches} className={cn("group relative flex items-center rounded ring-ring/50 has-focus-visible:ring-3", inline ? "flex-1 h-8" : "w-full h-10")}>
+        {peaks && !loading ? (
+          <WaveformBars peaks={peaks} progress={played} />
+        ) : (
+          <BufferBar progress={played} buffered={buffered} loading={loading} />
+        )}
         <input
           type="range"
           min={0}
@@ -64,7 +76,22 @@ export function SeekBar({ progress, duration, buffered, loading, nextReady, onSe
           aria-valuetext={`${formatTime(time)} of ${formatTime(duration)}`}
           className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-11 w-full opacity-0 cursor-pointer touch-none"
         />
+        {nextReady !== undefined && (
+          <motion.span
+            className="absolute left-full top-1/2 -translate-y-1/2 ml-1.5 size-1 rounded-full bg-foreground"
+            animate={{ opacity: nextReady ? 0.6 : 0.12 }}
+            title={nextReady ? "Next track ready" : "Next track loading"}
+          />
+        )}
       </div>
+      {inline ? (
+        <span className={clock}>{formatTime(duration)}</span>
+      ) : (
+        <div className={cn("flex justify-between", clock)}>
+          <span>{formatTime(time)}</span>
+          <span>-{formatTime(duration - time)}</span>
+        </div>
+      )}
     </div>
   );
 }

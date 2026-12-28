@@ -39,11 +39,11 @@ describe("SeekBar", () => {
     pointer("pointerdown", slider);
     slideTo(100);
     slideTo(150);
-    expect(container.textContent).toContain("2:30 / 3:20");
+    expect(container.textContent).toContain("2:30-0:50");
     expect(onSeek).not.toHaveBeenCalled();
     pointer("pointerup", window);
     expect(onSeek).toHaveBeenCalledExactlyOnceWith(150);
-    expect(container.textContent).toContain("0:50 / 3:20");
+    expect(container.textContent).toContain("0:50-2:30");
   });
 
   it("does nothing for a press that moves nothing, or a drag the system takes over", () => {
@@ -53,6 +53,19 @@ describe("SeekBar", () => {
     slideTo(100);
     pointer("pointercancel", window);
     expect(onSeek).not.toHaveBeenCalled();
+  });
+
+  it("draws the outline once there is one, and a plain line while loading", () => {
+    const render = (peaks: Uint8Array | "pending" | undefined, loading = false) =>
+      act(() => root.render(<SeekBar progress={0.25} duration={200} buffered={1} loading={loading} peaks={peaks} onSeek={onSeek} />));
+    const waveform = () => container.querySelector("[data-waveform]")?.getAttribute("data-waveform");
+    expect(waveform()).toBeUndefined();
+    render("pending");
+    expect(waveform()).toBe("pending");
+    render(new Uint8Array([0, 255]));
+    expect(waveform()).toBe("ready");
+    render(new Uint8Array([0, 255]), true);
+    expect(waveform()).toBeUndefined();
   });
 
   it("seeks at once from the keyboard", () => {

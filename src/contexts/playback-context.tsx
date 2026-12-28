@@ -23,6 +23,8 @@ export interface PlaybackContextValue {
   pause: () => void;
   resume: () => Promise<void>;
   stop: () => void;
+  /** The album track that is on, or null. */
+  song: SongID3 | null;
   isPlaying: boolean;
   isBuffering: boolean;
   isNormalizing: boolean;
@@ -40,9 +42,6 @@ export interface PlaybackContextValue {
 }
 
 const PlaybackContext = createContext<PlaybackContextValue | null>(null);
-
-/** Throttle progress sync to ~4fps instead of ~15fps */
-const PROGRESS_SYNC_INTERVAL = 250;
 
 export function PlaybackProvider({ children }: { children: React.ReactNode }) {
   const callbacksRef = useRef<AudioEngineCallbacks>(noopCallbacks);
@@ -62,34 +61,9 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     callbacksRef.current = noopCallbacks;
   }, []);
 
-  // Register control methods in the Zustand store so mini-player can call them without context
-  useEffect(() => {
-    usePlaybackStore.getState().setControls({
-      pause: engine.pause,
-      resume: engine.resume,
-      next: engine.nextTrack,
-    });
-  }, [engine.pause, engine.resume, engine.nextTrack]);
-
-  // Sync state to Zustand (cheap, infrequent changes)
-  useEffect(() => { usePlaybackStore.getState().setIsPlaying(engine.isPlaying); }, [engine.isPlaying]);
-  useEffect(() => { usePlaybackStore.getState().setIsBuffering(engine.isBuffering); }, [engine.isBuffering]);
-
-  // Here rather than on the Reverb page, which is unmounted while the mini player shows
-  useEffect(() => {
-    // Clips stop on leaving Reverb, so only albums reach the mini player
-    const song = engine.nowPlaying?.kind === "track" ? engine.nowPlaying.song : null;
-    usePlaybackStore.getState().setTrack(song && { title: song.title, artist: song.artist, coverArt: song.coverArt });
-  }, [engine.nowPlaying]);
-
-  // Throttle progress sync — mini-player progress bar uses CSS transition anyway
-  const lastSyncRef = useRef(0);
-  useEffect(() => {
-    const now = Date.now();
-    if (now - lastSyncRef.current < PROGRESS_SYNC_INTERVAL) return;
-    lastSyncRef.current = now;
-    usePlaybackStore.getState().setProgress(engine.progress);
-  }, [engine.progress]);
+  // Clips stop on leaving Reverb, so only albums have a song to show
+  const song = engine.nowPlaying?.kind === "track" ? engine.nowPlaying.song : null;
+  useEffect(() => { usePlaybackStore.setState({ song, isPlaying: engine.isPlaying }); }, [song, engine.isPlaying]);
 
   // Memoize stable methods (identity doesn't change between renders)
   const methods = useMemo(() => ({
@@ -113,6 +87,7 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
   // Combine stable methods with volatile state
   const value = useMemo<PlaybackContextValue>(() => ({
     ...methods,
+    song,
     isPlaying: engine.isPlaying,
     isBuffering: engine.isBuffering,
     isNormalizing: engine.isNormalizing,
@@ -124,7 +99,7 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     albumTrackIndex: engine.albumTrackIndex,
     analyserNode: engine.analyserNode,
     normalizationEnabled: engine.normalizationEnabled,
-  }), [methods, engine.isPlaying, engine.isBuffering, engine.isNormalizing,
+  }), [methods, song, engine.isPlaying, engine.isBuffering, engine.isNormalizing,
        engine.isStalled, engine.buffered, engine.nextReady,
        engine.progress, engine.position, engine.albumTrackIndex, engine.analyserNode,
        engine.normalizationEnabled]);

@@ -14,10 +14,13 @@ let callbacks: AudioEngineCallbacks;
 const engine = {
   playClip: vi.fn(),
   playAlbum: vi.fn(),
+  playAlbumTrack: vi.fn(),
   stop: vi.fn(),
   setCallbacks: (c: AudioEngineCallbacks) => { callbacks = c; },
   clearCallbacks: () => {},
 };
+const toastError = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({ toast: { error: toastError } }));
 vi.mock("@/contexts/playback-context", () => ({ usePlayback: () => engine }));
 
 const songs = ["1", "2", "3"].map((id) => ({ id, albumId: "a", duration: 200 })) as SongID3[];
@@ -44,6 +47,28 @@ afterEach(() => {
 });
 
 describe("ReverbSessionProvider", () => {
+  it("changes track without reloading the album that is on", async () => {
+    path = "/library";
+    render();
+    const find = vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ name: "X", artist: "A", song: songs } as never);
+    await act(async () => session.loadAlbum("A", "X", 0));
+    engine.stop.mockClear();
+    find.mockClear();
+    act(() => session.loadAlbum("A", "X", 2));
+    expect(engine.playAlbumTrack).toHaveBeenCalledExactlyOnceWith(2);
+    expect(find).not.toHaveBeenCalled();
+    expect(engine.stop).not.toHaveBeenCalled();
+  });
+
+  it("says why an album started away from Reverb did not play", async () => {
+    path = "/library";
+    render();
+    vi.spyOn(reverbApi, "findAlbum").mockResolvedValue(null);
+    await act(async () => session.loadAlbum("A", "Gone", 0));
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining("not found"), expect.anything());
+    expect(session.state.phase).toBe("idle");
+  });
+
   it("stops clips when the user leaves Reverb", async () => {
     await act(async () => session.dispatch({ type: "RESTART" }));
     engine.stop.mockClear();

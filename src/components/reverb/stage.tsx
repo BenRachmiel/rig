@@ -81,7 +81,7 @@ export function ViewToggle() {
     <motion.button
       onClick={() => set("reverbView", next)}
       whileTap={{ scale: 0.88 }}
-      className="absolute top-1 left-1 z-30 size-11 flex items-center justify-center opacity-40 hover:opacity-90 transition-opacity"
+      className="absolute top-1 left-1 z-30 size-11 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
       aria-label={`Display: ${view}. Switch to ${next}`}
       title={`Display: ${view}`}
     >
