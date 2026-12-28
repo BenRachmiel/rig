@@ -30,6 +30,11 @@ describe("activeLineIndex", () => {
 });
 
 describe("lyricWindow", () => {
+  const words = (all: typeof lines, ms: number) => {
+    const { index, current, next } = lyricWindow(all, ms);
+    return { index, current: current?.value ?? "", next: next?.value ?? "" };
+  };
+
   const withBreak = [
     { start: 1000, value: "one" },
     { start: 2000, value: " " },
@@ -37,19 +42,23 @@ describe("lyricWindow", () => {
   ];
 
   it("previews the first line during the intro", () => {
-    expect(lyricWindow(withBreak, 0)).toEqual({ index: -1, current: "", next: "one" });
+    expect(words(withBreak, 0)).toEqual({ index: -1, current: "", next: "one" });
   });
 
   it("holds the last sung line through a blank one and previews the next", () => {
-    expect(lyricWindow(withBreak, 2500)).toEqual({ index: 1, current: "one", next: "three" });
+    expect(words(withBreak, 2500)).toEqual({ index: 1, current: "one", next: "three" });
   });
 
   it("has nothing to preview after the last line", () => {
-    expect(lyricWindow(withBreak, 9000)).toEqual({ index: 2, current: "three", next: "" });
+    expect(words(withBreak, 9000)).toEqual({ index: 2, current: "three", next: "" });
+  });
+
+  it("hands back the lines themselves, so their times can be sought", () => {
+    expect(lyricWindow(withBreak, 2500)).toMatchObject({ current: { start: 1000 }, next: { start: 3000 } });
   });
 
   it("is empty without lines", () => {
-    expect(lyricWindow([], 0)).toEqual({ index: -1, current: "", next: "" });
+    expect(words([], 0)).toEqual({ index: -1, current: "", next: "" });
   });
 });
 

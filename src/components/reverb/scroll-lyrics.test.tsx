@@ -49,7 +49,7 @@ afterEach(() => {
   container.remove();
 });
 
-const render = (active: number) => act(() => root.render(<ScrollLyrics lines={lines} active={active} />));
+const render = (active: number) => act(() => root.render(<ScrollLyrics lines={lines} active={active} onSeek={() => {}} />));
 /** Where the line at `index` has to be scrolled to, to sit in the middle of the box. */
 const centred = (index: number) => index * LINE_HEIGHT - BOX_HEIGHT / 2 + LINE_HEIGHT / 2;
 
