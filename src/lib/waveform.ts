@@ -1,14 +1,15 @@
 import { create } from "zustand";
+import { DESKTOP_QUERY } from "@/hooks/use-media-query";
 import { decodeAudio, getStoredPeaks, storePeaks } from "@/lib/normalize";
 import { reverbApi } from "@/lib/reverb-api";
 import { downloadTrack } from "@/lib/track-download";
 import type { SongID3 } from "@/types/api";
 
-const BARS = 96;
+export const BARS = 96;
 /** Low, to keep the decoded track small: only the outline is wanted. */
 const PEAK_RATE = 8000;
-/** Longer than this (a DJ mix) is too much to decode on a phone; the line stays. */
-export const MAX_WAVEFORM_S = 20 * 60;
+/** Longer than this (a DJ mix) is too much to decode, the sooner on a phone; the line stays. */
+export const maxWaveformSeconds = () => (globalThis.matchMedia?.(DESKTOP_QUERY).matches === false ? 10 : 20) * 60;
 
 /** Per song id: its outline, 0–255 per bar, or "pending" while the track is fetched and read. */
 export const useWaveforms = create<Partial<Record<string, Uint8Array | "pending">>>(() => ({}));
@@ -74,9 +75,9 @@ export function bufferTrack(song: SongID3 | null): void {
     signal,
     onProgress: (fraction) => { if (!signal.aborted) useDownload.setState({ fraction }); },
   });
-  track.then((buffer) => {
-    if (!buffer || signal.aborted || song.duration > MAX_WAVEFORM_S) return;
-    return providePeaks(song.id, () => decodeAudio(buffer, PEAK_RATE, computePeaks));
+  track.then((downloaded) => {
+    if (!downloaded || signal.aborted || song.duration > maxWaveformSeconds()) return;
+    return providePeaks(song.id, () => decodeAudio(downloaded.buffer(), PEAK_RATE, computePeaks));
   }).catch((e) => {
     if (!signal.aborted) console.warn("track not downloaded ahead", e);
   });

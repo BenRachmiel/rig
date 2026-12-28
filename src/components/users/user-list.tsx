@@ -32,9 +32,9 @@ export function UserList({ users, keys, onShowKeys, onChange }: Props) {
 
   return (
     <>
-      <ul className="rounded-lg border divide-y">
+      <ul className="border-y divide-y">
         {users.map((user) => (
-          <li key={user.id} className="flex flex-wrap items-center gap-3 p-4">
+          <li key={user.id} className="flex flex-wrap items-center gap-3 py-4">
             <div className="flex-1 min-w-40">
               <div className="flex items-center gap-2 font-medium">
                 {user.name}

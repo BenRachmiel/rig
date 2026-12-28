@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { bufferTrack, computePeaks, providePeaks, useDownload, useWaveforms } from "./waveform";
+import { bufferTrack, computePeaks, maxWaveformSeconds, providePeaks, useDownload, useWaveforms } from "./waveform";
 import { decodeAudio } from "./normalize";
 import type { SongID3 } from "@/types/api";
 
@@ -108,8 +108,15 @@ describe("bufferTrack", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("asks less of a phone", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    expect(maxWaveformSeconds()).toBe(10 * 60);
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    expect(maxWaveformSeconds()).toBe(20 * 60);
+  });
+
   it("draws the outline once the last piece is in", async () => {
-    browser().mockResolvedValue(new Response("abc", { status: 206, headers: { "content-range": "bytes 0-2/3" } }));
+    browser().mockResolvedValue(new Response("abc", { status: 206, headers: { "x-rig-piece": "1", "content-range": "bytes 0-2/3" } }));
     vi.stubGlobal("OfflineAudioContext", class {
       decodeAudioData = async () => audio([1]);
     });

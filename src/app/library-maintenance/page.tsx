@@ -36,7 +36,7 @@ export default function MaintenancePage() {
 
       {stats ? (
         <>
-          <p className="text-sm text-muted-foreground">
+          <p className="font-mono text-xs uppercase text-muted-foreground">
             {stats.artists} artists · {stats.albums} albums · {stats.songs} songs
           </p>
           <IssuePanel stats={stats} artists={artists} onStatsRefresh={refreshStats} />

@@ -32,14 +32,14 @@ const ISSUE_LABELS: Record<IssueKey, string> = {
 };
 
 /**
- * The badge's figure, kept to what wants fixing: missing lyrics are left out, and a year or genre
- * gap is counted by album, or by song when no album as a whole lacks it, so never twice.
+ * The badge's figure, kept to what wants fixing: missing lyrics are left out. A year or genre gap is
+ * counted once, by album or by song, whichever finds more: stray songs show in no album's count.
  */
 export function issueCount(stats: Stats): number {
   return (
     stats.albums_missing_art +
-    (stats.albums_no_year || stats.songs_no_year) +
-    (stats.albums_no_genre || stats.songs_no_genre) +
+    Math.max(stats.albums_no_year, stats.songs_no_year) +
+    Math.max(stats.albums_no_genre, stats.songs_no_genre) +
     stats.songs_unknown_artist +
     stats.songs_zero_duration
   );

@@ -55,7 +55,7 @@ export default function IngestPage() {
     };
   }, [phase]);
 
-  if (!view) return <Skeleton className="m-6 h-48 rounded-lg" />;
+  if (!view) return <div className="page"><Skeleton className="h-48 rounded-none" /></div>;
 
   const busy = phase !== "idle";
   const ready = view.albums.filter((a) => a.status !== "imported" && !a.problems.length);
@@ -65,7 +65,7 @@ export default function IngestPage() {
   const approve = (ids: string[]) => act("Could not import", ingestApi.import(view.revision, ids));
 
   return (
-    <div className="flex flex-col gap-4 px-4 py-4 md:px-6 md:py-6 lg:h-full">
+    <div className="page flex flex-col gap-4 lg:h-full">
       <div className="flex flex-wrap items-center gap-2">
         <nav className="mr-auto flex items-center gap-1 text-sm text-muted-foreground">
           <Link href="/library" className="transition-colors hover:text-foreground">Library</Link>
@@ -105,7 +105,7 @@ export default function IngestPage() {
           view.configured && "lg:grid-cols-[minmax(0,1fr)_1rem_var(--chat)]",
         )}
       >
-        <div className="order-2 flex min-h-0 flex-col gap-4 lg:order-1 lg:overflow-y-auto">
+        <div className="order-2 flex min-h-0 flex-col divide-y border-y lg:order-1 lg:overflow-y-auto">
           {view.albums.map((album) => (
             <AlbumReview
               key={album.id}
@@ -122,7 +122,7 @@ export default function IngestPage() {
             <p className="py-8 text-center text-sm text-muted-foreground">Nothing is staged.</p>
           )}
           {view.left.length > 0 && (
-            <section className="rounded-xl border p-4">
+            <section className="py-4">
               <h2 className="text-sm font-medium">Staying in the inbox</h2>
               <ul className="mt-2 flex flex-col gap-3 text-sm">
                 {view.left.map(({ id, path, reason }) => (

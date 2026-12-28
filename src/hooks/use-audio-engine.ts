@@ -10,7 +10,7 @@ import { releaseBlobSrc } from "@/lib/blob-src";
 import { createListenTracker } from "@/lib/listen-tracker";
 import { queueScrobble, flushScrobbles } from "@/lib/scrobble-queue";
 import { clearPositionState, updatePositionState, useMediaSession, type NowPlaying } from "@/hooks/use-media-session";
-import { computePeaks, MAX_WAVEFORM_S, providePeaks } from "@/lib/waveform";
+import { computePeaks, maxWaveformSeconds, providePeaks } from "@/lib/waveform";
 import { computeGainFromBuffer, fetchAudioBuffer, gainFromReplayGain, getStoredGain, measureGain, normCacheKey } from "@/lib/normalize";
 
 export interface AudioEngineCallbacks {
@@ -436,12 +436,13 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
    */
   const measureInBackground = useCallback(
     (el: HTMLAudioElement, song: SongID3, streamUrl: string, gen: number) => {
+      const outlined = song.duration <= maxWaveformSeconds();
       let peaks: Uint8Array | undefined;
       const measured = measureGain(normCacheKey(song.id, false), streamUrl, (audio) => {
-        if (song.duration <= MAX_WAVEFORM_S) peaks = computePeaks(audio);
+        if (outlined) peaks = computePeaks(audio);
       });
       // The one download and decode serves the waveform too
-      providePeaks(song.id, () => measured.then(() => {
+      if (outlined) providePeaks(song.id, () => measured.then(() => {
         if (!peaks) throw new Error("no audio decoded");
         return peaks;
       }));

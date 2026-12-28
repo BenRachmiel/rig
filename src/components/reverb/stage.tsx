@@ -70,7 +70,7 @@ export function ReverbStage({ analyserNode, isPlaying, generation, quick, coverA
   );
 }
 
-/** Cycles scope → art → both. Sits top-left so it never collides with the mobile nav reveal. */
+/** Cycles scope → art → both. */
 export function ViewToggle() {
   const view = useSettingsStore((s) => s.reverbView);
   const set = useSettingsStore((s) => s.set);

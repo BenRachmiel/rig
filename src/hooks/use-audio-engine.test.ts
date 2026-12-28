@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { useAudioEngine } from "./use-audio-engine";
 import { computeGainFromBuffer, fetchAudioBuffer, getStoredGain, measureGain } from "@/lib/normalize";
 import { useSettingsStore } from "@/stores/settings-store";
+import { useWaveforms } from "@/lib/waveform";
 import type { Clip } from "@/app/reverb/reducer";
 import type { SongID3 } from "@/types/api";
 
@@ -162,6 +163,16 @@ describe("useAudioEngine streaming", () => {
     expect(normGainA().value).toBe(1);
     expect(measureGain).toHaveBeenCalledWith("1", "/api/reverb/stream?id=1", expect.any(Function));
     expect(normGainA().setTargetAtTime).toHaveBeenCalledWith(2, 0, expect.any(Number));
+  });
+
+  it("shows no placeholder for a track too long to outline", async () => {
+    const shown: unknown[] = [];
+    const stop = useWaveforms.subscribe((s) => shown.push(s["1"]));
+    await act(async () => { engine.playAlbum([{ ...songs[0], duration: 3600 }], 0); });
+    await finishLoading();
+    stop();
+    expect(measureGain).toHaveBeenCalled();
+    expect(shown).not.toContain("pending");
   });
 
   it("drops a measurement that lands after the track changed", async () => {

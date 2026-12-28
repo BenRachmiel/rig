@@ -40,7 +40,7 @@ export const reverbApi = {
   },
 
   getAlbumList: async (
-    type: "newest" | "recent" | "alphabeticalByArtist" | "random",
+    type: "newest" | "recent" | "alphabeticalByArtist",
     size: number,
     offset = 0,
   ): Promise<AlbumSummary[]> => {

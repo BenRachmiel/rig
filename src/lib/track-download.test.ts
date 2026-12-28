@@ -7,7 +7,10 @@ function inPieces(text: string, total = text.length) {
     init.signal?.throwIfAborted();
     const at = Number(/\d+/.exec(init.headers.Range)![0]);
     const piece = text.slice(at, at + 2);
-    return new Response(piece, { status: 206, headers: { "content-range": `bytes ${at}-${at + piece.length - 1}/${total}` } });
+    return new Response(piece, {
+      status: 206,
+      headers: { "x-rig-piece": "1", "content-range": `bytes ${at}-${at + piece.length - 1}/${total}` },
+    });
   });
 }
 
@@ -21,8 +24,8 @@ describe("downloadTrack", () => {
     vi.stubGlobal("fetch", fetch);
     vi.stubGlobal("navigator", chromium);
     const seen: number[] = [];
-    const buffer = await downloadTrack("/s", { onProgress: (f) => seen.push(f) });
-    expect(new TextDecoder().decode(buffer!)).toBe("abcde");
+    const track = await downloadTrack("/s", { onProgress: (f) => seen.push(f) });
+    expect(new TextDecoder().decode(track!.buffer())).toBe("abcde");
     expect(fetch.mock.calls.map(([, init]) => init.headers.Range)).toEqual(["bytes=0-", "bytes=2-", "bytes=4-"]);
     expect(seen).toEqual([0.4, 0.8, 1]);
   });
@@ -47,12 +50,45 @@ describe("downloadTrack", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("leaves a very large file to stream", async () => {
-    const fetch = inPieces("ab", 1e9);
+  it.each([
+    ["a file the worker leaves to stream", new Response("abc", { status: 206, headers: { "content-range": "bytes 0-2/3" } })],
+    ["an older worker, which passes ranges to the server", new Response("abc", { status: 206, headers: { "content-range": "bytes 0-2/3", "accept-ranges": "bytes" } })],
+  ])("gives up on %s", async (_, answer) => {
+    const fetch = vi.fn(async () => answer);
     vi.stubGlobal("fetch", fetch);
     vi.stubGlobal("navigator", chromium);
     expect(await downloadTrack("/s")).toBeNull();
     expect(fetch).toHaveBeenCalledOnce();
+    expect(answer.bodyUsed).toBe(true);
+  });
+
+  it("is one download and one buffer for everybody asking at once", async () => {
+    const fetch = inPieces("abcde");
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("navigator", chromium);
+    const [a, b] = await Promise.all([downloadTrack("/s"), downloadTrack("/s")]);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(a!.buffer()).toBe(b!.buffer());
+  });
+
+  it("goes on while anybody still wants it", async () => {
+    const fetch = inPieces("abcde");
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("navigator", chromium);
+    const abort = new AbortController();
+    const quitter = downloadTrack("/s", { signal: abort.signal });
+    const stayer = downloadTrack("/s");
+    abort.abort();
+    await expect(quitter).rejects.toThrow();
+    expect(new TextDecoder().decode((await stayer)!.buffer())).toBe("abcde");
+  });
+
+  it("fails rather than join two versions of a file", async () => {
+    const answer = (total: number) =>
+      new Response("ab", { status: 206, headers: { "x-rig-piece": "1", "content-range": `bytes 0-1/${total}` } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(answer(6)).mockResolvedValueOnce(answer(4)));
+    vi.stubGlobal("navigator", chromium);
+    await expect(downloadTrack("/s")).rejects.toThrow("changed");
   });
 
   it("fails on anything but the range asked for", async () => {

@@ -11,7 +11,7 @@ const CACHED_AT = "x-cached-at";
 
 // Whole tracks are answered a piece at a time and the pieces kept, so that what the page downloads
 // ahead (src/lib/track-download.ts) is what the player hears, fetched once.
-const CHUNK_BYTES = 256 * 1024;
+const CHUNK_BYTES = 1024 * 1024;
 const MAX_CHUNKED_BYTES = 64 * 1024 * 1024;
 // The track that is on, the one coming up and the one before
 const MAX_CHUNKED_TRACKS = 3;
@@ -34,8 +34,9 @@ const META_PATHS = [
   "/api/reverb/getLyricsBySongId",
 ];
 
-self.addEventListener("install", () => self.skipWaiting());
-
+// A new worker waits until the old one's pages are gone: swapping workers under a playing track would
+// mix their answers in one stream, which the player cannot survive. Nothing here may depend on a
+// page being controlled from its first load.
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
@@ -46,8 +47,7 @@ self.addEventListener("activate", (e) => {
             .filter((k) => ![AUDIO_CACHE, META_CACHE, CHUNK_CACHE].includes(k))
             .map((k) => caches.delete(k)),
         ),
-      )
-      .then(() => self.clients.claim()),
+      ),
   );
 });
 
@@ -85,6 +85,8 @@ async function chunkedRange(request) {
   return new Response(body, {
     status: 206,
     headers: {
+      // Tells the page's download that this worker keeps what it fetches (src/lib/track-download.ts)
+      "x-rig-piece": "1",
       "accept-ranges": "bytes",
       "content-type": chunk.type,
       "content-length": String(body.size),
@@ -106,22 +108,24 @@ function getChunk(url, index) {
 async function loadChunk(url, index, key) {
   const cache = await caches.open(CHUNK_CACHE);
   const stored = await cache.match(key);
+  // Every piece must be of the same version of the file as the first
+  const first = index === 0 ? undefined : await cache.match(`${url}&chunk=0`);
   const headers = { Range: `bytes=${index * CHUNK_BYTES}-${(index + 1) * CHUNK_BYTES - 1}` };
   // Tags are edited in place, so the start of a track checks that the file is still the one kept
   const modified = index === 0 && stored?.headers.get("last-modified");
   if (modified) headers["If-Modified-Since"] = modified;
-  else if (stored) return readChunk(stored);
+  else if (stored && first && sameFile(stored, first)) return keptChunk(cache, url, stored);
 
   let response;
   try {
     response = await fetchRetrying(url, headers);
   } catch (err) {
-    if (stored) return readChunk(stored);
+    if (modified) return keptChunk(cache, url, stored);
     throw err;
   }
-  if (response.status === 304) return readChunk(stored);
-  const total = Number(response.headers.get("content-range")?.split("/")[1]);
-  if (response.status !== 206 || !isAudioResponse(response) || !(total <= MAX_CHUNKED_BYTES)) {
+  if (response.status === 304) return keptChunk(cache, url, stored);
+  const total = response.headers.get("content-range")?.split("/")[1];
+  if (response.status !== 206 || !isAudioResponse(response) || !(Number(total) <= MAX_CHUNKED_BYTES)) {
     await response.body?.cancel();
     return null;
   }
@@ -129,19 +133,36 @@ async function loadChunk(url, index, key) {
     headers: {
       "content-type": response.headers.get("content-type"),
       "last-modified": response.headers.get("last-modified") ?? "",
-      "x-total": String(total),
+      "x-total": total,
     },
   });
   try {
-    // The file changed: the other pieces are of the old one
-    if (stored) await forgetTrack(cache, url);
-    await cache.put(key, chunk.clone());
-    if (index === 0) await trimTracks(cache);
+    if (first && !sameFile(chunk, first)) {
+      // Changed since the track started: keep none of it. The piece is still answered from here, as
+      // the player fails if a stream passes from the worker's own answers to the network's
+      await forgetTrack(cache, url);
+      return readChunk(chunk);
+    }
+    if (index === 0) await forgetTrack(cache, url);
+    await touchTrack(cache, url);
+    // Without the first piece there is nothing to check a later one against
+    if (index === 0 || first) await cache.put(key, chunk.clone());
   } catch (err) {
     // Playback must not fail because the cache is full
     console.warn("audio chunk not cached", err);
   }
   return readChunk(chunk);
+}
+
+const sameFile = (a, b) => ["last-modified", "x-total"].every((h) => a.headers.get(h) === b.headers.get(h));
+
+async function keptChunk(cache, url, stored) {
+  try {
+    await touchTrack(cache, url);
+  } catch (err) {
+    console.warn("audio cache order not saved", err);
+  }
+  return readChunk(stored);
 }
 
 async function readChunk(response) {
@@ -164,17 +185,32 @@ async function fetchRetrying(url, headers) {
   }
 }
 
+const trackOf = (request) => request.url.slice(0, request.url.lastIndexOf("&chunk="));
+
 async function forgetTrack(cache, url) {
   const keys = await cache.keys();
-  await Promise.all(keys.filter((k) => k.url.startsWith(`${url}&chunk=`)).map((k) => cache.delete(k)));
+  await Promise.all(keys.filter((k) => trackOf(k) === url).map((k) => cache.delete(k)));
 }
 
-/** Keep the pieces of the newest tracks only. A track's age is that of its first piece. */
-async function trimTracks(cache) {
-  const trackOf = (request) => request.url.slice(0, request.url.lastIndexOf("&chunk="));
-  const keys = await cache.keys();
-  const old = new Set(keys.filter((k) => k.url.endsWith("&chunk=0")).slice(0, -MAX_CHUNKED_TRACKS).map(trackOf));
-  await Promise.all(keys.filter((k) => old.has(trackOf(k))).map((k) => cache.delete(k)));
+let touching = Promise.resolve();
+
+/**
+ * Note that a track was just used, and drop every piece that is not of one of the last few used. One
+ * at a time: the order is read, changed and written back.
+ */
+function touchTrack(cache, url) {
+  const run = touching.then(async () => {
+    const order = new URL("/reverb-track-order", url).href;
+    const before = (await (await cache.match(order))?.json()) ?? [];
+    if (before.at(-1) === url) return;
+    const kept = [...before.filter((track) => track !== url), url].slice(-MAX_CHUNKED_TRACKS);
+    await cache.put(order, Response.json(kept));
+    const keys = await cache.keys();
+    const old = keys.filter((k) => k.url !== order && !kept.includes(trackOf(k)));
+    await Promise.all(old.map((k) => cache.delete(k)));
+  });
+  touching = run.catch(() => {});
+  return run;
 }
 
 /** Cache-first for whole-file audio fetches (clips and loudness measurement). */

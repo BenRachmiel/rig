@@ -4,7 +4,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { keepTouches } from "@/lib/keep-touches";
 import { activeLineIndex, followIndex, lyricWindow } from "@/lib/lyrics";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { DESKTOP_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useSettingsStore, type LyricsView } from "@/stores/settings-store";
 import { reverbApi } from "@/lib/reverb-api";
 import type { StructuredLyric } from "@/types/api";
@@ -18,7 +18,6 @@ interface SyncedLyricsProps {
 }
 
 /** Side-by-side needs room; phones get the scrolling drawer instead. */
-export const DESKTOP_QUERY = "(min-width: 861px)";
 
 export function useLyricsView(): LyricsView {
   const view = useSettingsStore((s) => s.lyricsView);

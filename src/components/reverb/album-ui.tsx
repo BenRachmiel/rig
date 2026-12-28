@@ -7,8 +7,8 @@ import { ReverbStage } from "./stage";
 import { SeekBar } from "./seek-bar";
 import { TrackList } from "./track-list";
 import { Transport } from "./transport";
-import { useMediaQuery } from "@/hooks/use-media-query";
-import { DESKTOP_QUERY, SyncedLyrics, useLyricsView } from "./synced-lyrics";
+import { DESKTOP_QUERY, useMediaQuery } from "@/hooks/use-media-query";
+import { SyncedLyrics, useLyricsView } from "./synced-lyrics";
 import { StarRating } from "./star-rating";
 import { isPageShortcut } from "@/lib/shortcut";
 import { reverbApi } from "@/lib/reverb-api";
@@ -233,7 +233,7 @@ export function AlbumUI({
               </button>
             </div>
             <SeekBar
-              className="w-full sm:w-full"
+              className="w-full"
               progress={progress}
               duration={currentSong.duration}
               buffered={seekLine.buffered}

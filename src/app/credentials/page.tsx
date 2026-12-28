@@ -121,8 +121,8 @@ export default function CredentialsPage() {
       </div>
 
       {loading ? (
-        <div className="rounded-lg border">
-          <div className="flex flex-col gap-3 p-4">
+        <div className="border-y">
+          <div className="flex flex-col gap-3 py-4">
             {Array.from({ length: 3 }, (_, i) => (
               <div key={i} className="flex items-center justify-between">
                 <div className="flex flex-col gap-1.5">

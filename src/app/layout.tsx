@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/components/layout/app-shell";
+import { TITLE_TEMPLATE } from "@/lib/title";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -14,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Rig", template: "%s · Rig" },
+  title: { default: "Rig", template: TITLE_TEMPLATE },
   description: "Music library management",
   appleWebApp: {
     capable: true,

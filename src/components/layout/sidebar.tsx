@@ -6,7 +6,7 @@ import { AudioLines, Compass, Ellipsis, Home, Library, Headphones, KeyRound, Set
 import { motion } from "motion/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useIsAdmin } from "@/hooks/use-me";
 import { useNavStore } from "@/stores/nav-store";
 
@@ -21,7 +21,7 @@ const PHONE_ITEM = "flex flex-col items-center justify-center gap-0.5 min-w-14 h
 export function Sidebar() {
   const pathname = usePathname();
   const admin = useIsAdmin();
-  const isMobile = useMediaQuery("(max-width: 860px)");
+  const isMobile = useMediaQuery(PHONE_QUERY);
   const openSettings = useNavStore((s) => s.openSettings);
   // For admins the keys page is also where accounts are
   const accounts = { href: "/credentials", label: admin ? "Users" : "Keys", icon: admin ? Users : KeyRound };

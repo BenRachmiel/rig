@@ -3,7 +3,7 @@
 import { albumArtistOf } from "@/lib/album-order";
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
-import { ExternalLink, Image as ImageIcon, MoreHorizontal, Pencil, Play, Save, Upload } from "lucide-react";
+import { ExternalLink, MoreHorizontal, Pencil, Play, Save, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +18,7 @@ import { reportError } from "@/lib/report-error";
 import { cn, formatTime } from "@/lib/utils";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
+import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 
 const COVER = "w-24 h-24 md:w-32 md:h-32 rounded-md border shrink-0";
 const COVER_LARGE = "lg:w-full lg:h-auto lg:aspect-square";
@@ -113,8 +114,8 @@ export function AlbumHero({
           className={cn(COVER, "object-cover", !editing && COVER_LARGE)}
         />
       ) : (
-        <div className={cn(COVER, "bg-muted flex items-center justify-center", !editing && COVER_LARGE)}>
-          <ImageIcon className="h-6 w-6 text-muted-foreground" />
+        <div className={cn(COVER, "relative bg-muted", !editing && COVER_LARGE)}>
+          <CoverPlaceholder />
         </div>
       )}
 

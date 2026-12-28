@@ -26,14 +26,14 @@ interface Props {
 export function CredentialTable({ credentials, owner, showOwner, revocable, onRenew, onRevoke }: Props) {
   if (credentials.length === 0) {
     return (
-      <div className="rounded-lg border p-8 text-center text-muted-foreground">
+      <div className="border-y py-8 text-center text-muted-foreground">
         No credentials here. A Subsonic client needs one to connect.
       </div>
     );
   }
 
   return (
-    <div className="rounded-lg border overflow-hidden">
+    <div className="border-y">
       <Table>
         <TableHeader>
           <TableRow>

@@ -42,7 +42,7 @@ function load({ chromium = true } = {}) {
   const getMeta = () => context.networkFirstMeta(new Request("http://rig/api/reverb/getAlbum?id=1"));
   const range = (header: string, id = 1): Promise<Response> =>
     context.chunkedRange(new Request(`http://rig/api/reverb/stream?id=${id}`, { headers: { Range: header } }));
-  return { get, getMeta, store, fetch, clock, limit, intercepts, range };
+  return { get, getMeta, store, fetch, clock, limit, intercepts, range, listeners, context };
 }
 
 describe("service worker audio cache", () => {
@@ -99,6 +99,18 @@ describe("service worker audio routing", () => {
     expect(load().intercepts(ranged, "id=1&startTime=30&duration=20")).toBe(false);
   });
 
+  // Taking over a playing page mixes two workers' answers in one stream, which the player cannot survive
+  it("waits for pages to close before taking over", () => {
+    const sw = load();
+    expect(sw.listeners.install).toBeUndefined();
+    let claimed = false;
+    sw.context.self.clients = { claim: () => { claimed = true; } };
+    let done: Promise<unknown> | undefined;
+    sw.context.caches.keys = async () => [];
+    sw.listeners.activate({ waitUntil: (p: Promise<unknown>) => { done = p; } });
+    return done!.then(() => expect(claimed).toBe(false));
+  });
+
   it("leaves Range requests to browsers that are not known to resume a short answer", () => {
     expect(load({ chromium: false }).intercepts(ranged)).toBe(false);
   });
@@ -127,15 +139,17 @@ describe("service worker track pieces", () => {
   }
 
   it("answers from the asked byte to the end of its piece, fetching each piece once", async () => {
-    const sw = serving(600_000);
+    const sw = serving(2_500_000);
+    expect(sw.chunk).toBe(1024 * 1024);
     const [a, b] = await Promise.all([sw.range("bytes=0-"), sw.range("bytes=100-")]);
-    expect(a.headers.get("content-range")).toBe(`bytes 0-${sw.chunk - 1}/600000`);
-    expect(b.headers.get("content-range")).toBe(`bytes 100-${sw.chunk - 1}/600000`);
+    expect(a.headers.get("content-range")).toBe(`bytes 0-${sw.chunk - 1}/2500000`);
+    expect(b.headers.get("content-range")).toBe(`bytes 100-${sw.chunk - 1}/2500000`);
     expect((await b.arrayBuffer()).byteLength).toBe(sw.chunk - 100);
     // A seek ahead fetches only the piece it lands in
-    const last = await sw.range("bytes=599000-");
-    expect(last.headers.get("content-range")).toBe("bytes 599000-599999/600000");
+    const last = await sw.range("bytes=2499000-");
+    expect(last.headers.get("content-range")).toBe("bytes 2499000-2499999/2500000");
     await sw.range("bytes=100-");
+    expect(a.headers.get("x-rig-piece")).toBe("1");
     expect(sw.sent).toEqual(["0 206", `${2 * sw.chunk} 206`, "0 304"]);
   });
 
@@ -144,8 +158,10 @@ describe("service worker track pieces", () => {
     expect(res.headers.get("content-range")).toBe("bytes 0-1/1000");
   });
 
+  const pieces = (sw: { store: Map<string, Response> }) => [...sw.store.keys()].filter((k) => k.includes("&chunk="));
+
   it("drops the pieces of a file that has changed", async () => {
-    const sw = serving(600_000);
+    const sw = serving(2_500_000);
     await sw.range("bytes=0-");
     await sw.range(`bytes=${sw.chunk}-`);
     sw.file.modified = "Tue";
@@ -154,11 +170,50 @@ describe("service worker track pieces", () => {
     expect(sw.sent).toHaveLength(4);
   });
 
+  it("keeps nothing of a file that changes mid-play", async () => {
+    const sw = serving(2_500_000);
+    await sw.range("bytes=0-");
+    sw.file.modified = "Tue";
+    const next = await sw.range(`bytes=${sw.chunk}-`);
+    // Still the worker's own answer: the player fails on a stream that changes over to the network's
+    expect(next.headers.get("x-rig-piece")).toBe("1");
+    expect(pieces(sw)).toEqual([]);
+  });
+
+  it("discards a kept piece that does not match the first", async () => {
+    const sw = serving(2_500_000);
+    await sw.range("bytes=0-");
+    await sw.range(`bytes=${sw.chunk}-`);
+    const key = pieces(sw).find((k) => k.endsWith("chunk=1"))!;
+    const stale = sw.store.get(key)!;
+    const headers = new Headers(stale.headers);
+    headers.set("last-modified", "Sun");
+    sw.store.set(key, new Response(await stale.arrayBuffer(), { headers }));
+    await sw.range(`bytes=${sw.chunk}-`);
+    expect(sw.sent.filter((s) => s.startsWith(`${sw.chunk} `))).toHaveLength(2);
+  });
+
+  it("counts a replay as use, so that the track being replayed is not the first to go", async () => {
+    const sw = serving(1000);
+    const max = sw.limit("MAX_CHUNKED_TRACKS");
+    for (let id = 0; id < max; id++) await sw.range("bytes=0-", id);
+    await sw.range("bytes=0-", 0);
+    await sw.range("bytes=0-", max);
+    expect(pieces(sw).map((k) => k.split("id=")[1]).sort()).toEqual(["0&chunk=0", "2&chunk=0", "3&chunk=0"]);
+  });
+
+  it("clears out pieces that belong to no kept track", async () => {
+    const sw = serving(1000);
+    sw.store.set("http://rig/api/reverb/stream?id=gone&chunk=4", new Response("orphan"));
+    await sw.range("bytes=0-");
+    expect(pieces(sw)).toEqual(["http://rig/api/reverb/stream?id=1&chunk=0"]);
+  });
+
   it("keeps the pieces of the newest tracks only", async () => {
     const sw = serving(1000);
     const max = sw.limit("MAX_CHUNKED_TRACKS");
     for (let id = 0; id <= max; id++) await sw.range("bytes=0-", id);
-    expect([...sw.store.keys()]).toHaveLength(max);
+    expect(pieces(sw)).toHaveLength(max);
     expect(sw.store.has("http://rig/api/reverb/stream?id=0&chunk=0")).toBe(false);
   });
 
@@ -178,7 +233,7 @@ describe("service worker track pieces", () => {
   it("hands over to the server's own answer for a file too large to keep", async () => {
     const sw = serving(100_000_000);
     await sw.range("bytes=0-");
-    expect(sw.store.size).toBe(0);
+    expect(pieces(sw)).toEqual([]);
     expect(sw.fetch).toHaveBeenCalledTimes(2);
   });
 });

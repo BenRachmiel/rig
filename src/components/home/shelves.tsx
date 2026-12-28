@@ -13,7 +13,6 @@ const SHELF_SIZE = 12;
 const loadRecent = () => reverbApi.getAlbumList("recent", SHELF_SIZE);
 const loadDecade = () => pickDecade(SHELF_SIZE);
 const loadNewest = () => reverbApi.getAlbumList("newest", SHELF_SIZE);
-const loadRandom = () => reverbApi.getAlbumList("random", SHELF_SIZE);
 
 /** A swipeable row on phones; on wider screens, as many as fit one or two grid rows. */
 function Shelf({ title, albums, error }: { title: string; albums?: AlbumSummary[]; error?: string }) {
@@ -57,9 +56,4 @@ export function FromADecade() {
 export function RecentlyAdded() {
   const { data, error } = useLoaded(loadNewest);
   return <Shelf title="Recently added" albums={data} error={error} />;
-}
-
-export function RandomPicks() {
-  const { data, error } = useLoaded(loadRandom);
-  return <Shelf title="Random picks" albums={data} error={error} />;
 }

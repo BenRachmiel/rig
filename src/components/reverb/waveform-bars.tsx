@@ -1,7 +1,8 @@
 import { cn } from "@/lib/utils";
+import { BARS } from "@/lib/waveform";
 
 /** Stands in while the real outline is being made. */
-const PLACEHOLDER = Uint8Array.from({ length: 96 }, (_, i) => 90 + 60 * Math.sin(i / 3) * Math.sin(i / 11));
+const PLACEHOLDER = Uint8Array.from({ length: BARS }, (_, i) => 90 + 60 * Math.sin(i / 3) * Math.sin(i / 11));
 /** Silence still shows as a dot. */
 const MIN_BAR = 8;
 
