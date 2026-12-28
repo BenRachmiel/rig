@@ -8,11 +8,17 @@ import { AlbumShelf } from "@/components/library/album-shelf";
 import { ALBUM_GRID } from "@/components/library/album-tile";
 import { ArtistPhoto } from "@/components/library/artist-photo";
 import { CoverWash } from "@/components/library/cover-wash";
+import { YourListening } from "@/components/library/your-listening";
+import { useReverbSession } from "@/contexts/reverb-session-context";
+import { useLoaded } from "@/hooks/use-loaded";
+import { useTracks } from "@/hooks/use-tracks";
+import { loadPlays, playsOf } from "@/lib/my-plays";
 import { Skeleton } from "@/components/ui/skeleton";
-import { loadArtist } from "@/lib/artist-albums";
+import { loadArtist, type ShelfAlbum } from "@/lib/artist-albums";
 import { reportError } from "@/lib/report-error";
 
 const PHOTO_PX = 384;
+const NO_ALBUMS: ShelfAlbum[] = [];
 /** The open album is in the query, so that Back closes it. */
 const OPEN_PARAM = "album";
 
@@ -38,7 +44,19 @@ function Artist({ name }: { name: string }) {
       .finally(() => setLoading(false));
   }, [name]);
 
-  const albums = artist?.albums ?? [];
+  const albums = artist?.albums ?? NO_ALBUMS;
+  const songs = useTracks(albums);
+  const counts = useLoaded(loadPlays).data;
+  const { loadAlbum } = useReverbSession();
+  const plays = new Map(
+    counts && albums.map((a) => [a.name, playsOf(songs.filter((t) => t.album.id === a.indexed?.id).map((t) => t.song), counts)]),
+  );
+  const mentions = [
+    ...albums.flatMap(({ indexed }) =>
+      indexed ? [{ name: indexed.name, kind: "album" as const, play: () => loadAlbum(indexed.artist, indexed.name, 0) }] : [],
+    ),
+    ...songs.map((t) => ({ name: t.song.title, kind: "track" as const, play: () => loadAlbum(t.album.artist, t.album.name, t.index) })),
+  ];
   const opened = albums.find((a) => a.name === open);
   const tracks = albums.reduce((sum, a) => sum + (a.indexed?.songCount ?? 0), 0);
 
@@ -60,9 +78,9 @@ function Artist({ name }: { name: string }) {
     <CoverWash src={albums[0]?.coverSrc} />
     <div className="page flex flex-col gap-6">
       <div className="flex items-center gap-4">
-        <ArtistPhoto coverArt={artist?.photo} px={PHOTO_PX} className="size-20 sm:size-28" />
+        <ArtistPhoto coverArt={artist?.photo} px={PHOTO_PX} className="size-24 sm:size-44 shadow-2xl" />
         <div className="min-w-0">
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight break-words">{name}</h1>
+          <h1 className="text-4xl md:text-6xl font-bold tracking-tight break-words">{name}</h1>
           <p className="font-mono text-xs uppercase text-muted-foreground">
             {albums.length} album{albums.length !== 1 ? "s" : ""}
             {tracks > 0 && ` · ${tracks} track${tracks !== 1 ? "s" : ""}`}
@@ -81,13 +99,18 @@ function Artist({ name }: { name: string }) {
           title="Albums"
           albums={albums}
           selected={opened?.name}
+          plays={plays}
           onOpen={(album) => (album.name === open ? close() : show(album.name))}
         />
       )}
 
       {opened && <AlbumPanel key={opened.name} album={opened} onClose={close} />}
 
-      {artist && <About key={artist.folder} artist={artist.folder} />}
+      {/* Side by side only when there is an article to put there */}
+      <div className="grid items-start gap-8 lg:has-[[aria-label=About]_h2]:grid-cols-2">
+        <YourListening tracks={songs} total={counts} />
+        {artist && <About key={artist.folder} artist={artist.folder} mentions={mentions} />}
+      </div>
     </div>
     </div>
   );

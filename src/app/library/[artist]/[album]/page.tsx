@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { use } from "react";
+import { use, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,7 +20,13 @@ import { AlbumBulkEditPanel } from "@/components/library/album-bulk-edit";
 import { TrackList } from "@/components/library/track-list";
 import { libraryHref } from "@/lib/album-path";
 import { About } from "@/components/library/about";
-import { MoreAlbums } from "@/components/library/more-albums";
+import { AlbumNeighbours } from "@/components/library/album-neighbours";
+import { AlbumShelf } from "@/components/library/album-shelf";
+import { useReverbSession } from "@/contexts/reverb-session-context";
+import { useLoaded } from "@/hooks/use-loaded";
+import { useArtistAlbums, useTracks } from "@/hooks/use-tracks";
+import { formatListenTime } from "@/lib/listening-format";
+import { loadPlays, summarise } from "@/lib/my-plays";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryEntry, TagData } from "@/types/api";
@@ -53,6 +59,21 @@ export default function AlbumPage({
   const artistName = decodeURIComponent(artist);
   const albumName = decodeURIComponent(album);
   const basePath = `${artistName}/${albumName}`;
+
+  // The artist's albums, for what is around this one. Extras: without them the album still shows
+  const artistAlbums = useArtistAlbums(artistName);
+  const others = artistAlbums.filter((a) => a.name !== albumName);
+  const songs = useTracks(useMemo(() => artistAlbums.filter((a) => a.name === albumName), [artistAlbums, albumName]));
+  const counts = useLoaded(loadPlays).data;
+  const { loadAlbum } = useReverbSession();
+  const listened = counts && summarise(songs, counts);
+  const plays = new Map(songs.map((t) => [t.song.title, counts?.get(t.song.id) ?? 0]));
+  const mentions = [
+    ...songs.map((t) => ({ name: t.song.title, kind: "track" as const, play: () => loadAlbum(t.album.artist, t.album.name, t.index) })),
+    ...others.flatMap(({ indexed }) =>
+      indexed ? [{ name: indexed.name, kind: "album" as const, play: () => loadAlbum(indexed.artist, indexed.name, 0) }] : [],
+    ),
+  ];
 
   const [tracks, setTracks] = useState<TrackWithTags[]>([]);
   const [loading, setLoading] = useState(true);
@@ -254,11 +275,9 @@ export default function AlbumPage({
   };
 
   return (
-    // Cover beside the tracks on a wide screen; editing needs the whole width
     // The outer box lets the cover's wash span the window, which is wider than the page column
     <div className="relative isolate">
     <div className="page flex flex-col gap-8">
-      <div className={`flex flex-col gap-4 ${editing ? "" : "lg:flex-row lg:items-start lg:gap-10"}`}>
       <AlbumHero
         basePath={basePath}
         tracks={tracks}
@@ -273,8 +292,10 @@ export default function AlbumPage({
         initialYear={initialYear}
         onStartRename={startRename}
         canEdit={admin}
+        nav={!editing && <AlbumNeighbours albums={artistAlbums} current={albumName} />}
       />
 
+      <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-10">
       <div className="flex flex-1 min-w-0 flex-col gap-4">
 
       {renamingArtist && (
@@ -348,16 +369,23 @@ export default function AlbumPage({
           albumName={albumName}
           editing={editing}
           saving={saving}
+          plays={plays}
           onUpdateField={updateField}
           onSaveTrack={saveTrack}
         />
       )}
 
+      {!editing && <About key={basePath} artist={artistName} album={albumName} mentions={mentions} />}
       </div>
+      {!editing && !!listened?.plays && (
+        <aside className="flex gap-6 rounded-xl border p-5 lg:w-64 lg:shrink-0" aria-label="Your plays">
+          <p className="text-xs text-muted-foreground"><span className="block text-2xl font-bold text-foreground">{listened.plays}</span>track plays</p>
+          <p className="text-xs text-muted-foreground"><span className="block text-2xl font-bold text-foreground">{formatListenTime(listened.seconds)}</span>listened</p>
+        </aside>
+      )}
       </div>
 
-      {!editing && <About key={basePath} artist={artistName} album={albumName} />}
-      {!editing && <MoreAlbums key={artistName} artist={artistName} except={albumName} />}
+      {!editing && others.length > 0 && <AlbumShelf title={`More by ${artistName}`} albums={others} />}
 
       <ConfirmDialog
         open={renamePlan !== null}

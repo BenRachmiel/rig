@@ -3,6 +3,7 @@ import * as libraryApi from "@/lib/library-api";
 import { artistFolderFor } from "@/lib/artist-folder";
 import { cleanFilename } from "@/lib/folder-name";
 import { reverbApi } from "@/lib/reverb-api";
+import type { Track } from "@/lib/my-plays";
 import type { AlbumSummary, LibraryEntry } from "@/types/api";
 
 export const SHELF_COVER_PX = 384;
@@ -34,6 +35,13 @@ export function shelfAlbums(folder: string, entries: LibraryEntry[], indexed: Al
       };
     })
     .sort((a, b) => (b.indexed?.year || 0) - (a.indexed?.year || 0) || a.name.localeCompare(b.name));
+}
+
+/** The songs of the albums preamp has indexed, in shelf order. */
+export async function loadTracks(albums: ShelfAlbum[]): Promise<Track[]> {
+  const indexed = albums.flatMap((a) => a.indexed ?? []);
+  const listed = await Promise.all(indexed.map((a) => reverbApi.getAlbum(a.id)));
+  return listed.flatMap((found, i) => found.song.map((song, index) => ({ song, album: indexed[i], index })));
 }
 
 /** An artist by name or folder name. */

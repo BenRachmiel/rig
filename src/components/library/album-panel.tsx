@@ -5,10 +5,14 @@ import Link from "next/link";
 import { AudioLines, Play, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { CoverWash } from "@/components/library/cover-wash";
+import { PlayBar } from "@/components/library/play-bar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
+import { useLoaded } from "@/hooks/use-loaded";
 import type { ShelfAlbum } from "@/lib/artist-albums";
+import { loadPlays } from "@/lib/my-plays";
 import { reportError } from "@/lib/report-error";
 import { reverbApi } from "@/lib/reverb-api";
 import { formatTime } from "@/lib/utils";
@@ -31,8 +35,9 @@ export function AlbumPanel({ album, onClose }: { album: ShelfAlbum; onClose: () 
   return (
     <div
       ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })}
-      className="rounded-lg border bg-card p-4"
+      className="relative isolate overflow-hidden rounded-lg border p-4"
     >
+      <CoverWash src={album.coverSrc} className="h-full" />
       <AlbumTracks album={album} onClose={onClose} Title="h3" />
     </div>
   );
@@ -48,6 +53,8 @@ function AlbumTracks({ album, onClose, Title }: {
   const playing = usePlaybackStore((s) => s.song);
   const [songs, setSongs] = useState<SongID3[] | null>(null);
   const id = indexed?.id;
+  const counts = useLoaded(loadPlays).data;
+  const most = Math.max(0, ...(songs ?? []).map((s) => counts?.get(s.id) ?? 0));
 
   useEffect(() => {
     if (!id) return;
@@ -106,6 +113,7 @@ function AlbumTracks({ album, onClose, Title }: {
                     {current ? <AudioLines className="size-4" aria-label="Now playing" /> : song.track || index + 1}
                   </span>
                   <span className="flex-1 min-w-0 break-words">{song.title}</span>
+                  {most > 0 && <PlayBar plays={counts?.get(song.id) ?? 0} max={most} />}
                   <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{formatTime(song.duration)}</span>
                 </button>
               </li>

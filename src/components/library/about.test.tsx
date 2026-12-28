@@ -34,13 +34,28 @@ describe("About", () => {
     await render();
     expect(text()).toContain("A band.");
     expect(document.querySelector('a[href="https://musicbrainz.org/artist/1"]')).not.toBeNull();
-    expect(text()).toContain("Updates in 3 days");
+    expect(document.querySelector("button[title]")!.getAttribute("title")).toBe("Updates in 3 days");
+  });
+
+  it("plays what the text names", async () => {
+    replies = [Response.json({ ...answer, about: { ...answer.about, article: { ...article, text: 'It opens with "Airbag".' } } })];
+    const play = vi.fn();
+    await act(async () => root.render(<About artist="Band" mentions={[{ name: "Airbag", kind: "track", play }]} />));
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Play Airbag"]')!.click());
+    expect(play).toHaveBeenCalled();
+  });
+
+  it("is only the ways elsewhere when there is no article", async () => {
+    replies = [Response.json({ ...answer, about: { article: null, links: answer.about.links } })];
+    await render();
+    expect(document.querySelector("h2")).toBeNull();
+    expect(text()).toBe("MusicBrainzUpdate");
   });
 
   it("updates on request", async () => {
     replies = [Response.json(answer), Response.json({ ...answer, failed: true })];
     await render();
-    await press("Update now");
+    await press("Update");
     expect(asked[1]).toContain("refresh=1");
     expect(text()).toContain("Update failed");
     expect(text()).toContain("A band.");
@@ -49,8 +64,7 @@ describe("About", () => {
   it("offers a retry when nothing could be fetched", async () => {
     replies = [Response.json({ error: "busy" }, { status: 502 }), Response.json({ ...answer, about: null })];
     await render();
-    expect(text()).toContain("Could not look this up.");
     await press("Retry");
-    expect(text()).toContain("No Wikipedia article found.");
+    expect(text()).toBe("Update");
   });
 });

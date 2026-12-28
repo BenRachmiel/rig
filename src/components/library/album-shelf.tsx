@@ -19,12 +19,14 @@ interface AlbumShelfProps {
   title: string;
   albums: ShelfAlbum[];
   selected?: string;
+  /** Your plays, by album folder. */
+  plays?: Map<string, number>;
   /** Opens an album in place. Without it, a cover leads to the album page. */
   onOpen?: (album: ShelfAlbum) => void;
 }
 
 /** Albums in a row that scrolls sideways, or all of them in a grid. */
-export function AlbumShelf({ title, albums, selected, onOpen }: AlbumShelfProps) {
+export function AlbumShelf({ title, albums, selected, plays, onOpen }: AlbumShelfProps) {
   const [grid, setGrid] = useState(false);
   const [more, setMore] = useState({ left: false, right: false });
   const row = useRef<HTMLUListElement>(null);
@@ -68,6 +70,7 @@ export function AlbumShelf({ title, albums, selected, onOpen }: AlbumShelfProps)
               key={album.name}
               album={album}
               selected={album.name === selected}
+              plays={plays?.get(album.name)}
               onOpen={onOpen}
               className={grid ? "" : "w-32 sm:w-40 shrink-0"}
             />
@@ -91,9 +94,10 @@ export function AlbumShelf({ title, albums, selected, onOpen }: AlbumShelfProps)
   );
 }
 
-function AlbumShelfTile({ album, selected, onOpen, className }: {
+function AlbumShelfTile({ album, selected, plays, onOpen, className }: {
   album: ShelfAlbum;
   selected: boolean;
+  plays?: number;
   onOpen?: (album: ShelfAlbum) => void;
   className: string;
 }) {
@@ -116,7 +120,9 @@ function AlbumShelfTile({ album, selected, onOpen, className }: {
         </div>
         <div className="min-w-0">
           <p className="text-sm truncate group-hover:underline" title={album.name}>{album.name}</p>
-          <p className="text-xs text-muted-foreground">{indexed?.year || <>&nbsp;</>}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {[indexed?.year || null, plays ? `${plays} play${plays !== 1 ? "s" : ""}` : null].filter(Boolean).join(" · ") || <>&nbsp;</>}
+          </p>
         </div>
       </Link>
       {indexed && (

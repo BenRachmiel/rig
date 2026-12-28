@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { listeningApi } from "@/lib/listening-api";
 import { formatListenTime } from "@/lib/listening-format";
-import { useLoaded } from "./use-loaded";
+import { useLoaded } from "@/hooks/use-loaded";
 
 const loadWeek = () => listeningApi.get("7d");
 

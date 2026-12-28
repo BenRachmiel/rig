@@ -22,7 +22,7 @@ import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 import { CoverWash } from "@/components/library/cover-wash";
 
 const COVER = "w-24 h-24 md:w-32 md:h-32 rounded-md border shrink-0";
-const COVER_LARGE = "lg:w-full lg:h-auto lg:aspect-square";
+const COVER_LARGE = "w-28 h-28 md:w-56 md:h-56 shadow-2xl";
 
 interface AlbumHeroProps {
   basePath: string;
@@ -39,6 +39,8 @@ interface AlbumHeroProps {
   onStartRename: () => void;
   /** Cover upload, renaming and tag editing are for admins. */
   canEdit: boolean;
+  /** Shown across from the title. */
+  nav?: React.ReactNode;
 }
 
 export function AlbumHero({
@@ -55,6 +57,7 @@ export function AlbumHero({
   initialYear,
   onStartRename,
   canEdit,
+  nav,
 }: AlbumHeroProps) {
   const [coverSrc, setCoverSrc] = useState<string | null>(null);
   const [coverKey, setCoverKey] = useState(0);
@@ -106,7 +109,7 @@ export function AlbumHero({
     .join(" · ");
 
   return (
-    <div className={cn("flex items-start gap-4", !editing && "lg:w-72 lg:shrink-0 lg:flex-col")}>
+    <div className={cn("flex flex-wrap items-start gap-4", !editing && "md:items-end md:gap-6")}>
       <CoverWash src={coverSrc} />
       {coverSrc ? (
         <img
@@ -121,8 +124,8 @@ export function AlbumHero({
         </div>
       )}
 
-      <div className="flex flex-col gap-1.5 min-w-0 py-0.5">
-        <h1 className="text-xl md:text-3xl font-bold tracking-tight break-words">{albumName}</h1>
+      <div className="flex flex-1 flex-col gap-1.5 min-w-0 py-0.5">
+        <h1 className={cn("font-bold tracking-tight break-words", editing ? "text-xl md:text-3xl" : "text-2xl md:text-5xl")}>{albumName}</h1>
         <Link
           href={`/library/${encodeURIComponent(artistName)}`}
           className="text-sm text-muted-foreground hover:text-foreground transition-colors break-words"
@@ -206,6 +209,7 @@ export function AlbumHero({
           </DropdownMenu>
         </div>
       </div>
+      {nav && <div className="w-full lg:w-auto lg:self-start">{nav}</div>}
     </div>
   );
 }

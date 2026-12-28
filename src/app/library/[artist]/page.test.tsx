@@ -16,7 +16,10 @@ vi.mock("next/navigation", () => ({
   },
 }));
 const album = (name: string): ShelfAlbum => ({ name, href: `/library/Art/${name}`, coverSrc: "" });
-vi.mock("@/lib/artist-albums", () => ({ loadArtist: async () => ({ folder: "Art", albums: [album("One"), album("Two")] }) }));
+vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ loadAlbum: () => {} }) }));
+vi.mock("@/components/library/your-listening", () => ({ YourListening: () => null }));
+vi.mock("@/lib/my-plays", () => ({ loadPlays: async () => new Map(), playsOf: () => 0 }));
+vi.mock("@/lib/artist-albums", () => ({ loadTracks: async () => [], loadArtist: async () => ({ folder: "Art", albums: [album("One"), album("Two")] }) }));
 vi.mock("@/components/library/album-shelf", () => ({
   AlbumShelf: ({ albums, onOpen }: { albums: ShelfAlbum[]; onOpen: (a: ShelfAlbum) => void }) =>
     albums.map((a) => <button key={a.name} onClick={() => onOpen(a)}>{a.name}</button>),

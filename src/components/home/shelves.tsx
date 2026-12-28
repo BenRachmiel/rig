@@ -6,7 +6,7 @@ import { pickDecade } from "@/lib/decade";
 import { reverbApi } from "@/lib/reverb-api";
 import { cn } from "@/lib/utils";
 import type { AlbumSummary } from "@/types/api";
-import { useLoaded } from "./use-loaded";
+import { useLoaded } from "@/hooks/use-loaded";
 
 const SHELF_SIZE = 12;
 

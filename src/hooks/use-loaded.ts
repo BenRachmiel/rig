@@ -8,7 +8,7 @@ export function useLoaded<T>(load: () => Promise<T>) {
     load()
       .then((data) => current && setState({ data }))
       .catch((e: Error) => {
-        console.warn("home page section not loaded", e);
+        console.warn("not loaded", e);
         if (current) setState({ error: e.message });
       });
     return () => {
