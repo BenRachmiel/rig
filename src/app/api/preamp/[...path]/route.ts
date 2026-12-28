@@ -1,6 +1,5 @@
 import { PREAMP_ADMIN_URL } from "@/lib/env";
 import { preampHeaders } from "@/lib/identity";
-import { headers as getHeaders } from "next/headers";
 import { fetchUpstream, readLimited, upstreamPath } from "@/lib/upstream";
 
 const RESOURCES = new Set(["whoami", "credentials", "stats", "listening", "scan", "issues", "users"]);
@@ -15,9 +14,8 @@ async function proxy(
   if (safePath === null || !RESOURCES.has(path[0])) return new Response("Unknown endpoint", { status: 404 });
   const target = `${PREAMP_ADMIN_URL}/admin/${safePath}${url.search}`;
 
-  const incomingHeaders = await getHeaders();
   // preamp takes our word for who this is, and applies their role
-  const headers = new Headers(preampHeaders(incomingHeaders));
+  const headers = new Headers(preampHeaders(request.headers));
   headers.set("content-type", request.headers.get("content-type") ?? "application/json");
 
   const init: RequestInit = {

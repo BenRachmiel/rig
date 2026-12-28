@@ -21,12 +21,11 @@ const needsAdmin = (method: string, path: string) =>
 function reachesInbox({ pathname, searchParams }: URL): boolean {
   if (!pathname.startsWith("/api/library/")) return false;
   const inbox = resolveSafe(INGEST_DIR);
-  return ["path", "dir", "file"].some((name) =>
-    searchParams.getAll(name).some((value) => {
-      const target = resolveSafe(value);
-      return inbox !== null && target !== null && isInside(inbox, target);
-    }),
-  );
+  // Every parameter, so that one a new route names differently is covered too
+  return [...searchParams.values()].some((value) => {
+    const target = resolveSafe(value);
+    return inbox !== null && target !== null && isInside(inbox, target);
+  });
 }
 
 /** How long an answer about a user is reused, so that one disabled loses access soon. */
@@ -39,7 +38,8 @@ function ask(headers: Record<string, string>): Promise<Me> {
   if (known && Date.now() < known.until) return known.me;
   const me = whoami(headers);
   answers.set(key, { until: Date.now() + REUSE_MS, me });
-  me.catch(() => answers.delete(key));
+  // Only a yes is reused: someone just approved must get in at once
+  me.then((a) => a.status !== "active" && answers.delete(key), () => answers.delete(key));
   return me;
 }
 

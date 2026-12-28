@@ -1,7 +1,7 @@
 import { getState, refreshStatus, startRefresh } from "@/lib/discover/service";
 import { mbidOf } from "@/lib/discover/crawl";
 import { unmatchedArtists } from "@/lib/discover/overview";
-import { remoteUserHeader } from "@/lib/server-helpers";
+import { callerHeaders } from "@/lib/server-helpers";
 import { failAs, route } from "@/lib/api-error";
 
 export const GET = route(async () => {
@@ -20,7 +20,7 @@ export const GET = route(async () => {
 });
 
 export const POST = route(async () => {
-  const user = await remoteUserHeader();
+  const user = await callerHeaders();
   const outcome = await failAs(503, () => startRefresh(user));
   return Response.json({ status: outcome }, { status: outcome === "started" ? 202 : 409 });
 });

@@ -28,6 +28,8 @@ export default function CredentialsPage() {
   const [revokeId, setRevokeId] = useState<string | null>(null);
 
   const fetchCredentials = useCallback(async () => {
+    // Asking before it is known would race the admin's answer with a listener's
+    if (!me) return;
     try {
       const [keys, accounts] = await Promise.all([
         preampApi.listCredentials(admin),
@@ -40,7 +42,7 @@ export default function CredentialsPage() {
     } finally {
       setLoading(false);
     }
-  }, [admin]);
+  }, [me, admin]);
 
   useEffect(() => {
     fetchCredentials();
