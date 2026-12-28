@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   // Unused, and /_next/image is otherwise a live endpoint
   images: { unoptimized: true },
   poweredByHeader: false,
+  redirects: async () => [{ source: "/listening", destination: "/stats", permanent: false }],
   headers: async () => [
     {
       source: "/:path*",

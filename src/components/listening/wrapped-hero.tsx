@@ -191,7 +191,7 @@ export function WrappedHero({ stats }: { stats: ListeningStats }) {
           <Label>Top genre</Label>
           <div>
             <h3 className="line-clamp-2 text-4xl font-black leading-none tracking-tight lg:text-3xl">{genreList[0].name}</h3>
-            <p className="mt-2 text-sm font-medium text-white/90">{genreList[0].percent}% of your plays</p>
+            <p className="mt-2 text-sm font-medium text-white/90">{genreList[0].percent}% of plays</p>
           </div>
           {genreList.length > 1 && (
             <ul className="flex flex-wrap gap-1.5 lg:hidden">
@@ -226,7 +226,7 @@ export function WrappedHero({ stats }: { stats: ListeningStats }) {
 
       {topAlbums.length > 1 && (
         <Card index={i++} className="lg:col-span-6 lg:justify-center">
-          <Label>Your albums</Label>
+          <Label>Albums played</Label>
           <div className="grid grid-cols-3 gap-1.5 lg:grid-cols-6 lg:mt-3">
             {topAlbums.slice(0, 9).map((a) => (
               <CoverArt
