@@ -26,11 +26,9 @@ export function Transport({ isPlaying, loading, unit, onPauseToggle, onPrevious,
       <button
         onClick={onPauseToggle}
         aria-label={isPlaying ? "Pause" : "Play"}
-        className={`size-14 rounded-full bg-foreground text-background flex items-center justify-center${loading ? " animate-pulse" : ""}`}
-        // Audio-reactive halo, driven by useAudioReactivity
-        style={{ boxShadow: "0 0 0 calc(var(--rv-peak) * 8px) oklch(var(--rv-fg-oklch) / 0.15)" }}
+        className={`size-14 rounded-full flex items-center justify-center focus-visible:outline-2 focus-visible:outline-ring${loading ? " animate-pulse" : ""}`}
       >
-        <Icon className={`size-5 fill-current${isPlaying ? "" : " ml-0.5"}`} />
+        <Icon className={`size-7 fill-current${isPlaying ? "" : " ml-0.5"}`} />
       </button>
       <button onClick={onNext} className={SKIP_BUTTON} aria-label={`Next ${unit}`} title={`Next ${unit}`}>
         <SkipForward className="size-5" />

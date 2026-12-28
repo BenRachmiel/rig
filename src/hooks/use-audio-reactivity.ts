@@ -6,11 +6,11 @@ const SMOOTHING = 0.85;
 const DECAY = 0.92;
 const BIN_COUNT = 1024;
 
-/** Drives --rv-energy and --rv-peak on the element. Settles to 0 and stops while nothing plays. */
+/** Drives --rv-energy on the element. Settles to 0 and stops while nothing plays. */
 export function useAudioReactivity(analyserNode: AnalyserNode | null, isPlaying: boolean) {
   const targetRef = useRef<HTMLDivElement>(null);
   const bufferRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
-  const smoothed = useRef({ energy: 0, peak: 0 });
+  const smoothed = useRef({ energy: 0 });
   const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -25,13 +25,12 @@ export function useAudioReactivity(analyserNode: AnalyserNode | null, isPlaying:
 
       if (!analyserNode || !isPlaying) {
         s.energy *= DECAY;
-        s.peak *= DECAY;
 
-        if (Math.max(s.energy, s.peak) > 0.001) {
+        if (s.energy > 0.001) {
           writeProps(el, s);
           rafRef.current = requestAnimationFrame(tick);
         } else {
-          el.style.cssText = "--rv-energy:0;--rv-peak:0;";
+          el.style.cssText = "--rv-energy:0;";
           rafRef.current = null;
         }
         return;
@@ -45,15 +44,12 @@ export function useAudioReactivity(analyserNode: AnalyserNode | null, isPlaying:
       analyserNode.getByteFrequencyData(buf);
 
       let sqSum = 0;
-      let maxVal = 0;
       for (let i = 0; i < BIN_COUNT; i++) {
         const v = buf[i] / 255;
         sqSum += v * v;
-        if (v > maxVal) maxVal = v;
       }
 
       s.energy = s.energy * SMOOTHING + Math.sqrt(sqSum / BIN_COUNT) * (1 - SMOOTHING);
-      s.peak = s.peak * SMOOTHING + maxVal * (1 - SMOOTHING);
 
       writeProps(el, s);
       rafRef.current = requestAnimationFrame(tick);
@@ -71,7 +67,7 @@ export function useAudioReactivity(analyserNode: AnalyserNode | null, isPlaying:
 
 function writeProps(
   el: HTMLDivElement,
-  s: { energy: number; peak: number },
+  s: { energy: number },
 ) {
-  el.style.cssText = `--rv-energy:${s.energy.toFixed(3)};--rv-peak:${s.peak.toFixed(3)};`;
+  el.style.cssText = `--rv-energy:${s.energy.toFixed(3)};`;
 }
