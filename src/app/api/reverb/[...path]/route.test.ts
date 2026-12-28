@@ -41,6 +41,18 @@ describe("Reverb proxy route", () => {
     expect(res.headers.get("content-type")).toBe("audio/flac");
   });
 
+  it("lets the browser keep a stream, checking it on each use", async () => {
+    const modified = "Mon, 28 Dec 2026 12:00:00 GMT";
+    const audio = new Response("x", { headers: { "content-type": "audio/mpeg", "last-modified": modified } });
+    const res = await call("stream?id=99", {}, audio).response;
+    expect(res.headers.get("cache-control")).toBe("private, no-cache");
+    expect(res.headers.get("last-modified")).toBe(modified);
+
+    const { response, fetch } = call("stream?id=99", { "if-modified-since": modified }, new Response(null, { status: 304 }));
+    expect((await response).status).toBe(304);
+    expect(fetch.mock.calls[0][1].headers.get("if-modified-since")).toBe(modified);
+  });
+
   it.each(["getUser", "startScan", "createPlaylist"])("refuses %s", async (endpoint) => {
     const { response, fetch } = call(endpoint);
     expect((await response).status).toBe(404);

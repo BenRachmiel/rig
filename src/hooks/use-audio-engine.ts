@@ -10,6 +10,7 @@ import { releaseBlobSrc } from "@/lib/blob-src";
 import { createListenTracker } from "@/lib/listen-tracker";
 import { queueScrobble, flushScrobbles } from "@/lib/scrobble-queue";
 import { clearPositionState, updatePositionState, useMediaSession, type NowPlaying } from "@/hooks/use-media-session";
+import { computePeaks, MAX_WAVEFORM_S, providePeaks } from "@/lib/waveform";
 import { computeGainFromBuffer, fetchAudioBuffer, gainFromReplayGain, getStoredGain, measureGain, normCacheKey } from "@/lib/normalize";
 
 export interface AudioEngineCallbacks {
@@ -433,8 +434,17 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
    * Only for tracks with no ReplayGain and nothing stored: it costs a second, full download.
    */
   const measureInBackground = useCallback(
-    (el: HTMLAudioElement, normKey: string, streamUrl: string, gen: number) => {
-      measureGain(normKey, streamUrl).then((gain) => {
+    (el: HTMLAudioElement, song: SongID3, streamUrl: string, gen: number) => {
+      let peaks: Uint8Array | undefined;
+      const measured = measureGain(normCacheKey(song.id, false), streamUrl, (audio) => {
+        if (song.duration <= MAX_WAVEFORM_S) peaks = computePeaks(audio);
+      });
+      // The one download and decode serves the waveform too
+      providePeaks(song.id, () => measured.then(() => {
+        if (!peaks) throw new Error("no audio decoded");
+        return peaks;
+      }));
+      measured.then((gain) => {
         const ctx = audioCtxRef.current;
         const node = el === audioA.current ? normGainARef.current : normGainBRef.current;
         if (!ctx || !node || loadGenRef.current !== gen || !normalizationRef.current) return;
@@ -507,7 +517,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       if (loadGenRef.current !== gen) { releaseBlobSrc({ src }); return "stale"; }
       setIsBuffering(false);
 
-      if (measureLater) measureInBackground(el, normKey, streamUrl, gen);
+      if (measureLater) measureInBackground(el, song, streamUrl, gen);
       loadingRef.current = -1;
       loadErrorsRef.current = 0;
       return "ok";
@@ -674,7 +684,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         const normGain = getActiveNormGain();
         if (normGain) normGain.gain.value = normalizationRef.current ? prebuffered.gainValue ?? 1 : 1;
         if (normalizationRef.current && prebuffered.gainValue === null) {
-          measureInBackground(el, normCacheKey(song.id, false), reverbApi.streamUrl(song.id), gen);
+          measureInBackground(el, song, reverbApi.streamUrl(song.id), gen);
         }
 
         setOnEnded(el);

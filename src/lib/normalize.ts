@@ -11,8 +11,10 @@ const GAIN_MAX = 4.0;
 const clampGain = (g: number) => Math.min(GAIN_MAX, Math.max(GAIN_MIN, g));
 
 interface NormEntry {
+  /** The store's key: a gain cache key, or `<song id>:peaks`. */
   songId: string;
-  gainValue: number;
+  gainValue?: number;
+  peaks?: Uint8Array;
   cachedAt: number;
 }
 
@@ -30,64 +32,83 @@ function openDB(): Promise<IDBDatabase> {
   });
 }
 
-/** Retrieve pre-computed gain for a song. Returns null if not computed. */
-export async function getStoredGain(songId: string): Promise<number | null> {
+async function readEntry(songId: string): Promise<NormEntry | undefined> {
   try {
     const db = await openDB();
     return new Promise((resolve) => {
       const tx = db.transaction(STORE_NAME, "readonly");
       const store = tx.objectStore(STORE_NAME);
       const req = store.get(songId);
-      req.onsuccess = () => {
-        const entry = req.result as NormEntry | undefined;
-        resolve(entry?.gainValue ?? null);
-      };
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => resolve(req.result as NormEntry | undefined);
+      req.onerror = () => resolve(undefined);
     });
   } catch {
-    return null;
+    return undefined;
   }
 }
 
-/** Store pre-computed gain for a song. */
-async function storeGain(songId: string, gainValue: number): Promise<void> {
+async function writeEntry(entry: Omit<NormEntry, "cachedAt">): Promise<void> {
   try {
     const db = await openDB();
     const tx = db.transaction(STORE_NAME, "readwrite");
     const store = tx.objectStore(STORE_NAME);
-    const entry: NormEntry = { songId, gainValue, cachedAt: Date.now() };
-    store.put(entry);
+    store.put({ ...entry, cachedAt: Date.now() });
   } catch {
     // Best-effort storage.
   }
 }
 
+/** Retrieve pre-computed gain for a song. Returns null if not computed. */
+export const getStoredGain = async (songId: string): Promise<number | null> =>
+  (await readEntry(songId))?.gainValue ?? null;
+
+/** Store pre-computed gain for a song. */
+const storeGain = (songId: string, gainValue: number) => writeEntry({ songId, gainValue });
+
+export const getStoredPeaks = async (songId: string) => (await readEntry(`${songId}:peaks`))?.peaks;
+
+export const storePeaks = (songId: string, peaks: Uint8Array) => writeEntry({ songId: `${songId}:peaks`, peaks });
+
+let decoding: Promise<unknown> = Promise.resolve();
+
+/** Decoded PCM, at most one track at a time: a few minutes of it is tens of megabytes. */
+export function decodeAudio<T>(buffer: ArrayBuffer, sampleRate: number, use: (audio: AudioBuffer) => T): Promise<T> {
+  const run = decoding.then(async () => use(await new OfflineAudioContext(1, 1, sampleRate).decodeAudioData(buffer)));
+  decoding = run.catch(() => {});
+  return run;
+}
+
+function rmsOf(audio: AudioBuffer): number {
+  let sumSq = 0;
+  let totalSamples = 0;
+  for (let ch = 0; ch < audio.numberOfChannels; ch++) {
+    const data = audio.getChannelData(ch);
+    for (let i = 0; i < data.length; i++) {
+      sumSq += data[i] * data[i];
+    }
+    totalSamples += data.length;
+  }
+  return Math.sqrt(sumSq / totalSamples);
+}
+
 /**
  * Compute normalization gain from an ArrayBuffer of audio data.
  * Decodes to PCM and measures RMS. Stores result in IndexedDB.
+ * `onDecoded` sees the PCM before it is dropped, so that nothing decodes it twice.
  */
 export async function computeGainFromBuffer(
   cacheKey: string,
   buffer: ArrayBuffer,
+  onDecoded?: (audio: AudioBuffer) => void,
 ): Promise<number> {
   const existing = await getStoredGain(cacheKey);
   if (existing !== null) return existing;
 
   try {
-    const ctx = new OfflineAudioContext(1, 1, 44100);
-    const audioBuffer = await ctx.decodeAudioData(buffer);
-
-    let sumSq = 0;
-    let totalSamples = 0;
-    for (let ch = 0; ch < audioBuffer.numberOfChannels; ch++) {
-      const data = audioBuffer.getChannelData(ch);
-      for (let i = 0; i < data.length; i++) {
-        sumSq += data[i] * data[i];
-      }
-      totalSamples += data.length;
-    }
-
-    const rms = Math.sqrt(sumSq / totalSamples);
+    const rms = await decodeAudio(buffer, 44100, (audio) => {
+      onDecoded?.(audio);
+      return rmsOf(audio);
+    });
     if (rms < 0.0001) {
       await storeGain(cacheKey, 1);
       return 1;
@@ -114,10 +135,9 @@ export function gainFromReplayGain(rg: ReplayGain | undefined): number | null {
 }
 
 /** Download a whole track and measure its gain; for tracks with no ReplayGain and no stored value. */
-export async function measureGain(cacheKey: string, url: string): Promise<number> {
-  const { buffer, blobUrl } = await fetchAudioBuffer(url);
-  URL.revokeObjectURL(blobUrl);
-  return computeGainFromBuffer(cacheKey, buffer);
+export async function measureGain(cacheKey: string, url: string, onDecoded?: (audio: AudioBuffer) => void): Promise<number> {
+  const { buffer } = await fetchAudio(url);
+  return computeGainFromBuffer(cacheKey, buffer, onDecoded);
 }
 
 /** Cache key for normalization: clip segments get a separate key from full songs. */
@@ -125,19 +145,24 @@ export function normCacheKey(songId: string, isClip: boolean): string {
   return isClip ? `${songId}:clip` : songId;
 }
 
-/**
- * Fetch audio as ArrayBuffer (single download). Returns both the buffer
- * (for normalization) and a blob URL (for the <audio> element).
- */
-export async function fetchAudioBuffer(url: string): Promise<{ buffer: ArrayBuffer; blobUrl: string }> {
+/** Download a whole track, or throw. */
+export async function fetchAudio(url: string, init?: RequestInit): Promise<{ buffer: ArrayBuffer; contentType: string }> {
   // Caching and expiry belong to the service worker (public/sw.js)
-  const res = await fetch(url);
+  const res = await fetch(url, init);
   const contentType = res.headers.get("content-type") ?? "audio/mpeg";
   // preamp sends errors with status 200, so the type has to be checked too
   if (!res.ok || !/^audio\/|octet-stream/.test(contentType)) {
     throw new Error(`Audio fetch failed: ${res.status} ${contentType}`);
   }
-  const buffer = await res.arrayBuffer();
+  return { buffer: await res.arrayBuffer(), contentType };
+}
+
+/**
+ * Fetch audio as ArrayBuffer (single download). Returns both the buffer
+ * (for normalization) and a blob URL (for the <audio> element).
+ */
+export async function fetchAudioBuffer(url: string): Promise<{ buffer: ArrayBuffer; blobUrl: string }> {
+  const { buffer, contentType } = await fetchAudio(url);
   const blobUrl = URL.createObjectURL(new Blob([buffer], { type: contentType }));
   return { buffer, blobUrl };
 }
