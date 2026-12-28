@@ -1,14 +1,11 @@
 /** Album candidates from MusicBrainz. Server only. */
 import path from "node:path";
-import { escapeLucene, fetchMusicBrainz, MusicBrainzError } from "@/lib/musicbrainz";
+import { escapeLucene, fetchMusicBrainzInTurn, MB_BASE, MusicBrainzError, nextTicket } from "@/lib/musicbrainz";
 import { isDiscFolder } from "./survey";
 import type { Candidate, InboxFolder } from "./types";
 
-const API = "https://musicbrainz.org/ws/2";
-/** MusicBrainz allows about one request a second. */
-const INTERVAL_MS = 1100;
+/** A scan is long and unattended for much of it, so it waits out a busy MusicBrainz. */
 const RETRIES = 6;
-const MAX_WAIT_MS = 20_000;
 /** Answers kept, so that scanning again is quick. */
 const CACHE_SIZE = 60;
 const MAX_ALBUMS = 3;
@@ -47,29 +44,18 @@ type Edition = Omit<Candidate, "id" | "inLibrary">;
 
 const credit = (credits: Credit[] = []) => credits.map((c) => c.name + (c.joinphrase ?? "")).join("").trim();
 
-let queue: Promise<unknown> = Promise.resolve();
+/** One place in the MusicBrainz queue for each scan or search, so that pages opened during it go ahead. */
+const tickets = new WeakMap<AbortSignal, number>();
 const cache = new Map<string, unknown>();
 
-const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** One request at a time, spaced out; a busy server is asked again after a longer wait. */
 async function get<T>(url: string, signal: AbortSignal): Promise<T> {
   if (cache.has(url)) return cache.get(url) as T;
-  for (let attempt = 0; ; attempt++) {
-    const turn = queue;
-    queue = turn.then(() => pause(INTERVAL_MS));
-    await turn;
-    signal.throwIfAborted();
-    try {
-      const answer = await fetchMusicBrainz(url);
-      if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value!);
-      cache.set(url, answer);
-      return answer as T;
-    } catch (e) {
-      if (!(e instanceof MusicBrainzError && e.status === 503) || attempt >= RETRIES) throw e;
-      await pause(Math.min(INTERVAL_MS * 2 ** (attempt + 1), MAX_WAIT_MS));
-    }
-  }
+  const order = tickets.get(signal) ?? nextTicket();
+  tickets.set(signal, order);
+  const answer = await fetchMusicBrainzInTurn(url, { order, retries: RETRIES, signal });
+  if (cache.size >= CACHE_SIZE) cache.delete(cache.keys().next().value!);
+  cache.set(url, answer);
+  return answer as T;
 }
 
 export interface AlbumQuery {
@@ -131,7 +117,7 @@ async function searchAlbums({ artist, album }: AlbumQuery, signal: AbortSignal):
 async function searchExactly({ artist, album }: AlbumQuery, signal: AbortSignal): Promise<ReleaseGroup[]> {
   const terms = [`releasegroup:"${escapeLucene(album)}"`, "(primarytype:album OR primarytype:ep)"];
   if (artist) terms.unshift(`artist:"${escapeLucene(artist)}"`);
-  const url = `${API}/release-group?query=${encodeURIComponent(terms.join(" AND "))}&fmt=json&limit=10`;
+  const url = `${MB_BASE}/release-group?query=${encodeURIComponent(terms.join(" AND "))}&fmt=json&limit=10`;
   const found = (await get<{ "release-groups"?: ReleaseGroup[] }>(url, signal))["release-groups"] ?? [];
   // Between equal matches, a plain album goes before a live one or a compilation
   const extras = (g: ReleaseGroup) => g["secondary-types"]?.length ?? 0;
@@ -156,7 +142,7 @@ async function linkedAlbum({ site, type, id }: AlbumLink, signal: AbortSignal): 
   if (site === "discogs") {
     const page = encodeURIComponent(`https://www.discogs.com/${type}/${id}`);
     const rels = type === "master" ? "release-group-rels" : "release-rels";
-    const known = await get<Relations>(`${API}/url?resource=${page}&inc=${rels}&fmt=json`, signal).catch(orNone);
+    const known = await get<Relations>(`${MB_BASE}/url?resource=${page}&inc=${rels}&fmt=json`, signal).catch(orNone);
     for (const { release_group, release } of known?.relations ?? []) {
       if (release_group) return linkedAlbum({ site: "musicbrainz", type: "release-group", id: release_group.id }, signal);
       if (release) return linkedAlbum({ site: "musicbrainz", type: "release", id: release.id }, signal);
@@ -164,10 +150,10 @@ async function linkedAlbum({ site, type, id }: AlbumLink, signal: AbortSignal): 
     return [];
   }
   if (type === "release") {
-    const release = await get<{ "release-group": { id: string } }>(`${API}/release/${id}?inc=release-groups&fmt=json`, signal).catch(orNone);
+    const release = await get<{ "release-group": { id: string } }>(`${MB_BASE}/release/${id}?inc=release-groups&fmt=json`, signal).catch(orNone);
     return release ? linkedAlbum({ site, type: "release-group", id: release["release-group"].id }, signal) : [];
   }
-  const group = await get<ReleaseGroup>(`${API}/release-group/${id}?inc=artist-credits&fmt=json`, signal).catch(orNone);
+  const group = await get<ReleaseGroup>(`${MB_BASE}/release-group/${id}?inc=artist-credits&fmt=json`, signal).catch(orNone);
   return group ? [group] : [];
 }
 
@@ -181,7 +167,7 @@ function describeEdition(media: Medium[], note?: string): string {
 
 /** An album's track lists, most common first. `sizes` are the track counts of the rips it may be for. */
 async function editions(group: ReleaseGroup, sizes: number[], signal: AbortSignal): Promise<Edition[]> {
-  const url = `${API}/release?release-group=${group.id}&inc=recordings+artist-credits&status=official&limit=50&fmt=json`;
+  const url = `${MB_BASE}/release?release-group=${group.id}&inc=recordings+artist-credits&status=official&limit=50&fmt=json`;
   const { releases = [] } = await get<{ releases?: Release[] }>(url, signal);
   const byShape = new Map<string, { count: number; release: Release; media: Medium[] }>();
   for (const release of releases) {

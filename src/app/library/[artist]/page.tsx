@@ -46,7 +46,8 @@ function Artist({ name }: { name: string }) {
   const show = (album: string) => {
     const url = `?${new URLSearchParams({ [OPEN_PARAM]: album })}`;
     if (open === null) window.history.pushState({ albumOpened: true }, "", url);
-    else window.history.replaceState(window.history.state, "", url);
+    // Only what is ours: handed Next's own state back, it takes the call for its own and ignores the new URL
+    else window.history.replaceState({ albumOpened: window.history.state?.albumOpened }, "", url);
   };
   const close = () => {
     if (window.history.state?.albumOpened) window.history.back();

@@ -21,9 +21,11 @@ export function buildArtistSearchUrl(name: string, limit: number): string {
   return `${MB_BASE}/artist?query=${encodeURIComponent(escapeLucene(name))}&fmt=json&limit=${limit}`;
 }
 
-/** An artist with links to other sites, a picture and Wikidata among them. */
-export function buildArtistLinksUrl(mbid: string): string {
-  return `${MB_BASE}/artist/${mbid}?inc=url-rels&fmt=json`;
+export type Entity = "artist" | "release-group";
+
+/** An entry with its links to other sites, a picture and Wikidata among them. */
+export function buildLinksUrl(entity: Entity, mbid: string): string {
+  return `${MB_BASE}/${entity}/${mbid}?inc=url-rels&fmt=json`;
 }
 
 export class MusicBrainzError extends Error {
@@ -34,31 +36,76 @@ export class MusicBrainzError extends Error {
 
 /** MusicBrainz allows one request per second. */
 export const MB_PAUSE_MS = 1100;
-/** It answers this when busy, even to a slow client. */
-const BUSY = 503;
-export const BUSY_RETRIES = 4;
+/** It answers these when busy, even to a slow client. */
+const BUSY = new Set([429, 503, 504]);
+const RETRIES = 3;
+const MAX_WAIT_MS = 20_000;
+
+export interface Turn {
+  pauseMs?: number;
+  /**
+   * Where in line: the highest goes first. Give all the requests of one lookup the same ticket, so
+   * that someone waiting now is not behind lookups they have left. 0 is for work nobody waits on.
+   */
+  order?: number;
+  retries?: number;
+  signal?: AbortSignal;
+}
+
+let tickets = 0;
+export const nextTicket = () => ++tickets;
+
+interface Job {
+  order: number;
+  run: () => Promise<void>;
+}
+
+const waiting: Job[] = [];
+let working = false;
+/** When the last request ended, and how long to leave after it. */
+let last = { at: 0, pauseMs: 0 };
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-let turn: Promise<unknown> = Promise.resolve();
+async function work() {
+  working = true;
+  while (waiting.length) {
+    // Never longer than one pause, whatever the clock has done since
+    const wait = Math.min(last.pauseMs, last.at + last.pauseMs - Date.now());
+    if (wait > 0) await sleep(wait);
+    // Chosen after the pause, so that a newer arrival counts. Equals go in the order they came
+    const next = waiting.reduce((best, job, i) => (job.order > waiting[best].order ? i : best), 0);
+    const [job] = waiting.splice(next, 1);
+    await job.run();
+  }
+  working = false;
+}
 
-/**
- * For background and page lookups: one request at a time across all of them, spaced out, waiting
- * longer after each busy answer.
- */
-export function fetchMusicBrainzInTurn(url: string, pauseMs = MB_PAUSE_MS): Promise<unknown> {
-  const answer = turn.then(async () => {
-    for (let attempt = 1; ; attempt++) {
+/** One request at a time across all of rig, spaced out, waiting longer after each busy answer. */
+export function fetchMusicBrainzInTurn(url: string, turn: Turn = {}): Promise<unknown> {
+  const { pauseMs = MB_PAUSE_MS, order = nextTicket(), retries = RETRIES, signal } = turn;
+  return new Promise((resolve, reject) => {
+    const run = async () => {
       try {
-        return await fetchMusicBrainz(url);
+        for (let attempt = 0; ; attempt++) {
+          signal?.throwIfAborted();
+          try {
+            resolve(await fetchMusicBrainz(url));
+            break;
+          } catch (e) {
+            if (!(e instanceof MusicBrainzError && BUSY.has(e.status)) || attempt >= retries) throw e;
+            await sleep(Math.min(pauseMs * 2 ** (attempt + 1), MAX_WAIT_MS));
+          }
+        }
       } catch (e) {
-        if (!(e instanceof MusicBrainzError) || e.status !== BUSY || attempt > BUSY_RETRIES) throw e;
-        await sleep(pauseMs * 2 ** attempt);
+        reject(e);
       }
-    }
+      // A request given up on before it was sent costs no pause
+      if (!signal?.aborted) last = { at: Date.now(), pauseMs };
+    };
+    waiting.push({ order, run });
+    if (!working) void work();
   });
-  turn = answer.catch(() => {}).then(() => sleep(pauseMs));
-  return answer;
 }
 
 export async function fetchMusicBrainz(url: string): Promise<unknown> {

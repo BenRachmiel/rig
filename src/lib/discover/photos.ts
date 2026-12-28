@@ -2,20 +2,17 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { imageType } from "@/lib/image-type";
-import { USER_AGENT } from "@/lib/musicbrainz";
-import { artistRelations } from "./relations";
+import { wikimedia, wikimediaQuery, WIKIDATA_API, WIKIDATA_ITEM } from "@/lib/wikimedia";
+import { linkedPage, relationsOf } from "./relations";
 import { isStale, mbidOf } from "./crawl";
 import type { State } from "./store";
 
 const COMMONS_FILE = "https://commons.wikimedia.org/wiki/File:";
 const COMMONS_DOWNLOAD = "https://commons.wikimedia.org/wiki/Special:FilePath/";
-const WIKIDATA_ITEM = "https://www.wikidata.org/wiki/";
-const WIKIDATA_API = "https://www.wikidata.org/w/api.php";
 /** Wikidata's "image" property. */
 const IMAGE_PROPERTY = "P18";
 /** One of the sizes Wikimedia keeps ready. A smaller original comes as it is. */
 const PHOTO_WIDTH = 960;
-const REQUEST_TIMEOUT_MS = 30_000;
 /** MusicBrainz allows one request per second, and each artist takes one. */
 const PAUSE_MS = 1100;
 export const MAX_FAILURES_IN_A_ROW = 5;
@@ -32,37 +29,21 @@ export interface PhotoResult {
   failed: { artist: string; error: string }[];
 }
 
-/** GET from Wikimedia; null when there is no such page. */
-async function wikimedia(url: string): Promise<Response | null> {
-  const res = await fetch(url, {
-    headers: { "User-Agent": USER_AGENT },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`${new URL(url).host} returned ${res.status}`);
-  return res;
-}
-
 interface Claims {
   claims?: Record<string, { mainsnak: { datavalue?: { value: string } } }[]>;
 }
 
 /** The URL-encoded name of an artist's picture on Wikimedia Commons, or null. */
 async function commonsFile(state: State, mbid: string, pauseMs: number, now: number): Promise<string | null> {
-  const relations = await artistRelations(state, mbid, { pauseMs, now });
-  const link = (type: string, prefix: string) =>
-    relations
-      ?.find((r) => r.type === type && r.url?.resource.startsWith(prefix))
-      ?.url?.resource.slice(prefix.length);
-
-  const file = link("image", COMMONS_FILE);
+  // Nobody is waiting on a picture, so it goes behind those who are
+  const relations = (await relationsOf(state, "artist", mbid, { pauseMs, now, order: 0 })) ?? [];
+  const file = linkedPage(relations, "image", COMMONS_FILE);
   if (file) return file;
-  const entity = link("wikidata", WIKIDATA_ITEM);
+  const entity = linkedPage(relations, "wikidata", WIKIDATA_ITEM);
   if (!entity) return null;
 
-  const q = new URLSearchParams({ action: "wbgetclaims", entity, property: IMAGE_PROPERTY, format: "json" });
-  const body = (await (await wikimedia(`${WIKIDATA_API}?${q}`))?.json()) as Claims | undefined;
-  const name = body?.claims?.[IMAGE_PROPERTY]?.[0]?.mainsnak.datavalue?.value;
+  const body = await wikimediaQuery<Claims>(WIKIDATA_API, { action: "wbgetclaims", entity, property: IMAGE_PROPERTY });
+  const name = body.claims?.[IMAGE_PROPERTY]?.[0]?.mainsnak.datavalue?.value;
   return name ? encodeURIComponent(name) : null;
 }
 

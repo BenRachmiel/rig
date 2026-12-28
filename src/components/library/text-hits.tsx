@@ -2,13 +2,17 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { libraryHref } from "@/lib/album-path";
 import type { Hit } from "@/lib/search";
 import { readJson } from "@/lib/read-json";
 
 const WAIT_MS = 300;
 
 /** Where a file's album page is, or its artist's when it sits in no album folder. */
-const pageOf = (path: string) => `/library/${path.split("/").slice(0, -1).slice(0, 2).map(encodeURIComponent).join("/")}`;
+const pageOf = (path: string) => {
+  const [artist, album] = path.split("/").slice(0, -1);
+  return libraryHref(artist ?? "", album);
+};
 
 const same = (title: string, artist: string) => `${title}|${artist}`.toLowerCase();
 

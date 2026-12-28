@@ -37,7 +37,7 @@ export interface State {
   albums: Record<string, { at: number; items: TopAlbum[] }>;
   /** Library artist folder name -> its picture. */
   photos: Record<string, Photo>;
-  /** Artist MBID -> where MusicBrainz says to read about them. */
+  /** Artist or release group MBID -> where MusicBrainz says to read about it. */
   links: Record<string, { at: number; relations: Relation[] }>;
 }
 

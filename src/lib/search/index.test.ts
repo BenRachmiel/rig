@@ -79,6 +79,23 @@ describe("the search index", () => {
     expect(find("after")).toEqual([]);
   });
 
+  it("goes on past a folder it cannot list, keeping what it knew of it", async () => {
+    await put("A/B/01 - One.mp3", { title: "Kept" });
+    await put("C/D/01 - Two.mp3", { title: "Going" });
+    await index();
+    await fs.rm(path.join(dirs.music, "C"), { recursive: true });
+    await put("E/F/01 - Three.mp3", { title: "Added" });
+    const readdir = fs.readdir;
+    vi.spyOn(fs, "readdir").mockImplementation((async (dir: string, options: never) => {
+      if (dir.endsWith("/music/A")) throw Object.assign(new Error("denied"), { code: "EACCES" });
+      return readdir(dir, options);
+    }) as typeof fs.readdir);
+    await index();
+    expect(find("kept")).toHaveLength(1);
+    expect(find("added")).toHaveLength(1);
+    expect(find("going")).toEqual([]);
+  });
+
   it("goes on past a file it cannot read, and tries it again", async () => {
     await put("A/B/02 - Broken.mp3");
     await put("A/B/03 - Fine.mp3", { title: "Fine" });

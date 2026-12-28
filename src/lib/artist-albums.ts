@@ -1,3 +1,4 @@
+import { libraryHref } from "@/lib/album-path";
 import * as libraryApi from "@/lib/library-api";
 import { artistFolderFor } from "@/lib/artist-folder";
 import { cleanFilename } from "@/lib/folder-name";
@@ -25,7 +26,7 @@ export function shelfAlbums(folder: string, entries: LibraryEntry[], indexed: Al
       const found = byFolder.get(e.name);
       return {
         name: e.name,
-        href: `/library/${encodeURIComponent(folder)}/${encodeURIComponent(e.name)}`,
+        href: libraryHref(folder, e.name),
         coverSrc: found?.coverArt
           ? reverbApi.coverArtUrl(found.coverArt, SHELF_COVER_PX)
           : libraryApi.coverDirUrl(e.path),

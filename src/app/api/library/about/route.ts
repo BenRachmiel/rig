@@ -5,6 +5,7 @@ import { cached } from "@/lib/about/cache";
 import { linksOf, type About } from "@/lib/about/lookup";
 import { ApiError, badRequest, failAs, route } from "@/lib/api-error";
 import { db } from "@/lib/db";
+import { mbidOf } from "@/lib/discover/crawl";
 import { getState } from "@/lib/discover/service";
 import { libraryPath } from "@/lib/library-path";
 
@@ -25,12 +26,11 @@ export const GET = route(async (request: NextRequest) => {
   if (album && !albums.includes(album)) throw new ApiError("Not in the library", 404);
 
   const state = await getState();
-  // A match set by hand in Discover replaces what was kept for the old one
-  const override = album ? undefined : state.overrides[artist];
   const { found, ...answer } = await cached(
     db(),
-    album ? [artist, album] : [artist, override ?? ""],
-    (renewal) => failAs(502, () => (album ? findAlbum(artist, album) : findArtist(artist, albums, { renewal }))),
+    // With who the artist is, so that a match made or corrected since asks again
+    () => [artist, album ?? "", mbidOf(state, artist) ?? ""],
+    (renewal) => failAs(502, () => (album ? findAlbum(artist, album, { renewal }) : findArtist(artist, albums, { renewal }))),
     { refresh: request.nextUrl.searchParams.has("refresh") },
   );
   const about: About | null = found && {

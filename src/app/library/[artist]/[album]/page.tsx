@@ -18,6 +18,7 @@ import { editTags, isValidEdit } from "@/lib/track-edits";
 import { AlbumHero } from "@/components/library/album-hero";
 import { AlbumBulkEditPanel } from "@/components/library/album-bulk-edit";
 import { TrackList } from "@/components/library/track-list";
+import { libraryHref } from "@/lib/album-path";
 import { About } from "@/components/library/about";
 import { MoreAlbums } from "@/components/library/more-albums";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -245,9 +246,7 @@ export default function AlbumPage({
         return;
       }
       toast.success(`Moved album to "${trimmed}"`);
-      router.replace(
-        `/library/${encodeURIComponent(folder)}/${encodeURIComponent(albumName)}`
-      );
+      router.replace(libraryHref(folder, albumName));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to change artist");
       setChangingArtist(false);

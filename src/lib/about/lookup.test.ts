@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { albumId, article, artistId, linksOf, releaseGroupRelations } from "./lookup";
+import { albumId, article, artistId, linksOf } from "./lookup";
 
 const credit = (id: string, name: string) => [{ name, artist: { id, name } }];
 const linked = { relations: [{ type: "wikidata", url: { resource: "https://www.wikidata.org/wiki/Q1" } }] };
@@ -20,40 +20,48 @@ const articles = { "inc=url-rels": linked, "wikidata.org": wikidata, "wikipedia.
 
 afterEach(() => vi.unstubAllGlobals());
 
+const turn = { pauseMs: 0 };
+const group = (id: string, artist: string, name = "Same", type = "Album") => ({ id, title: "Same", "primary-type": type, "artist-credit": credit(artist, name) });
+
 describe("artistId", () => {
-  it("tells namesakes apart by an album in the library", async () => {
-    serve({ "release-group?query": { "release-groups": [{ id: "g", title: "Debut", "artist-credit": credit("right", "The Band") }] } });
-    await expect(artistId("The Band", ["Debut"], 0)).resolves.toBe("right");
+  /** A release-group search answers by the album named in it. */
+  const albumsBy = (byAlbum: Record<string, string[]>) =>
+    serve(Object.fromEntries(Object.entries(byAlbum).map(([title, ids]) => [
+      `releasegroup%3A%22${title}%22`,
+      { "release-groups": ids.map((id) => ({ id: `${id}-${title}`, title, "artist-credit": credit(id, "Twin") })) },
+    ])));
+
+  it("tells namesakes apart by their albums", async () => {
+    albumsBy({ Home: ["a", "b"], Rare: ["b"] });
+    await expect(artistId("Twin", ["Home", "Rare"], turn)).resolves.toBe("b");
   });
 
-  it("does not guess between artists of one name", async () => {
-    serve({ "artist?query": { artists: [{ id: "a", name: "Twin" }, { id: "b", name: "Twin" }] } });
-    await expect(artistId("Twin", [], 0)).resolves.toBeNull();
+  it("does not guess when the albums fit more than one, or none of the same one", async () => {
+    albumsBy({ Home: ["a", "b"], Hits: ["a", "b"] });
+    await expect(artistId("Twin", ["Home", "Hits"], turn)).resolves.toBeNull();
+    albumsBy({ Home: ["a", "b"], Rare: ["c"] });
+    await expect(artistId("Twin", ["Home", "Rare"], turn)).resolves.toBeNull();
   });
 
   it("takes the only artist of the name, comparing names as folder names", async () => {
     serve({ "artist?query": { artists: [{ id: "a", name: "AC/DC" }, { id: "b", name: "Other" }] } });
-    await expect(artistId("ACDC", [], 0)).resolves.toBe("a");
+    await expect(artistId("ACDC", [], turn)).resolves.toBe("a");
+    serve({ "artist?query": { artists: [{ id: "a", name: "Twin" }, { id: "b", name: "Twin" }] } });
+    await expect(artistId("Twin", [], turn)).resolves.toBeNull();
   });
 });
 
 describe("albumId", () => {
-  it("tries again when MusicBrainz is busy", async () => {
-    let calls = 0;
-    vi.stubGlobal("fetch", async () => (++calls < 3 ? new Response("busy", { status: 503 }) : Response.json({})));
-    await expect(albumId("B", "A", 0)).resolves.toBeNull();
-    expect(calls).toBe(3);
-  });
-
   it("prefers the album to a single of the same name, and ignores other artists", async () => {
-    const group = (id: string, type: string, artist: string) => ({ id, title: "Same", "primary-type": type, "artist-credit": credit(id, artist) });
-    serve({ "release-group?query": { "release-groups": [group("other", "Album", "Cover Band"), group("single", "Single", "Us"), group("lp", "Album", "Us")] } });
-    await expect(albumId("Us", "Same", 0)).resolves.toBe("lp");
+    serve({ "release-group?query": { "release-groups": [group("other", "x", "Cover Band"), group("single", "us", "Us", "Single"), group("lp", "us", "Us")] } });
+    await expect(albumId("Us", "Same", null, turn)).resolves.toBe("lp");
   });
 
-  it("fails when the service does", async () => {
-    vi.stubGlobal("fetch", async () => new Response("broken", { status: 500 }));
-    await expect(releaseGroupRelations("g", 0)).rejects.toThrow("500");
+  it("goes by the artist's id when it is known, and does not guess when it is not", async () => {
+    const asked = serve({ "release-group?query": { "release-groups": [group("theirs", "a", "Twin"), group("ours", "b", "Twin")] } });
+    await expect(albumId("Twin", "Same", "b", turn)).resolves.toBe("ours");
+    expect(asked[0]).toContain("arid:b");
+    await expect(albumId("Twin", "Same", null, turn)).resolves.toBeNull();
   });
 });
 
@@ -62,6 +70,13 @@ describe("article", () => {
     serve(articles);
     await expect(article(linked.relations)).resolves.toEqual({ title: "The Band", url: "https://en.wikipedia.org/wiki/The_Band", text: "A band." });
     await expect(article([])).resolves.toBeNull();
+  });
+});
+
+describe("article", () => {
+  it("does not take an error for there being no article", async () => {
+    serve({ "wikidata.org": { error: { code: "maxlag" } } });
+    await expect(article(linked.relations)).rejects.toThrow("maxlag");
   });
 });
 

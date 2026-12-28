@@ -11,7 +11,7 @@ const old: Found = { entity: "artist", mbid: "a", article: null };
 const newer: Found = { entity: "artist", mbid: "b", article: null };
 const DAY_MS = 24 * 60 * 60 * 1000;
 const down = async () => { throw new Error("down"); };
-const ask = (key: string, find: Parameters<typeof cached>[2], options = {}) => cached(db(), [key], find, options);
+const ask = (key: string, find: Parameters<typeof cached>[2], options = {}) => cached(db(), () => [key], find, options);
 
 beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => {}));
 afterEach(async () => {
@@ -38,6 +38,18 @@ describe("cached", () => {
     await ask("c", async () => old, { now: 0 });
     await expect(ask("c", async () => newer, { now: 1, refresh: true })).resolves.toMatchObject({ found: newer, at: 1 });
     await expect(ask("c", down, { now: 2, refresh: true })).resolves.toMatchObject({ found: newer, at: 1, failed: true });
+  });
+
+  it("asks again once its subject is known differently, and keeps what the lookup learnt", async () => {
+    let id = "";
+    const parts = () => ["a", id];
+    const find = vi.fn(async () => ((id = "learnt"), old));
+    await cached(db(), parts, find, { now: 0 });
+    await cached(db(), parts, find, { now: 1 });
+    expect(find).toHaveBeenCalledTimes(1);
+    id = "corrected";
+    await cached(db(), parts, find, { now: 2 });
+    expect(find).toHaveBeenCalledTimes(2);
   });
 
   it("does not remember a failure", async () => {

@@ -21,33 +21,36 @@ const running = new Map<string, Promise<Answer>>();
 const answer = (found: Found | null, at: number): Answer => ({ found, at, due: at + KEEP_MS });
 
 /**
- * `find`, remembered in the database. An old answer is given at once and renewed behind the
+ * `find`, remembered in the database under `parts`. They are read again to store the answer, for what
+ * the lookup itself found out about its subject. An old answer is given at once and renewed behind the
  * caller's back. `refresh` waits for a new one, and settles for the old one if that fails. A failure
  * is never remembered.
  */
-export async function cached(database: DatabaseSync, parts: string[], find: Find, { refresh = false, now = Date.now() } = {}) {
-  const key = JSON.stringify(parts);
+export async function cached(database: DatabaseSync, parts: () => string[], find: Find, { refresh = false, now = Date.now() } = {}) {
+  const key = JSON.stringify(parts());
   const row = database.prepare("SELECT at, found FROM about WHERE key = ?").get(key) as { at: number; found: string } | undefined;
-  if (!row) return renew(database, key, find, now, false);
+  const keep = (found: Found | null) =>
+    database.prepare("INSERT OR REPLACE INTO about VALUES (?, ?, ?)").run(JSON.stringify(parts()), now, JSON.stringify(found));
+  if (!row) return renew(key, find, keep, now, false);
 
   const hit = answer(JSON.parse(row.found), row.at);
   if (refresh) {
-    return renew(database, key, find, now, true).catch((e): Answer => {
+    return renew(key, find, keep, now, true).catch((e): Answer => {
       console.warn("keeping the old answer:", e);
       return { ...hit, failed: true };
     });
   }
-  if (now >= hit.due) renew(database, key, find, now, true).catch((e) => console.warn("keeping the old answer:", e));
+  if (now >= hit.due) renew(key, find, keep, now, true).catch((e) => console.warn("keeping the old answer:", e));
   return hit;
 }
 
 /** Callers who ask while one lookup runs share it. */
-function renew(database: DatabaseSync, key: string, find: Find, now: number, renewal: boolean): Promise<Answer> {
+function renew(key: string, find: Find, keep: (found: Found | null) => void, now: number, renewal: boolean): Promise<Answer> {
   let pending = running.get(key);
   if (!pending) {
     pending = find(renewal)
       .then((found) => {
-        database.prepare("INSERT OR REPLACE INTO about VALUES (?, ?, ?)").run(key, now, JSON.stringify(found));
+        keep(found);
         return answer(found, now);
       })
       .finally(() => running.delete(key));

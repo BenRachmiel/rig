@@ -9,6 +9,7 @@ import { AUDIO_EXTS } from "@/lib/audio-ext";
 import { transaction } from "@/lib/db";
 import { INSTRUMENTAL } from "@/lib/lyrics";
 import { titleOf } from "@/lib/discover/library";
+import { tagWithoutPictures } from "./tags";
 
 export interface Hit {
   /** Relative to the library. */
@@ -24,6 +25,8 @@ export interface Hit {
 
 const LRC_STAMPS = /^(\s*\[[^\]]*\])+/gm;
 const SNIPPET_WORDS = 12;
+/** Files written to the database at once: a commit for each would wait on the disk each time. */
+const BATCH = 200;
 /** Column number of the lyrics in track_text. */
 const LYRICS = 6;
 /** How much a match in each column counts, in the order of the columns. */
@@ -31,11 +34,21 @@ const WEIGHTS = "10, 5, 5, 2, 1, 1, 1";
 /** Put around a match by SQLite, to tell whether the lyrics have one. */
 const MARK = String.fromCharCode(2);
 
-async function* audioFiles(root: string, skip: string, dir = ""): AsyncGenerator<string> {
-  for (const entry of await fs.readdir(path.join(/*turbopackIgnore: true*/ root, dir), { withFileTypes: true })) {
+/** Folders that could not be listed are added to `unread`; the library itself failing is an error. */
+async function* audioFiles(root: string, skip: string, unread: string[], dir = ""): AsyncGenerator<string> {
+  const entries = await fs.readdir(path.join(/*turbopackIgnore: true*/ root, dir), { withFileTypes: true }).catch((e: NodeJS.ErrnoException) => {
+    if (!dir) throw e;
+    // Renamed or removed during the walk: what was in it is gone from there
+    if (e.code !== "ENOENT") {
+      console.warn(`cannot list ${dir}:`, e);
+      unread.push(dir + path.sep);
+    }
+    return [];
+  });
+  for (const entry of entries) {
     const relative = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (path.join(/*turbopackIgnore: true*/ root, relative) !== skip) yield* audioFiles(root, skip, relative);
+      if (path.join(/*turbopackIgnore: true*/ root, relative) !== skip) yield* audioFiles(root, skip, unread, relative);
     } else if (!entry.name.startsWith(".") && AUDIO_EXTS.has(path.extname(entry.name).toLowerCase())) {
       yield relative;
     }
@@ -45,7 +58,8 @@ async function* audioFiles(root: string, skip: string, dir = ""): AsyncGenerator
 /** The searchable columns of a file, in order. */
 async function read(file: string, relative: string): Promise<string[]> {
   const mm = await import("music-metadata");
-  const { common } = await mm.parseFile(file, { skipCovers: true });
+  const tag = await tagWithoutPictures(file);
+  const { common } = tag ? await mm.parseBuffer(tag, { mimeType: "audio/mpeg" }) : await mm.parseFile(file, { skipCovers: true });
   const lyrics = (common.lyrics ?? [])
     .map((l) => l.text || l.syncText?.map((s) => s.text).join("\n") || "")
     .join("\n")
@@ -79,15 +93,31 @@ export async function indexLibrary(database: DatabaseSync, root: string, skip: s
     "INSERT INTO track_text (rowid, title, artist, album, albumartist, genre, year, lyrics) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   );
 
-  for await (const relative of audioFiles(root, skip)) {
+  let batch: { relative: string; mtime: number; size: number; columns: string[] }[] = [];
+  const write = () => {
+    transaction(database, () => {
+      for (const { relative, mtime, size, columns } of batch) {
+        const { id } = upsert.get(relative, mtime, size) as { id: number };
+        forget.run(id);
+        remember.run(id, ...columns);
+      }
+    });
+    batch = [];
+  };
+
+  const unread: string[] = [];
+  for await (const relative of audioFiles(root, skip, unread)) {
     const file = path.join(/*turbopackIgnore: true*/ root, relative);
     const stat = await fs.stat(file).catch((e: NodeJS.ErrnoException) => {
       if (e.code === "ENOENT") return null;
-      throw e;
+      console.warn(`cannot look at ${relative}:`, e);
+      return "unknown" as const;
     });
     if (!stat) continue;
     const before = known.get(relative);
     known.delete(relative);
+    // What was known of it still stands
+    if (stat === "unknown") continue;
     if (before && before.mtime === stat.mtimeMs && before.size === stat.size) continue;
 
     let mtime = stat.mtimeMs;
@@ -101,17 +131,16 @@ export async function indexLibrary(database: DatabaseSync, root: string, skip: s
       columns = [titleOf(relative), artist, album, "", "", "", ""];
       mtime = 0;
     }
-    transaction(database, () => {
-      const { id } = upsert.get(relative, mtime, stat.size) as { id: number };
-      forget.run(id);
-      remember.run(id, ...columns);
-    });
+    batch.push({ relative, mtime, size: stat.size, columns });
+    if (batch.length >= BATCH) write();
   }
+  write();
 
-  // What was not seen is gone
+  // What was not seen is gone, unless its folder could not be looked into
+  const gone = [...known.values()].filter((t) => !unread.some((dir) => t.path.startsWith(dir)));
   const remove = database.prepare("DELETE FROM track WHERE id = ?");
   transaction(database, () => {
-    for (const { id } of known.values()) {
+    for (const { id } of gone) {
       forget.run(id);
       remove.run(id);
     }
