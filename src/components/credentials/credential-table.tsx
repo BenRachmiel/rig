@@ -18,11 +18,12 @@ interface Props {
   /** Who is looking. Only their own keys can be renewed. */
   owner?: string;
   showOwner?: boolean;
+  revocable: (c: Credential) => boolean;
   onRenew: (id: string) => void;
   onRevoke: (id: string) => void;
 }
 
-export function CredentialTable({ credentials, owner, showOwner, onRenew, onRevoke }: Props) {
+export function CredentialTable({ credentials, owner, showOwner, revocable, onRenew, onRevoke }: Props) {
   if (credentials.length === 0) {
     return (
       <div className="rounded-lg border p-8 text-center text-muted-foreground">
@@ -85,14 +86,16 @@ export function CredentialTable({ credentials, owner, showOwner, onRenew, onRevo
                       Renew
                     </Button>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-destructive hover:text-destructive"
-                    onClick={() => onRevoke(c.id)}
-                  >
-                    Revoke
-                  </Button>
+                  {revocable(c) && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => onRevoke(c.id)}
+                    >
+                      Revoke
+                    </Button>
+                  )}
                 </div>
               </TableCell>
             </TableRow>

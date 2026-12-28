@@ -78,7 +78,7 @@ export default function CredentialsPage() {
         <section className="mb-8">
           <h1 className="text-xl font-semibold tracking-tight">Users</h1>
           <p className="text-sm text-muted-foreground mb-4">
-            Listeners play music and keep their own stars, playlists and keys. Admins can also change the library and manage users.
+            Listeners play music and keep their own stars, playlists and keys. Admins can also change the library and manage listeners.
           </p>
           <UserList
             users={users}
@@ -136,6 +136,7 @@ export default function CredentialsPage() {
         <CredentialTable
           credentials={shown}
           owner={me?.username}
+          revocable={(c) => c.username === me?.username || users.some((u) => u.name === c.username && !u.locked)}
           showOwner={admin && chosen !== mine}
           onRenew={handleRenew}
           onRevoke={handleRevoke}

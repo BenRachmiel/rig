@@ -62,7 +62,7 @@ Built from the plays Preamp records, whichever Subsonic client they came from.
 - **Home**: recently added albums and random picks.
 - **Discover**: artists you don't have yet, recommended from the ones you do with ListenBrainz data. Group your artists into clusters to ask for more of one kind.
 - **Credentials**: create, renew and revoke logins for Subsonic clients such as Symfonium, Feishin and Supersonic.
-- **Users**: everyone has their own stars, ratings, playlists, plays, listening statistics and credentials, and shares the library. Name the admins (`PREAMP_ADMINS`, chart: `preamp.config.admins`, the OIDC `sub` of each) and anyone else who signs in waits for one of them to approve their account. Listeners play music; admins also import, edit, delete, rescan, manage Discover and manage users. A credential can be made to record no plays, or to be read-only.
+- **Users**: everyone has their own stars, ratings, playlists, plays, listening statistics and credentials, and shares the library. Name the superadmins (`PREAMP_SUPERADMINS`, chart: `preamp.config.superadmins`, the OIDC `sub` of each) and anyone else who signs in waits for approval. Listeners play music; admins also import, edit, delete, rescan, manage Discover and approve listeners; only superadmins grant or remove admin. A credential can be made to record no plays, or to be read-only.
 
 ## How it fits together
 
@@ -100,7 +100,7 @@ Rig edits, moves and deletes files in that folder when you ask it to, so keep a 
 
 To add sign-in, put a proxy in front that sets `X-Forwarded-User` to a permanent id for the person, and `X-Forwarded-Preferred-Username` and `X-Forwarded-Email` if it has them, drops any of those and `Remote-User` that the visitor sent, and lets `/rest` through for Subsonic clients. Then set `PREAMP_NO_AUTH=0` and `PREAMP_ENCRYPTION_KEY` to the output of `openssl rand -hex 32`, so clients need a login from the Credentials tab.
 
-The `PREAMP_ADMINS`, `LISTENBRAINZ_TOKEN`, `INGEST_DIR` and `LLM_*` settings [below](#environment) go in `.env` too.
+The `PREAMP_SUPERADMINS`, `LISTENBRAINZ_TOKEN`, `INGEST_DIR` and `LLM_*` settings [below](#environment) go in `.env` too.
 
 ## Kubernetes
 

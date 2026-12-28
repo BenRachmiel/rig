@@ -16,8 +16,11 @@ export interface User {
   status: UserStatus;
   role: Role;
   createdAt: string;
-  /** Yourself, or an admin by preamp's configuration: not to be changed here. */
+  superadmin: boolean;
+  /** Not yours to change: yourself, a superadmin, or another admin unless you are one. */
   locked: boolean;
+  /** Only superadmins grant and remove admin. */
+  roleLocked: boolean;
 }
 
 export interface Credential {
