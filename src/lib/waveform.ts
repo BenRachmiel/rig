@@ -14,19 +14,39 @@ export const maxWaveformSeconds = () => (globalThis.matchMedia?.(DESKTOP_QUERY).
 /** Per song id: its outline, 0–255 per bar, or "pending" while the track is fetched and read. */
 export const useWaveforms = create<Partial<Record<string, Uint8Array | "pending">>>(() => ({}));
 
-/** The loudest sample in each of `BARS` equal slices, scaled so that the loudest slice is 255. */
+/** This share of the slices, the quietest, draw at the minimum height. */
+const QUIET_SHARE = 0.05;
+/** The least a slice stands, so that a quiet passage is still on the bar. */
+const LOWEST = 0.08;
+/** Above 1, pulls the middle down, which sets the loud passages apart. */
+const CONTRAST = 1.3;
+
+/**
+ * The average loudness (RMS) of each of `BARS` equal slices, stretched over the track's own range so
+ * that the loudest is 255 and the quietest few stand low. The single loudest sample of a slice would
+ * not do: nearly every slice of a mastered track reaches the same peak.
+ */
 export function computePeaks(audio: Pick<AudioBuffer, "numberOfChannels" | "length" | "getChannelData">): Uint8Array {
-  const peaks = new Float32Array(BARS);
+  const squares = new Float64Array(BARS);
+  const samples = new Uint32Array(BARS);
   for (let ch = 0; ch < audio.numberOfChannels; ch++) {
     const data = audio.getChannelData(ch);
     for (let i = 0; i < data.length; i++) {
       const bar = Math.floor((i * BARS) / audio.length);
-      const v = Math.abs(data[i]);
-      if (v > peaks[bar]) peaks[bar] = v;
+      squares[bar] += data[i] * data[i];
+      samples[bar]++;
     }
   }
-  const max = peaks.reduce((m, v) => Math.max(m, v), 0) || 1;
-  return Uint8Array.from(peaks, (v) => Math.round((v / max) * 255));
+  // A clip shorter than the bars leaves some of them without a sample
+  const loudness = squares.map((sum, i) => (samples[i] ? Math.sqrt(sum / samples[i]) : 0));
+  const sorted = loudness.slice().sort();
+  const floor = sorted[Math.floor(BARS * QUIET_SHARE)];
+  const top = sorted[BARS - 1];
+  return Uint8Array.from(loudness, (v) => {
+    if (!top) return 0;
+    const share = top > floor ? Math.max(0, v - floor) / (top - floor) : 1;
+    return Math.round(255 * (LOWEST + (1 - LOWEST) * share ** CONTRAST));
+  });
 }
 
 export async function restorePeaks(songId: string): Promise<void> {
