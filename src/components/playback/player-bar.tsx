@@ -134,7 +134,7 @@ function Bar({ song, lyrics, setLyrics }: { song: SongID3; lyrics: boolean; setL
               </div>
               {lyrics && (
                 <div className="absolute bottom-full right-6 mb-2 z-40 w-96 h-96 flex flex-col rounded-lg border border-border bg-popover">
-                  <SyncedLyrics key={song.id} songId={song.id} position={engine.position} view="scroll" />
+                  <SyncedLyrics key={song.id} songId={song.id} position={engine.position} onSeek={engine.seek} view="scroll" />
                 </div>
               )}
             </div>

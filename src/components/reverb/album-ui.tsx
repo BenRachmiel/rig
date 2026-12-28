@@ -168,7 +168,7 @@ export function AlbumUI({
       {shownTab === "tracks" ? (
         <TrackList songs={album.song} current={currentTrackIndex} onSelect={onSelectTrack} />
       ) : (
-        songId && <SyncedLyrics key={songId} songId={songId} position={position} />
+        songId && <SyncedLyrics key={songId} songId={songId} position={position} onSeek={onSeek} />
       )}
     </>
   );
