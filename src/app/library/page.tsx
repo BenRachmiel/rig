@@ -73,11 +73,11 @@ export default function LibraryPage() {
   }, []);
 
   return (
-    <div ref={rootRef} className="max-w-6xl mx-auto px-4 py-4 md:px-6 md:py-6 flex flex-col gap-4">
+    <div ref={rootRef} className="page flex flex-col gap-4">
       <div className="flex items-center gap-2">
         <h1 className="text-xl font-semibold tracking-tight mr-auto">Library</h1>
         {scan.scanning && (
-          <span className="text-xs text-muted-foreground tabular-nums">Scanning… {scan.count}</span>
+          <span className="font-mono text-xs text-muted-foreground tabular-nums">Scanning… {scan.count}</span>
         )}
         {admin && (
           <>
@@ -95,8 +95,8 @@ export default function LibraryPage() {
               aria-label={`Maintenance, ${issues} data quality issues`}
               title="Maintenance"
             >
-              <TriangleAlert className={cn("size-4", issues > 0 && "text-amber-500")} />
-              {issues > 0 && <span className="tabular-nums">{issues}</span>}
+              <TriangleAlert className="size-4" />
+              {issues > 0 && <span className="font-mono text-xs tabular-nums text-muted-foreground">{issues}</span>}
             </Link>
             <Button
               variant="ghost"
