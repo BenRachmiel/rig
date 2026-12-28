@@ -300,7 +300,9 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
   const ensureAudioContext = useCallback(() => {
     if (audioCtxRef.current) return;
-    const ctx = new AudioContext();
+    // Music, not a game: larger buffers ride out a phone's background throttling, and Android's level
+    // meters do not see its low-latency output
+    const ctx = new AudioContext({ latencyHint: "playback" });
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
     analyser.connect(ctx.destination);
