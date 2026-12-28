@@ -5,7 +5,7 @@ const service = vi.hoisted(() => ({
   view: vi.fn(() => ({ phase: "idle" })), editAlbum: vi.fn(), uploadCover: vi.fn(), uploadedCover: vi.fn(), inboxEntries: vi.fn(async () => []), deleteFromInbox: vi.fn(), useFiles: vi.fn(), startScan: vi.fn(), stop: vi.fn(), findAlbum: vi.fn(async () => [{ id: "E1" }]), pickAlbum: vi.fn(), sendMessage: vi.fn(), startImport: vi.fn(), imagePath: vi.fn(() => null),
 }));
 vi.mock("@/lib/ingest/service", () => service);
-vi.mock("@/lib/server-helpers", () => ({ remoteUserHeader: async () => ({ "remote-user": "me" }), triggerRescan: vi.fn() }));
+vi.mock("@/lib/server-helpers", () => ({ callerHeaders: async () => ({ "remote-user": "me" }), triggerRescan: vi.fn() }));
 
 import { ApiError } from "@/lib/api-error";
 import { triggerRescan } from "@/lib/server-helpers";

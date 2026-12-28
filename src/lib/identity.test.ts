@@ -16,8 +16,14 @@ describe("preampHeaders", () => {
     });
   });
 
+  it("reads the name as the UTF-8 it was sent in", () => {
+    const sent = Buffer.from("José", "utf8").toString("latin1");
+    const headers = new Headers({ "x-forwarded-user": "s", "x-forwarded-preferred-username": sent });
+    expect(preampHeaders(headers)["remote-name"]).toBe("Jos%C3%A9");
+  });
+
   it.each([
-    [{ "remote-user": "carol" }, "carol"],
+    [{ "remote-user": "carol" }, "rig"],
     [{}, "rig"],
   ] as [Record<string, string>, string][])("%o is %s", (headers, subject) => {
     expect(preampHeaders(new Headers(headers))).toEqual({ "remote-user": subject });

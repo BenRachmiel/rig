@@ -110,6 +110,13 @@ describe("an account that is not active", () => {
   });
 });
 
+it("lets someone just approved in at once", async () => {
+  expect(await request("/api/library/browse", { user: "carol" })).toBe(403);
+  users.carol.status = "active";
+  expect(await request("/api/library/browse", { user: "carol" })).toBe(200);
+  users.carol.status = "pending";
+});
+
 it("asks about a user again only after a while, or after a failure", async () => {
   vi.useFakeTimers();
   await request("/api/library/browse");

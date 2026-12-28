@@ -5,7 +5,7 @@ import { nextRequest } from "@/test-helpers";
 vi.mock("@/lib/env", async () => (await import("@/lib/discover/test-env")).env);
 vi.mock("@/lib/discover/artist-search", () => ({ searchArtists: vi.fn() }));
 vi.mock("@/lib/server-helpers", () => ({
-  remoteUserHeader: async () => ({ "remote-user": "alice" }),
+  callerHeaders: async () => ({ "remote-user": "alice" }),
   triggerRescan: vi.fn(),
 }));
 vi.mock("@/lib/discover/photos", () => ({ fetchPhotos: vi.fn() }));
