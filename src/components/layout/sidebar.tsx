@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AudioLines, Compass, Ellipsis, Home, Library, Headphones, KeyRound, Settings, Users } from "lucide-react";
+import { AudioLines, Compass, Ellipsis, Home, Library, Headphones, KeyRound, PanelLeftClose, PanelLeftOpen, Settings, Users } from "lucide-react";
 import { motion } from "motion/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { Mark } from "@/components/layout/mark";
 import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useIsAdmin } from "@/hooks/use-me";
 import { useNavStore } from "@/stores/nav-store";
+import { useSettingsStore } from "@/stores/settings-store";
 
 const home = { href: "/", label: "Home", icon: Home };
 const library = { href: "/library", label: "Library", icon: Library };
@@ -23,6 +25,8 @@ export function Sidebar() {
   const admin = useIsAdmin();
   const isMobile = useMediaQuery(PHONE_QUERY);
   const openSettings = useNavStore((s) => s.openSettings);
+  const collapsed = useSettingsStore((s) => s.sidebarCollapsed);
+  const set = useSettingsStore((s) => s.set);
   // For admins the keys page is also where accounts are
   const accounts = { href: "/credentials", label: admin ? "Users" : "Keys", icon: admin ? Users : KeyRound };
   const active = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
@@ -60,14 +64,22 @@ export function Sidebar() {
     );
   }
 
-  const item = "relative h-9 rounded-md flex items-center gap-3 px-3 text-sm transition-colors hover:text-foreground";
+  const item = cn(
+    "relative h-9 shrink-0 rounded-md flex items-center gap-3 px-3 text-sm transition-colors hover:text-foreground",
+    collapsed && "justify-center px-0",
+  );
+  // Still read out, and shown on hover, when only the icon is drawn
+  const text = cn("relative", collapsed && "sr-only");
+  const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const toggle = collapsed ? "Expand" : "Collapse";
   return (
-    <aside className="w-44 border-r border-border flex flex-col py-4 px-3 gap-1 shrink-0 overflow-y-auto">
-      <Link href="/" className="px-3 mb-4 text-lg font-bold tracking-tight">
-        rig
+    <aside className={cn("border-r border-border flex flex-col py-4 gap-1 shrink-0 overflow-y-auto", collapsed ? "w-14 px-2" : "w-44 px-3")}>
+      <Link href="/" className={cn("mb-4 flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight", collapsed ? "justify-center" : "px-2")}>
+        <Mark className="size-7" />
+        <span className={cn(collapsed && "sr-only")}>rig</span>
       </Link>
       {[home, library, reverb, ...(admin ? [discover] : []), listening, accounts].map(({ href, label, icon: Icon }) => (
-        <Link key={href} href={href} className={cn(item, tone(active(href)))}>
+        <Link key={href} href={href} title={collapsed ? label : undefined} className={cn(item, tone(active(href)))}>
           {active(href) && (
             <motion.span
               layoutId="nav-pill"
@@ -76,12 +88,20 @@ export function Sidebar() {
             />
           )}
           <Icon className="relative size-4" />
-          <span className="relative">{label}</span>
+          <span className={text}>{label}</span>
         </Link>
       ))}
-      <button onClick={openSettings} className={cn(item, "mt-auto text-muted-foreground")}>
+      <button
+        onClick={() => set("sidebarCollapsed", !collapsed)}
+        title={collapsed ? toggle : undefined}
+        className={cn(item, "mt-auto text-muted-foreground")}
+      >
+        <Toggle className="size-4" />
+        <span className={text}>{toggle}</span>
+      </button>
+      <button onClick={openSettings} title={collapsed ? "Settings" : undefined} className={cn(item, "text-muted-foreground")}>
         <Settings className="size-4" />
-        Settings
+        <span className={text}>Settings</span>
       </button>
     </aside>
   );

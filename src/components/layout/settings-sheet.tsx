@@ -76,7 +76,7 @@ function Toggle({
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={`relative inline-flex h-5 w-9 pointer-coarse:h-7 pointer-coarse:w-12 shrink-0 items-center rounded-full transition-colors ${
-        checked ? "bg-primary" : "bg-muted"
+        checked ? "bg-primary" : "bg-muted-foreground/40"
       }`}
     >
       <span
@@ -118,6 +118,14 @@ export function SettingsSheet() {
                 options={themes}
                 value={settings.theme}
                 onChange={(v) => set("theme", v)}
+              />
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-sm">Moving ridgeline on Home</span>
+              <Toggle
+                label="Moving ridgeline on Home"
+                checked={settings.homeMotion}
+                onChange={(v) => set("homeMotion", v)}
               />
             </div>
           </section>
