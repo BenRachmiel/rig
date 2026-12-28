@@ -32,6 +32,35 @@ export class MusicBrainzError extends Error {
   }
 }
 
+/** MusicBrainz allows one request per second. */
+export const MB_PAUSE_MS = 1100;
+/** It answers this when busy, even to a slow client. */
+const BUSY = 503;
+export const BUSY_RETRIES = 4;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+let turn: Promise<unknown> = Promise.resolve();
+
+/**
+ * For background and page lookups: one request at a time across all of them, spaced out, waiting
+ * longer after each busy answer.
+ */
+export function fetchMusicBrainzInTurn(url: string, pauseMs = MB_PAUSE_MS): Promise<unknown> {
+  const answer = turn.then(async () => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await fetchMusicBrainz(url);
+      } catch (e) {
+        if (!(e instanceof MusicBrainzError) || e.status !== BUSY || attempt > BUSY_RETRIES) throw e;
+        await sleep(pauseMs * 2 ** attempt);
+      }
+    }
+  });
+  turn = answer.catch(() => {}).then(() => sleep(pauseMs));
+  return answer;
+}
+
 export async function fetchMusicBrainz(url: string): Promise<unknown> {
   const res = await fetch(url, {
     headers: { "User-Agent": USER_AGENT, Accept: "application/json" },

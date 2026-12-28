@@ -154,7 +154,7 @@ These come from the server. The one exception is Cover Art Archive: the browser 
 | LRCLIB | Lyrics |
 | ListenBrainz | Recommendations |
 | Wikidata, Wikimedia Commons | Artist photos |
-| MusicBrainz, Wikidata, Wikipedia | The text about an artist or album, when its page is opened: the folder names are sent, and the answer is kept for 30 days in `DATA_DIR` |
+| MusicBrainz, Wikidata, Wikipedia | The text about an artist or album, when its page is opened: the folder names are sent, and the answer is kept in `DATA_DIR`, renewed after 30 days or with **Update now** |
 | `LLM_URL`, if set | Imports: the inbox's folder names, file names and tags, plus your chat messages |
 
 Every request except those to `LLM_URL` sends

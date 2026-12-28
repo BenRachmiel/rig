@@ -36,6 +36,14 @@ export interface State {
   albums: Record<string, { at: number; items: TopAlbum[] }>;
   /** Library artist folder name -> its picture. */
   photos: Record<string, Photo>;
+  /** Artist MBID -> where MusicBrainz says to read about them. */
+  links: Record<string, { at: number; relations: Relation[] }>;
+}
+
+/** A MusicBrainz link from an entry to another site. */
+export interface Relation {
+  type: string;
+  url?: { resource: string };
 }
 
 export const emptyState = (): State => ({
@@ -48,6 +56,7 @@ export const emptyState = (): State => ({
   fetched: {},
   albums: {},
   photos: {},
+  links: {},
 });
 
 /** Load the state file; a missing file is a fresh start, anything else (corrupt JSON, I/O) throws. */

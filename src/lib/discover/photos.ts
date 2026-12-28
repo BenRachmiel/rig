@@ -2,7 +2,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { imageType } from "@/lib/image-type";
-import { buildArtistLinksUrl, fetchMusicBrainz, MusicBrainzError, USER_AGENT } from "@/lib/musicbrainz";
+import { USER_AGENT } from "@/lib/musicbrainz";
+import { artistRelations } from "./relations";
 import { isStale, mbidOf } from "./crawl";
 import type { State } from "./store";
 
@@ -18,9 +19,6 @@ const REQUEST_TIMEOUT_MS = 30_000;
 /** MusicBrainz allows one request per second, and each artist takes one. */
 const PAUSE_MS = 1100;
 export const MAX_FAILURES_IN_A_ROW = 5;
-/** MusicBrainz answers this when busy, even to a slow client. */
-const BUSY = 503;
-const BUSY_RETRIES = 4;
 
 /** The names preamp looks for, by type. */
 const PHOTO_NAMES: Record<string, string> = { "image/jpeg": "artist.jpg", "image/png": "artist.png" };
@@ -45,33 +43,15 @@ async function wikimedia(url: string): Promise<Response | null> {
   return res;
 }
 
-interface ArtistLinks {
-  relations?: { type: string; url?: { resource: string } }[];
-}
-
 interface Claims {
   claims?: Record<string, { mainsnak: { datavalue?: { value: string } } }[]>;
 }
 
-/** An artist's links, or null if MusicBrainz has no such artist. Waits longer after each busy answer. */
-async function artistLinks(mbid: string, pauseMs: number): Promise<ArtistLinks | null> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return (await fetchMusicBrainz(buildArtistLinksUrl(mbid))) as ArtistLinks;
-    } catch (e) {
-      const status = e instanceof MusicBrainzError ? e.status : null;
-      if (status === 404) return null;
-      if (status !== BUSY || attempt > BUSY_RETRIES) throw e;
-      await sleep(pauseMs * 2 ** attempt);
-    }
-  }
-}
-
 /** The URL-encoded name of an artist's picture on Wikimedia Commons, or null. */
-async function commonsFile(mbid: string, pauseMs: number): Promise<string | null> {
-  const artist = await artistLinks(mbid, pauseMs);
+async function commonsFile(state: State, mbid: string, pauseMs: number, now: number): Promise<string | null> {
+  const relations = await artistRelations(state, mbid, { pauseMs, now });
   const link = (type: string, prefix: string) =>
-    artist?.relations
+    relations
       ?.find((r) => r.type === type && r.url?.resource.startsWith(prefix))
       ?.url?.resource.slice(prefix.length);
 
@@ -87,8 +67,8 @@ async function commonsFile(mbid: string, pauseMs: number): Promise<string | null
 }
 
 /** An artist's picture and the name to save it under, or null when there is none preamp can use. */
-async function download(mbid: string, pauseMs: number): Promise<{ name: string; data: Buffer } | null> {
-  const file = await commonsFile(mbid, pauseMs);
+async function download(state: State, mbid: string, pauseMs: number, now: number): Promise<{ name: string; data: Buffer } | null> {
+  const file = await commonsFile(state, mbid, pauseMs, now);
   const res = file && (await wikimedia(`${COMMONS_DOWNLOAD}${file}?width=${PHOTO_WIDTH}`));
   if (!res) return null;
   const data = Buffer.from(await res.arrayBuffer());
@@ -140,7 +120,7 @@ export async function fetchPhotos(
 
     let photo: Awaited<ReturnType<typeof download>>;
     try {
-      photo = await download(mbid, pauseMs);
+      photo = await download(state, mbid, pauseMs, now);
       failuresInARow = 0;
     } catch (e) {
       result.failed.push({ artist, error: e instanceof Error ? e.message : String(e) });

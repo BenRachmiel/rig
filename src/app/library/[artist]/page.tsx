@@ -86,7 +86,7 @@ function Artist({ name }: { name: string }) {
 
       {opened && <AlbumPanel key={opened.name} album={opened} onClose={close} />}
 
-      {artist && <About artist={artist.folder} />}
+      {artist && <About key={artist.folder} artist={artist.folder} />}
     </div>
     </div>
   );

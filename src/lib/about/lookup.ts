@@ -1,25 +1,31 @@
 import { cleanFilename } from "@/lib/folder-name";
-import { escapeLucene, fetchMusicBrainz, MB_BASE, MusicBrainzError, USER_AGENT } from "@/lib/musicbrainz";
+import type { Relation } from "@/lib/discover/store";
+import { escapeLucene, fetchMusicBrainzInTurn, MB_BASE, USER_AGENT } from "@/lib/musicbrainz";
 
 const WIKIDATA_ITEM = "https://www.wikidata.org/wiki/";
 const WIKIDATA_API = "https://www.wikidata.org/w/api.php";
 const WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php";
 const REQUEST_TIMEOUT_MS = 15_000;
-/** MusicBrainz allows one request per second. */
-const PAUSE_MS = 1100;
 /** How many of an artist's albums are tried to tell them from others of the name. */
 const ALBUMS_TRIED = 2;
 const SEARCH_LIMIT = 10;
-/** MusicBrainz answers this when busy, even to a slow client. */
-const BUSY = 503;
-const BUSY_RETRIES = 4;
 
 /** The introduction of a Wikipedia article, with what its licence asks to be shown. */
-export interface About {
+export interface Article {
   title: string;
   url: string;
   text: string;
 }
+
+/** What is known of an artist or album that MusicBrainz was sure of. */
+export interface About {
+  article: Article | null;
+  links: { label: string; url: string }[];
+}
+
+/** MusicBrainz relation types worth linking to, and what to call them. */
+const LINKS: Record<string, string> = { "official homepage": "Official site", bandcamp: "Bandcamp", discogs: "Discogs" };
+const MB_SITE = "https://musicbrainz.org";
 
 interface Named {
   id: string;
@@ -35,32 +41,12 @@ interface ReleaseGroup {
 }
 
 /** Library names are folder names, which drop some characters, so both sides are compared as folders. */
-const same = (name: string, folder: string) => cleanFilename(name).toLowerCase() === folder.toLowerCase();
+export const same = (name: string, folder: string) => cleanFilename(name).toLowerCase() === folder.toLowerCase();
 const isArtist = (artist: Named, folder: string) =>
   [artist, ...(artist.aliases ?? [])].some((a) => same(a.name, folder));
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-let turn: Promise<unknown> = Promise.resolve();
-
-/** Waits longer after each busy answer. */
-async function patiently<T>(url: string, pauseMs: number): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return (await fetchMusicBrainz(url)) as T;
-    } catch (e) {
-      if (!(e instanceof MusicBrainzError) || e.status !== BUSY || attempt === BUSY_RETRIES) throw e;
-      await sleep(pauseMs * 2 ** attempt);
-    }
-  }
-}
-
-/** One MusicBrainz request at a time, spaced out. */
-function musicbrainz<T>(path: string, pauseMs: number): Promise<T> {
-  const answer = turn.then(() => patiently<T>(`${MB_BASE}${path}`, pauseMs));
-  turn = answer.catch(() => {}).then(() => sleep(pauseMs));
-  return answer;
-}
+const musicbrainz = <T>(path: string, pauseMs?: number) =>
+  fetchMusicBrainzInTurn(`${MB_BASE}${path}`, pauseMs) as Promise<T>;
 
 async function wikimedia<T>(url: string, params: Record<string, string>): Promise<T> {
   const res = await fetch(`${url}?${new URLSearchParams({ ...params, format: "json" })}`, {
@@ -72,7 +58,7 @@ async function wikimedia<T>(url: string, params: Record<string, string>): Promis
 }
 
 /** The album of this name by an artist of this name, an album before a single or EP. */
-async function releaseGroup(artist: string, album: string, pauseMs: number): Promise<ReleaseGroup | null> {
+async function releaseGroup(artist: string, album: string, pauseMs?: number): Promise<ReleaseGroup | null> {
   const query = `releasegroup:"${escapeLucene(album)}" AND artist:"${escapeLucene(artist)}"`;
   const found = await musicbrainz<{ "release-groups"?: ReleaseGroup[] }>(
     `/release-group?query=${encodeURIComponent(query)}&fmt=json&limit=${SEARCH_LIMIT}`,
@@ -88,7 +74,7 @@ async function releaseGroup(artist: string, album: string, pauseMs: number): Pro
  * The artist's id: one of their albums in the library says which of the namesakes they are. Without
  * that, a name only one artist has. Null rather than a guess.
  */
-async function artistId(artist: string, albums: string[], pauseMs: number): Promise<string | null> {
+export async function artistId(artist: string, albums: string[], pauseMs?: number): Promise<string | null> {
   for (const album of albums.slice(0, ALBUMS_TRIED)) {
     const credit = (await releaseGroup(artist, album, pauseMs))?.["artist-credit"]?.find(
       (c) => same(c.name, artist) || isArtist(c.artist, artist),
@@ -103,14 +89,21 @@ async function artistId(artist: string, albums: string[], pauseMs: number): Prom
   return namesakes.length === 1 ? namesakes[0].id : null;
 }
 
+/** The entry's links elsewhere, one of which leads through Wikidata to an article. */
+export async function describe(entity: "artist" | "release-group", id: string, relations: Relation[]): Promise<About> {
+  const links = [{ label: "MusicBrainz", url: `${MB_SITE}/${entity}/${id}` }];
+  for (const [type, label] of Object.entries(LINKS)) {
+    // Anyone can edit these, so only web addresses are passed on
+    const url = relations.find((r) => r.type === type && /^https?:\/\//.test(r.url?.resource ?? ""))?.url?.resource;
+    if (url) links.push({ label, url });
+  }
+  return { article: await article(relations), links };
+}
+
 /** MusicBrainz links to Wikidata, which knows the article's name. */
-async function article(entity: "artist" | "release-group", id: string, pauseMs: number): Promise<About | null> {
-  const { relations } = await musicbrainz<{ relations?: { type: string; url?: { resource: string } }[] }>(
-    `/${entity}/${id}?inc=url-rels&fmt=json`,
-    pauseMs,
-  );
+async function article(relations: Relation[]): Promise<Article | null> {
   const item = relations
-    ?.find((r) => r.type === "wikidata" && r.url?.resource.startsWith(WIKIDATA_ITEM))
+    .find((r) => r.type === "wikidata" && r.url?.resource.startsWith(WIKIDATA_ITEM))
     ?.url?.resource.slice(WIKIDATA_ITEM.length);
   if (!item) return null;
 
@@ -135,15 +128,13 @@ async function article(entity: "artist" | "release-group", id: string, pauseMs: 
   return text && page?.fullurl ? { title, url: page.fullurl, text } : null;
 }
 
-export async function aboutArtist(
-  { artist, albums, mbid }: { artist: string; albums: string[]; mbid?: string | null },
-  pauseMs = PAUSE_MS,
+export async function aboutAlbum(
+  artist: string,
+  album: string,
+  { known = undefined as string | undefined, pauseMs = undefined as number | undefined } = {},
 ): Promise<About | null> {
-  const id = mbid ?? (await artistId(artist, albums, pauseMs));
-  return id ? article("artist", id, pauseMs) : null;
-}
-
-export async function aboutAlbum(artist: string, album: string, pauseMs = PAUSE_MS): Promise<About | null> {
-  const found = await releaseGroup(artist, album, pauseMs);
-  return found ? article("release-group", found.id, pauseMs) : null;
+  const id = known ?? (await releaseGroup(artist, album, pauseMs))?.id;
+  if (!id) return null;
+  const { relations } = await musicbrainz<{ relations?: Relation[] }>(`/release-group/${id}?inc=url-rels&fmt=json`, pauseMs);
+  return describe("release-group", id, relations ?? []);
 }

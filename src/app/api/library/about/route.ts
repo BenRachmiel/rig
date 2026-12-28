@@ -2,9 +2,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { cached } from "@/lib/about/cache";
-import { aboutAlbum, aboutArtist } from "@/lib/about/lookup";
+import { aboutArtist, knownAlbum } from "@/lib/about/artist";
+import { aboutAlbum } from "@/lib/about/lookup";
 import { ApiError, badRequest, failAs, route } from "@/lib/api-error";
-import { mbidOf } from "@/lib/discover/crawl";
 import { getState } from "@/lib/discover/service";
 import { DATA_DIR } from "@/lib/env";
 import { libraryPath } from "@/lib/library-path";
@@ -27,10 +27,14 @@ export const GET = route(async (request: NextRequest) => {
   const albums = await folders(artist);
   if (album && !albums.includes(album)) throw new ApiError("Not in the library", 404);
 
-  // Discover's match, which may have been set by hand
-  const mbid = album ? null : mbidOf(await getState(), artist);
-  const about = await cached(CACHE_DIR, album ? [artist, album] : [artist, mbid ?? ""], () =>
-    failAs(502, () => (album ? aboutAlbum(artist, album) : aboutArtist({ artist, albums, mbid }))),
+  // A match set by hand in Discover replaces what was kept for the old one
+  const override = album ? undefined : (await getState()).overrides[artist];
+  const answer = await cached(
+    CACHE_DIR,
+    album ? [artist, album] : [artist, override ?? ""],
+    (renewal) => failAs(502, async () =>
+      album ? aboutAlbum(artist, album, { known: await knownAlbum(artist, album) }) : aboutArtist(artist, albums, { renewal })),
+    { refresh: request.nextUrl.searchParams.has("refresh") },
   );
-  return Response.json({ about });
+  return Response.json(answer);
 });

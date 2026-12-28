@@ -11,7 +11,8 @@ const dirs = await vi.hoisted(async () => {
 });
 const aboutAlbum = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/env", () => ({ MUSIC_DIR: dirs.root + "/music", DATA_DIR: dirs.root + "/data" }));
-vi.mock("@/lib/about/lookup", () => ({ aboutAlbum, aboutArtist: vi.fn() }));
+vi.mock("@/lib/about/lookup", () => ({ aboutAlbum }));
+vi.mock("@/lib/about/artist", () => ({ aboutArtist: vi.fn(), knownAlbum: vi.fn() }));
 vi.mock("@/lib/discover/service", () => ({ getState: vi.fn() }));
 
 import { GET } from "./route";
@@ -31,9 +32,14 @@ describe("GET /api/library/about", () => {
   it("answers with the article, and 502 when a service fails", async () => {
     aboutAlbum.mockRejectedValueOnce(new Error("MusicBrainz returned 503"));
     expect((await get("artist=Artist&album=Album")).status).toBe(502);
-    aboutAlbum.mockResolvedValueOnce({ title: "Album", url: "u", text: "t" });
+    const about = { article: null, links: [] };
+    aboutAlbum.mockResolvedValueOnce(about);
     const res = await get("artist=Artist&album=Album");
-    expect(await res.json()).toEqual({ about: { title: "Album", url: "u", text: "t" } });
+    expect(await res.json()).toMatchObject({ about });
     expect(await fs.readdir(path.join(dirs.root, "data", "about"))).toHaveLength(1);
+
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    aboutAlbum.mockRejectedValueOnce(new Error("busy"));
+    expect(await (await get("artist=Artist&album=Album&refresh=1")).json()).toMatchObject({ about, failed: true });
   });
 });

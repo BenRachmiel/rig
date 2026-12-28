@@ -32,6 +32,7 @@ describe("loadState", () => {
       fetched: { m1: 7 },
       albums: { m1: { at: 8, items: [{ mbid: "g", name: "Bloom", year: "2012", listens: 9 }] } },
       photos: { "Beach House": { mbid: "m1", at: 9, hash: "h" } },
+      links: { m1: { at: 10, relations: [{ type: "wikidata", url: { resource: "https://www.wikidata.org/wiki/Q1" } }] } },
     };
     await saveState(file, state);
     expect(await loadState(file)).toEqual(state);
