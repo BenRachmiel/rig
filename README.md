@@ -62,7 +62,7 @@ Built from the plays Preamp records, whichever Subsonic client they came from.
 - **Home**: recently added albums and random picks.
 - **Discover**: artists you don't have yet, recommended from the ones you do with ListenBrainz data. Group your artists into clusters to ask for more of one kind.
 - **Credentials**: create, renew and revoke logins for Subsonic clients such as Symfonium, Feishin and Supersonic.
-- **Users**: everyone who signs in has their own stars, ratings, plays, listening statistics and credentials, and shares the library. Name the admins (`ADMIN_USERS`, chart: `admins`) and only they can import, edit, delete, rescan and manage Discover.
+- **Users**: everyone has their own stars, ratings, playlists, plays, listening statistics and credentials, and shares the library. Name the admins (`PREAMP_ADMINS`, chart: `preamp.config.admins`, the OIDC `sub` of each) and anyone else who signs in waits for one of them to approve their account. Listeners play music; admins also import, edit, delete, rescan, manage Discover and manage users. A credential can be made to record no plays, or to be read-only.
 
 ## How it fits together
 
@@ -98,9 +98,9 @@ Rig edits, moves and deletes files in that folder when you ask it to, so keep a 
 
 **There is no sign-in**, for Rig or for Subsonic clients, so it only listens on this machine. `RIG_LISTEN=0.0.0.0:3000` opens it to your network, and to everyone on it.
 
-To add sign-in, put a proxy in front that sets `X-Forwarded-User`, drops any that the visitor sent of it, `X-Forwarded-Preferred-Username` (used instead when set) and `Remote-User`, and lets `/rest` through for Subsonic clients. Then set `PREAMP_NO_AUTH=0` and `PREAMP_ENCRYPTION_KEY` to the output of `openssl rand -hex 32`, so clients need a login from the Credentials tab.
+To add sign-in, put a proxy in front that sets `X-Forwarded-User` to a permanent id for the person, and `X-Forwarded-Preferred-Username` and `X-Forwarded-Email` if it has them, drops any of those and `Remote-User` that the visitor sent, and lets `/rest` through for Subsonic clients. Then set `PREAMP_NO_AUTH=0` and `PREAMP_ENCRYPTION_KEY` to the output of `openssl rand -hex 32`, so clients need a login from the Credentials tab.
 
-The `ADMIN_USERS`, `LISTENBRAINZ_TOKEN`, `INGEST_DIR` and `LLM_*` settings [below](#environment) go in `.env` too.
+The `PREAMP_ADMINS`, `LISTENBRAINZ_TOKEN`, `INGEST_DIR` and `LLM_*` settings [below](#environment) go in `.env` too.
 
 ## Kubernetes
 
@@ -133,7 +133,6 @@ Rig has no sign-in of its own, so never expose it without a proxy in front. If y
 | `MUSIC_DIR` | `/music` | Path to music library, writable |
 | `DATA_DIR` | `/data` | Writable state for recommendations and artist photos (`discover.json`) |
 | `LISTENBRAINZ_TOKEN` | unset | ListenBrainz user token; required to refresh recommendations |
-| `ADMIN_USERS` | unset | Sign-in names that may change the library, comma separated; unset: everyone signed in |
 | `INGEST_DIR` | `_slskd` | Folder in `MUSIC_DIR` where rips wait to be imported |
 | `LLM_URL` | unset | OpenAI-compatible API, including `/v1`, that plans imports |
 | `LLM_MODEL` | unset | Model name to ask for; needs structured output (`response_format: json_schema`) |

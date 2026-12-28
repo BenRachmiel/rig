@@ -1,4 +1,4 @@
-import type { Credential, Stats, ScanStatus, IssuesResponse } from "@/types/api";
+import type { Credential, Stats, ScanStatus, IssuesResponse, User, UserStatus, Role } from "@/types/api";
 
 import { jsonBody, readJson } from "@/lib/read-json";
 import { trackRequest } from "@/stores/net-store";
@@ -9,7 +9,12 @@ const api = async <T = unknown>(path: string, init?: RequestInit): Promise<T> =>
   readJson(await trackRequest(fetch(`${API}${path}`, init)));
 
 export const preampApi = {
-  whoami: () => api<{ username: string }>("/whoami"),
+  listUsers: () => api<User[]>("/users"),
+
+  updateUser: (id: string, change: { status?: UserStatus; role?: Role }) =>
+    api<User>(`/users/${id}`, jsonBody("PATCH", change)),
+
+  deleteUser: (id: string) => api<null>(`/users/${id}`, { method: "DELETE" }),
 
   listCredentials: () => api<Credential[]>("/credentials"),
 
@@ -17,6 +22,8 @@ export const preampApi = {
     client_name: string;
     legacy_auth: boolean;
     ttl: string;
+    no_history: boolean;
+    read_only: boolean;
   }) => api<Credential>("/credentials", jsonBody("POST", body)),
 
   renewCredential: (id: string) =>

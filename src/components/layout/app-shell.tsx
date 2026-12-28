@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { NetBar } from "@/components/layout/net-bar";
 import { Sidebar } from "@/components/layout/sidebar";
+import { AccountNotice } from "@/components/layout/account-notice";
+import { useMe } from "@/hooks/use-me";
 import { Toaster } from "@/components/ui/sonner";
 import { PlaybackProvider } from "@/contexts/playback-context";
 import { ReverbSessionProvider } from "@/contexts/reverb-session-context";
@@ -78,6 +80,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return () => mq.removeEventListener("change", handler);
     }
   }, [theme]);
+
+  const me = useMe();
+  if (me && me.status !== "active") return <AccountNotice me={me} />;
 
   return (
     <PlaybackProvider>

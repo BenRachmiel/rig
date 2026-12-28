@@ -8,7 +8,7 @@ import { ChevronRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { useIsAdmin } from "@/hooks/use-is-admin";
+import { useIsAdmin } from "@/hooks/use-me";
 import * as libraryApi from "@/lib/library-api";
 import { reportError } from "@/lib/report-error";
 import { artistFolder } from "@/lib/folder-name";

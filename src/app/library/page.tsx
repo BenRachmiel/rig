@@ -11,7 +11,7 @@ import { issueCount } from "@/components/library/issue-panel";
 import { LibrarySearch } from "@/components/library/library-search";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useIsAdmin } from "@/hooks/use-is-admin";
+import { useIsAdmin } from "@/hooks/use-me";
 import { preampApi } from "@/lib/preamp-api";
 import { reverbApi } from "@/lib/reverb-api";
 import { reportError } from "@/lib/report-error";

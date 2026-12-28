@@ -33,6 +33,14 @@ const TTLS = [
   ["0", "Never"],
 ] as const;
 
+const NO_LIMITS = { no_history: false, read_only: false };
+
+/** What a credential can be kept from doing. */
+const LIMITS = [
+  ["no_history", "Private listening", "Plays are left out of statistics and scrobbling"],
+  ["read_only", "Read-only", "Cannot change stars, ratings or playlists"],
+] as const;
+
 interface Props {
   onCreated: () => void;
 }
@@ -42,6 +50,7 @@ export function CreateCredentialDialog({ onCreated }: Props) {
   const [clientName, setClientName] = useState("");
   const [legacyAuth, setLegacyAuth] = useState(true);
   const [ttl, setTtl] = useState("168h");
+  const [limits, setLimits] = useState(NO_LIMITS);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<Credential | null>(null);
 
@@ -53,6 +62,7 @@ export function CreateCredentialDialog({ onCreated }: Props) {
         client_name: clientName,
         legacy_auth: legacyAuth,
         ttl,
+        ...limits,
       });
       setResult(cred);
       onCreated();
@@ -77,6 +87,7 @@ export function CreateCredentialDialog({ onCreated }: Props) {
       setClientName("");
       setLegacyAuth(true);
       setTtl("168h");
+      setLimits(NO_LIMITS);
     }
   };
 
@@ -168,6 +179,20 @@ export function CreateCredentialDialog({ onCreated }: Props) {
                 onCheckedChange={(v) => setLegacyAuth(v === true)}
               />
             </div>
+
+            {LIMITS.map(([key, label, help]) => (
+              <div key={key} className="flex items-center justify-between">
+                <div>
+                  <Label htmlFor={key}>{label}</Label>
+                  <p className="text-xs text-muted-foreground">{help}</p>
+                </div>
+                <Checkbox
+                  id={key}
+                  checked={limits[key]}
+                  onCheckedChange={(v) => setLimits((l) => ({ ...l, [key]: v === true }))}
+                />
+              </div>
+            ))}
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="ttl">Expires After</Label>

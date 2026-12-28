@@ -3,23 +3,27 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AudioLines, Compass, Home, Library, Headphones, KeyRound, Menu, Settings } from "lucide-react";
+import { AudioLines, Compass, Home, Library, Headphones, KeyRound, Menu, Settings, Users } from "lucide-react";
 import { motion } from "motion/react";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useIsAdmin } from "@/hooks/use-me";
 import { useNavStore } from "@/stores/nav-store";
 
-const nav = [
+const allNav = [
   { href: "/", label: "Home", icon: Home },
   { href: "/library", label: "Library", icon: Library },
   { href: "/reverb", label: "Reverb", icon: Headphones },
   { href: "/discover", label: "Discover", icon: Compass },
   { href: "/listening", label: "Listening", icon: AudioLines },
   { href: "/credentials", label: "Keys", icon: KeyRound },
-] as const;
+  { href: "/users", label: "Users", icon: Users, adminOnly: true },
+];
 
 export function Sidebar() {
   const pathname = usePathname();
+  const admin = useIsAdmin();
+  const nav = allNav.filter((item) => admin || !item.adminOnly);
   const isMobile = useMediaQuery("(max-width: 860px)");
   const [localRevealed, setLocalRevealed] = useState(false);
   const externalRevealed = useNavStore((s) => s.mobileNavRevealed);

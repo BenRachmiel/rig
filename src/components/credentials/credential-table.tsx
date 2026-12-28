@@ -48,6 +48,8 @@ export function CredentialTable({ credentials, onRenew, onRevoke }: Props) {
                 <Badge variant={c.legacy_auth ? "secondary" : "outline"}>
                   {c.legacy_auth ? "Legacy" : "API Key"}
                 </Badge>
+                {c.no_history && <Badge variant="outline" className="ml-1">Private</Badge>}
+                {c.read_only && <Badge variant="outline" className="ml-1">Read-only</Badge>}
               </TableCell>
               <TableCell className="text-muted-foreground">
                 {relativeTime(c.created_at)}
