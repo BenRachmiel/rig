@@ -509,3 +509,87 @@ describe("useAudioEngine media controls", () => {
     expect(handlers.play).toBeNull();
   });
 });
+
+describe("useAudioEngine never falls silent between tracks", () => {
+  // A browser that stops and restarts in the background is muted by Android
+  const tracks = [{ id: "1", title: "One" }, { id: "2", title: "Two" }] as SongID3[];
+  let pause: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    pause = vi.fn();
+    window.HTMLMediaElement.prototype.pause = pause as () => void;
+  });
+
+  const lastPlayed = () => play.mock.contexts.at(-1) as unknown as HTMLAudioElement;
+  const sounding = (el: HTMLAudioElement, currentTime: number) => {
+    Object.defineProperty(el, "paused", { value: false, configurable: true });
+    Object.defineProperty(el, "duration", { value: 100, configurable: true });
+    el.currentTime = currentTime;
+  };
+  const start = async (load: () => Promise<void>) => {
+    await act(async () => { load(); });
+    await finishLoading();
+    await finishLoading(); // the next track, prebuffered
+    return lastPlayed();
+  };
+
+  it("starts the next track just before the end, and lets the last moment play out", async () => {
+    const first = await start(() => engine.playAlbum(tracks.concat({ id: "3" } as SongID3), 0));
+    sounding(first, 99);
+    await act(async () => { first.dispatchEvent(new Event("timeupdate")); });
+    expect(play).toHaveBeenCalledTimes(1);
+
+    pause.mockClear();
+    first.currentTime = 99.8;
+    await act(async () => { first.dispatchEvent(new Event("timeupdate")); });
+    await settle();
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(lastPlayed()).not.toBe(first);
+    expect(pause.mock.contexts).not.toContain(first);
+    expect(first.onended).toBeNull();
+    // Its element is reused for the track after only once it has finished
+    expect(first.getAttribute("src")).toBe("/api/reverb/stream?id=1");
+    await act(async () => { first.dispatchEvent(new Event("ended")); });
+    await settle();
+    expect(first.getAttribute("src")).toBe("/api/reverb/stream?id=3");
+  });
+
+  it("stops a skipped track only after the next one is on", async () => {
+    const first = await start(() => engine.playAlbum(tracks, 0));
+    sounding(first, 10);
+    pause.mockClear();
+    await act(async () => { engine.nextTrack(); });
+    await settle();
+    const stopped = pause.mock.contexts.indexOf(first);
+    expect(stopped).toBeGreaterThanOrEqual(0);
+    expect(pause.mock.invocationCallOrder[stopped]).toBeGreaterThan(play.mock.invocationCallOrder.at(-1)!);
+  });
+
+  it("keeps the current track on while one that was not prebuffered loads", async () => {
+    const second = await start(() => engine.playAlbum(tracks, 1));
+    sounding(second, 1);
+    pause.mockClear();
+    await act(async () => { engine.previousTrack(); });
+    await settle();
+    expect(pause.mock.contexts).not.toContain(second);
+    await finishLoading();
+    expect(lastPlayed()).not.toBe(second);
+    expect(pause.mock.contexts).toContain(second);
+  });
+
+  it("keeps a skipped clip on until the next one has started", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const clip = (i: number) => ({ song: tracks[i], seekOffset: 30, duration: 20 }) as Clip;
+    await act(async () => { engine.playClip(clip(0)); });
+    await finishLoading();
+    const first = lastPlayed();
+    pause.mockClear();
+    await act(async () => { engine.playClip(clip(1), true); });
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(pause.mock.contexts).not.toContain(first);
+    await finishLoading();
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(pause.mock.contexts).toContain(first);
+    vi.useRealTimers();
+  });
+});
