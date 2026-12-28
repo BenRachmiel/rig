@@ -327,9 +327,9 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
   const ensureAudioContext = useCallback(() => {
     if (audioCtxRef.current) return;
-    // Android's level meters do not see the default low-latency output, and "playback" buffers so much
-    // that the visualiser lags and stutters
-    const ctx = new AudioContext({ latencyHint: "balanced" });
+    // Android's level meters only see the output of this mode, not of the lower-latency ones. Its large
+    // buffers make the visualiser coarse
+    const ctx = new AudioContext({ latencyHint: "playback" });
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;
     analyser.connect(ctx.destination);
