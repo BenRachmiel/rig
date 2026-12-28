@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { ApiError, badRequest, route } from "@/lib/api-error";
 import { libraryPath } from "@/lib/library-path";
-import { MUSIC_DIR } from "@/lib/env";
+import { INGEST_DIR, MUSIC_DIR } from "@/lib/env";
 import { AUDIO_EXTS } from "@/lib/audio-ext";
 import { hasAudio } from "@/lib/has-audio";
 
@@ -24,8 +24,10 @@ export const GET = route(async (request: NextRequest) => {
       return !hidden && AUDIO_EXTS.has(path.extname(d.name).toLowerCase());
     }),
   );
+  // The inbox is not part of the library: /ingest is where its files are seen
+  const inbox = path.join(/*turbopackIgnore: true*/ MUSIC_DIR, INGEST_DIR);
   const entries = dirents
-    .filter((_, i) => listed[i])
+    .filter((d, i) => listed[i] && path.join(/*turbopackIgnore: true*/ resolved, d.name) !== inbox)
     .map((d) => ({
       name: d.name,
       type: d.isDirectory() ? ("directory" as const) : ("file" as const),

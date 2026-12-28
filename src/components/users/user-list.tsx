@@ -15,9 +15,9 @@ const ROLES: Record<Role, string> = { listener: "Listener", admin: "Admin" };
 
 interface Props {
   users: User[];
-  /** How many keys each name has. */
+  /** How many keys each user id has. */
   keys: Map<string, number>;
-  onShowKeys: (name: string) => void;
+  onShowKeys: (id: string) => void;
   onChange: () => void;
 }
 
@@ -48,9 +48,9 @@ export function UserList({ users, keys, onShowKeys, onChange }: Props) {
               </div>
             </div>
 
-            {keys.has(user.name) && (
-              <Button variant="ghost" size="sm" onClick={() => onShowKeys(user.name)}>
-                {keys.get(user.name) === 1 ? "1 key" : `${keys.get(user.name)} keys`}
+            {keys.has(user.id) && (
+              <Button variant="ghost" size="sm" onClick={() => onShowKeys(user.id)}>
+                {keys.get(user.id) === 1 ? "1 key" : `${keys.get(user.id)} keys`}
               </Button>
             )}
 

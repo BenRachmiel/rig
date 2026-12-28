@@ -8,8 +8,12 @@ services:
       # Without sign-in, anyone who can reach Rig can use everything
       PREAMP_NO_AUTH: ${PREAMP_NO_AUTH:-1}
       PREAMP_ENCRYPTION_KEY: ${PREAMP_ENCRYPTION_KEY:-}
-      # Sign-in ids of the superadmins; see "Users" in README.md. Unset: everyone signed in is one.
+      # With sign-in, name the superadmins by their sign-in ids, or set PREAMP_OPEN=1 to make everyone one.
+      # See "Users" in README.md.
       PREAMP_SUPERADMINS: ${PREAMP_SUPERADMINS:-}
+      PREAMP_OPEN: ${PREAMP_OPEN:-}
+      # The import inbox is not part of the library
+      PREAMP_SCAN_EXCLUDE: ${INGEST_DIR:-_slskd}
     volumes:
       - ${MUSIC_DIR:?set MUSIC_DIR to your music folder}:/music:ro
       - preamp-data:/data

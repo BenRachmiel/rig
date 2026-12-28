@@ -4,6 +4,8 @@ export type Role = "admin" | "listener";
 
 /** The signed-in user. */
 export interface Me {
+  /** preamp's permanent id, which everything is keyed by; the name is for showing. */
+  id: string;
   username: string;
   status: UserStatus;
   admin: boolean;
@@ -25,6 +27,7 @@ export interface User {
 
 export interface Credential {
   id: string;
+  userId: string;
   username: string;
   client_name: string;
   legacy_auth: boolean;

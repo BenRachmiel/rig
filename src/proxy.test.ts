@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { nextRequest } from "@/test-helpers";
 import type { Me } from "@/types/api";
 
-const users: Record<string, Omit<Me, "username">> = {
+const users: Record<string, Omit<Me, "id" | "username">> = {
   alice: { status: "active", admin: true },
   bob: { status: "active", admin: false },
   carol: { status: "pending", admin: false },
@@ -11,7 +11,7 @@ const users: Record<string, Omit<Me, "username">> = {
 const whoami = vi.fn(async (headers: Record<string, string>) => {
   const user = users[headers["remote-user"]];
   if (!user) throw new Error("unreachable");
-  return { username: headers["remote-user"], ...user };
+  return { id: "1", username: headers["remote-user"], ...user };
 });
 vi.mock("@/lib/whoami", () => ({ whoami: (h: Record<string, string>) => whoami(h) }));
 
@@ -48,8 +48,11 @@ describe("a listener", () => {
 
   it.each([
     ["GET", "/api/library/browse"],
-    ["GET", "/api/discover/recommendations"],
+    ["GET", "/api/library/cover?dir=Artist/Album"],
+    ["GET", "/api/library/tags?file=Artist/Album/01.mp3"],
     ["GET", "/api/preamp/stats"],
+    ["GET", "/api/preamp/listening"],
+    ["GET", "/api/preamp/credentials"],
     ["POST", "/api/reverb/scrobble"],
     ["POST", "/api/preamp/credentials"],
     ["DELETE", "/api/preamp/credentials/abc"],
@@ -70,14 +73,27 @@ describe("a listener", () => {
     ["PATCH", "/api/preamp/users/abc"],
     ["GET", "/api/ingest"],
     ["GET", "/api/ingest/files"],
+    ["GET", "/api/discover/recommendations"],
+    ["POST", "/api/discover/albums"],
+    ["GET", "/api/preamp/issues"],
+    ["GET", "/api/library/musicbrainz?artist=a&album=b"],
+    ["GET", "/api/something-new"],
+    ["GET", "/api/library/browse?path=_slskd"],
+    ["GET", "/api/library/browse?path=Artist/../_slskd/rip"],
+    ["GET", "/api/library/tags?file=_slskd/rip/01.mp3"],
+    ["GET", "/api/library/cover?dir=_slskd/rip"],
     ["POST", "/api/something-new"],
   ])("may not %s %s", async (method, path) => {
     expect(await as(path, method)).toBe(403);
   });
 
-  it.each(["/ingest", "/library-maintenance"])("is sent from %s to the library", async (path) => {
+  it.each(["/discover", "/ingest", "/library-maintenance"])("is sent from %s to the library", async (path) => {
     expect(await as(path)).toBe(307);
   });
+});
+
+it("lets an admin look into the inbox", async () => {
+  expect(await request("/api/library/browse?path=_slskd")).toBe(200);
 });
 
 describe("an account that is not active", () => {

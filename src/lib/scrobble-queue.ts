@@ -15,7 +15,7 @@ const pending = (key: string): Listen[] => JSON.parse(localStorage.getItem(key) 
 const save = (key: string, listens: Listen[]) => localStorage.setItem(key, JSON.stringify(listens.slice(-MAX_PENDING)));
 
 /** Each user's listens wait apart: they are sent as whoever is signed in. Unnamed until that is known. */
-const queueKey = () => me().then(({ username }) => `${KEY}:${username}`, () => KEY);
+const queueKey = () => me().then(({ id }) => `${KEY}:${id}`, () => KEY);
 
 let flushing: Promise<void> | null = null;
 

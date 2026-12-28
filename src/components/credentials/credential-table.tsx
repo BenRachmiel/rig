@@ -15,7 +15,7 @@ import type { Credential } from "@/types/api";
 
 interface Props {
   credentials: Credential[];
-  /** Who is looking. Only their own keys can be renewed. */
+  /** The id of who is looking. Only their own keys can be renewed. */
   owner?: string;
   showOwner?: boolean;
   revocable: (c: Credential) => boolean;
@@ -77,7 +77,7 @@ export function CredentialTable({ credentials, owner, showOwner, revocable, onRe
               </TableCell>
               <TableCell className="text-right">
                 <div className="inline-flex gap-2">
-                  {c.expires_at && c.username === owner && (
+                  {c.expires_at && c.userId === owner && (
                     <Button
                       variant="secondary"
                       size="sm"

@@ -4,7 +4,7 @@ import { MUSIC_DIR } from "./env";
 
 const CONTROL_CHAR_RE = /[\x00-\x1f]/;
 
-function isInside(root: string, target: string): boolean {
+export function isInside(root: string, target: string): boolean {
   const fromRoot = path.relative(root, target);
   return fromRoot !== ".." && !fromRoot.startsWith(`..${path.sep}`);
 }
