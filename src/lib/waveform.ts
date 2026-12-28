@@ -1,5 +1,8 @@
 import { create } from "zustand";
-import { decodeAudio, fetchAudio, getStoredPeaks, storePeaks } from "@/lib/normalize";
+import { decodeAudio, getStoredPeaks, storePeaks } from "@/lib/normalize";
+import { reverbApi } from "@/lib/reverb-api";
+import { downloadTrack } from "@/lib/track-download";
+import type { SongID3 } from "@/types/api";
 
 const BARS = 96;
 /** Low, to keep the decoded track small: only the outline is wanted. */
@@ -43,20 +46,38 @@ export async function providePeaks(songId: string, compute: () => Promise<Uint8A
     useWaveforms.setState({ [songId]: peaks });
   } catch (e) {
     useWaveforms.setState({ [songId]: undefined });
-    if (!(e instanceof DOMException && e.name === "AbortError")) console.warn("no waveform", e);
+    console.warn("no waveform", e);
   }
 }
+
+/** How much of the track that is on has been downloaded ahead, 0–1. */
+export const useDownload = create<{ id?: string; fraction: number }>(() => ({ fraction: 0 }));
 
 let download: AbortController | undefined;
 
 /**
- * For the track the `<audio>` element is playing. It asks for the same range the element did, so the
- * browser's HTTP cache can answer, and the Range header keeps the service worker from storing a copy.
- * Only the newest is worth finishing: skipping through tracks must not pile up downloads.
+ * Download the track that is on to its end, then draw its outline from those bytes. The next track
+ * (or none) gives up the last one.
  */
-export async function fetchPeaks(url: string): Promise<Uint8Array> {
+export function bufferTrack(song: SongID3 | null): void {
+  const id = song?.id;
+  if (id === useDownload.getState().id) return;
   download?.abort();
+  useDownload.setState({ id, fraction: 0 });
+  // The listener asked to spare their data
+  const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+  if (!song || saving) return;
+
   download = new AbortController();
-  const { buffer } = await fetchAudio(url, { headers: { Range: "bytes=0-" }, signal: download.signal });
-  return decodeAudio(buffer, PEAK_RATE, computePeaks);
+  const { signal } = download;
+  const track = downloadTrack(reverbApi.streamUrl(song.id), {
+    signal,
+    onProgress: (fraction) => { if (!signal.aborted) useDownload.setState({ fraction }); },
+  });
+  track.then((buffer) => {
+    if (!buffer || signal.aborted || song.duration > MAX_WAVEFORM_S) return;
+    return providePeaks(song.id, () => decodeAudio(buffer, PEAK_RATE, computePeaks));
+  }).catch((e) => {
+    if (!signal.aborted) console.warn("track not downloaded ahead", e);
+  });
 }

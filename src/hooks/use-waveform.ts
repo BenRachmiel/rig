@@ -1,29 +1,17 @@
 import { useEffect } from "react";
-import { fetchPeaks, MAX_WAVEFORM_S, providePeaks, restorePeaks, useWaveforms } from "@/lib/waveform";
-import { reverbApi } from "@/lib/reverb-api";
+import { restorePeaks, useDownload, useWaveforms } from "@/lib/waveform";
 import type { SongID3 } from "@/types/api";
 
-/** Buffered this far, the element has the whole track: MP3 ends are not exact. */
-const WHOLE = 0.99;
 /**
- * With this much buffered ahead, fetching the rest will not starve playback. Waiting for all of it
- * would not do: browsers stop reading a long track a minute or so ahead.
+ * What the seek line of the song that is on shows: its outline once known, and how far it has
+ * arrived, by the player's own buffer or the download ahead of it (the browser stops short).
  */
-const RUNWAY_S = 30;
-
-/** The outline of the song that is on: stored from before, else made once playback is well ahead. */
-export function useWaveform(song: SongID3 | null | undefined, buffered: number, position: number) {
+export function useWaveform(song: SongID3 | null | undefined, buffered: number) {
   const id = song?.id;
-  const ready =
-    !!song && song.duration <= MAX_WAVEFORM_S &&
-    (buffered >= WHOLE || buffered * song.duration - position >= RUNWAY_S);
   useEffect(() => {
     if (id) restorePeaks(id);
   }, [id]);
-  useEffect(() => {
-    // The listener asked to spare their data
-    const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
-    if (id && ready && !saving) providePeaks(id, () => fetchPeaks(reverbApi.streamUrl(id)));
-  }, [id, ready]);
-  return useWaveforms((s) => (id ? s[id] : undefined));
+  const peaks = useWaveforms((s) => (id ? s[id] : undefined));
+  const downloaded = useDownload((s) => (s.id === id ? s.fraction : 0));
+  return { peaks, buffered: Math.max(buffered, downloaded) };
 }

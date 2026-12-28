@@ -1,5 +1,6 @@
 const AUDIO_CACHE = "reverb-audio-v2";
 const META_CACHE = "reverb-meta-v1";
+const CHUNK_CACHE = "reverb-chunks-v1";
 
 // Bounds on the audio cache: size on the device, and how long a replaced file can linger.
 const MAX_AUDIO_ENTRIES = 100;
@@ -7,6 +8,18 @@ const MAX_AUDIO_ENTRIES = 100;
 const MAX_META_ENTRIES = 200;
 const MAX_AUDIO_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const CACHED_AT = "x-cached-at";
+
+// Whole tracks are answered a piece at a time and the pieces kept, so that what the page downloads
+// ahead (src/lib/track-download.ts) is what the player hears, fetched once.
+const CHUNK_BYTES = 256 * 1024;
+const MAX_CHUNKED_BYTES = 64 * 1024 * 1024;
+// The track that is on, the one coming up and the one before
+const MAX_CHUNKED_TRACKS = 3;
+const CHUNK_ATTEMPTS = 3;
+const RETRY_MS = 500;
+// Chromium resumes a media response that stops short of the end. Other engines are not known to,
+// so they stream as they always have.
+const CHUNKING = "userAgentData" in self.navigator;
 
 // Endpoints that serve binary audio data — cache-first strategy.
 const AUDIO_PATHS = ["/api/reverb/stream"];
@@ -30,7 +43,7 @@ self.addEventListener("activate", (e) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== AUDIO_CACHE && k !== META_CACHE)
+            .filter((k) => ![AUDIO_CACHE, META_CACHE, CHUNK_CACHE].includes(k))
             .map((k) => caches.delete(k)),
         ),
       )
@@ -42,10 +55,10 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   const path = url.pathname;
 
-  // Range requests are the <audio> element streaming; the browser handles those natively.
-  // A synthesized 206 from the cache breaks Firefox media loads, and 206s are never cached anyway.
-  if (AUDIO_PATHS.some((p) => path.startsWith(p)) && !e.request.headers.has("Range")) {
-    e.respondWith(audioCacheFirst(e.request));
+  if (AUDIO_PATHS.some((p) => path.startsWith(p))) {
+    if (!e.request.headers.has("Range")) e.respondWith(audioCacheFirst(e.request));
+    // Clips are slices the server cuts, and are left to the browser
+    else if (CHUNKING && !url.searchParams.has("startTime")) e.respondWith(chunkedRange(e.request));
     return;
   }
 
@@ -56,6 +69,113 @@ self.addEventListener("fetch", (e) => {
 
   // All other requests — pass through.
 });
+
+/** Answer a range of a whole track from its pieces: from the asked byte to the end of that piece. */
+async function chunkedRange(request) {
+  const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("Range")) ?? [];
+  if (from === undefined) return fetch(request);
+  const start = Number(from);
+  const index = Math.floor(start / CHUNK_BYTES);
+  const chunk = await getChunk(request.url, index);
+  // Too large to keep, a sign-in page, an error: the browser gets the server's own answer
+  if (!chunk) return fetch(request);
+
+  const offset = start - index * CHUNK_BYTES;
+  const body = chunk.blob.slice(offset, to ? offset + Number(to) - start + 1 : undefined);
+  return new Response(body, {
+    status: 206,
+    headers: {
+      "accept-ranges": "bytes",
+      "content-type": chunk.type,
+      "content-length": String(body.size),
+      "content-range": `bytes ${start}-${start + body.size - 1}/${chunk.total}`,
+    },
+  });
+}
+
+/** One request per piece, however many are waiting for it. */
+const pending = new Map();
+
+function getChunk(url, index) {
+  const key = `${url}&chunk=${index}`;
+  if (!pending.has(key)) pending.set(key, loadChunk(url, index, key).finally(() => pending.delete(key)));
+  return pending.get(key);
+}
+
+/** From the cache, else the network; null if this file is not one to keep. */
+async function loadChunk(url, index, key) {
+  const cache = await caches.open(CHUNK_CACHE);
+  const stored = await cache.match(key);
+  const headers = { Range: `bytes=${index * CHUNK_BYTES}-${(index + 1) * CHUNK_BYTES - 1}` };
+  // Tags are edited in place, so the start of a track checks that the file is still the one kept
+  const modified = index === 0 && stored?.headers.get("last-modified");
+  if (modified) headers["If-Modified-Since"] = modified;
+  else if (stored) return readChunk(stored);
+
+  let response;
+  try {
+    response = await fetchRetrying(url, headers);
+  } catch (err) {
+    if (stored) return readChunk(stored);
+    throw err;
+  }
+  if (response.status === 304) return readChunk(stored);
+  const total = Number(response.headers.get("content-range")?.split("/")[1]);
+  if (response.status !== 206 || !isAudioResponse(response) || !(total <= MAX_CHUNKED_BYTES)) {
+    await response.body?.cancel();
+    return null;
+  }
+  const chunk = new Response(await response.blob(), {
+    headers: {
+      "content-type": response.headers.get("content-type"),
+      "last-modified": response.headers.get("last-modified") ?? "",
+      "x-total": String(total),
+    },
+  });
+  try {
+    // The file changed: the other pieces are of the old one
+    if (stored) await forgetTrack(cache, url);
+    await cache.put(key, chunk.clone());
+    if (index === 0) await trimTracks(cache);
+  } catch (err) {
+    // Playback must not fail because the cache is full
+    console.warn("audio chunk not cached", err);
+  }
+  return readChunk(chunk);
+}
+
+async function readChunk(response) {
+  return {
+    blob: await response.blob(),
+    type: response.headers.get("content-type"),
+    total: Number(response.headers.get("x-total")),
+  };
+}
+
+/** The browser does not retry what a service worker failed to get, so this does. */
+async function fetchRetrying(url, headers) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetch(url, { headers, cache: "no-store" });
+    } catch (err) {
+      if (attempt === CHUNK_ATTEMPTS) throw err;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS * attempt));
+    }
+  }
+}
+
+async function forgetTrack(cache, url) {
+  const keys = await cache.keys();
+  await Promise.all(keys.filter((k) => k.url.startsWith(`${url}&chunk=`)).map((k) => cache.delete(k)));
+}
+
+/** Keep the pieces of the newest tracks only. A track's age is that of its first piece. */
+async function trimTracks(cache) {
+  const trackOf = (request) => request.url.slice(0, request.url.lastIndexOf("&chunk="));
+  const keys = await cache.keys();
+  const old = new Set(keys.filter((k) => k.url.endsWith("&chunk=0")).slice(0, -MAX_CHUNKED_TRACKS).map(trackOf));
+  await Promise.all(keys.filter((k) => old.has(trackOf(k))).map((k) => cache.delete(k)));
+}
 
 /** Cache-first for whole-file audio fetches (clips and loudness measurement). */
 async function audioCacheFirst(request) {

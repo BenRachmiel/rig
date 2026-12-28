@@ -112,7 +112,7 @@ export function AlbumUI({
   const songId = currentSong?.id;
   const annotation = songId ? annotations[songId] : undefined;
   const [isStarred, handleToggleStar] = useFavorite(currentSong, annotations, onAnnotate);
-  const peaks = useWaveform(currentSong, buffered, position);
+  const seekLine = useWaveform(currentSong, buffered);
   const currentRating = annotation?.rating ?? currentSong?.userRating ?? 0;
 
   // Shown at once and taken back if it fails, like the favorite
@@ -236,10 +236,10 @@ export function AlbumUI({
               className="w-full sm:w-full"
               progress={progress}
               duration={currentSong.duration}
-              buffered={buffered}
+              buffered={seekLine.buffered}
               loading={!!isLoading}
               nextReady={nextReady}
-              peaks={peaks}
+              peaks={seekLine.peaks}
               onSeek={onSeek}
             />
           </>

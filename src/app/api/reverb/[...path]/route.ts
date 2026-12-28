@@ -54,9 +54,6 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
     headers.set("cache-control", `private, max-age=${COVER_MAX_AGE_S}`);
   }
 
-  // Kept by the browser but checked on every use: a 304 lets the waveform reuse the player's download
-  if (endpoint === "stream" && headers.has("last-modified")) headers.set("cache-control", "private, no-cache");
-
   return new Response(upstream.body, { status: upstream.status, headers });
 }
 
