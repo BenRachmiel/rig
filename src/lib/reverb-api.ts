@@ -40,12 +40,19 @@ export const reverbApi = {
   },
 
   getAlbumList: async (
-    type: "newest" | "alphabeticalByArtist" | "random",
+    type: "newest" | "recent" | "alphabeticalByArtist" | "random",
     size: number,
     offset = 0,
   ): Promise<AlbumSummary[]> => {
     const data = await json<SubsonicResponse<{ albumList2?: { album?: AlbumSummary[] } }>>(
       `/getAlbumList2?type=${type}&size=${size}&offset=${offset}`,
+    );
+    return data["subsonic-response"].albumList2?.album ?? [];
+  },
+
+  getAlbumsByYear: async (fromYear: number, toYear: number, size: number): Promise<AlbumSummary[]> => {
+    const data = await json<SubsonicResponse<{ albumList2?: { album?: AlbumSummary[] } }>>(
+      `/getAlbumList2?type=byYear&fromYear=${fromYear}&toYear=${toYear}&size=${size}`,
     );
     return data["subsonic-response"].albumList2?.album ?? [];
   },
