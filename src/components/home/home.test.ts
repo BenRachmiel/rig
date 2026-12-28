@@ -7,7 +7,7 @@ import { listeningApi, type ListeningStats } from "@/lib/listening-api";
 import { reverbApi } from "@/lib/reverb-api";
 import { useSettingsStore } from "@/stores/settings-store";
 import type { AlbumSummary } from "@/types/api";
-import { RIDGE_HEIGHT, RIDGE_ROWS, ridgePath } from "./ridge";
+import { RIDGE_HEIGHT, RIDGE_ROWS, ridgeLine } from "./ridge";
 import { RidgeHero } from "./ridge-hero";
 import { FromADecade, JumpBackIn } from "./shelves";
 import { WeekLine } from "./week-line";
@@ -94,14 +94,14 @@ describe("WeekLine", () => {
 
 describe("ridgeline", () => {
   it("stays in its box, and moves without jumping from one row of the recording to the next", () => {
-    const heights = (d: string) => d.slice(1).split("L").map((p) => Number(p.split(",")[1]));
     for (let row = 0; row < RIDGE_ROWS; row++) {
-      expect(heights(ridgePath(row, 0)).every((y) => y >= 0 && y <= RIDGE_HEIGHT)).toBe(true);
+      expect(ridgeLine(row, 0).every((y) => y >= 0 && y <= RIDGE_HEIGHT)).toBe(true);
     }
-    const before = heights(ridgePath(3, 0.999));
-    heights(ridgePath(3, 1)).forEach((y, i) => expect(Math.abs(y - before[i])).toBeLessThan(1));
+    const before = ridgeLine(3, 0.999);
+    ridgeLine(3, 1).forEach((y, i) => expect(Math.abs(y - before[i])).toBeLessThan(1));
   });
 
+  /** Stand-ins for what jsdom lacks. `drawn` is the heights of the latest drawing. */
   function hero({ motion = true, reduced = false }) {
     useSettingsStore.setState({ homeMotion: motion });
     let seen: (entries: { isIntersecting: boolean }[]) => void = () => {};
@@ -112,53 +112,70 @@ describe("ridgeline", () => {
       observe() {}
       disconnect() {}
     });
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private callback: () => void) {}
+      observe() {
+        this.callback();
+      }
+      disconnect() {}
+    });
     vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
+    let heights: number[] = [];
+    const ctx = {
+      canvas: { width: 1000, height: RIDGE_HEIGHT },
+      clearRect: () => (heights = []),
+      beginPath() {},
+      lineTo: (_: number, y: number) => heights.push(y),
+      fill() {},
+      stroke() {},
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as unknown as CanvasRenderingContext2D);
     vi.useFakeTimers();
-    return (isIntersecting: boolean) => seen([{ isIntersecting }]);
+    return { see: (isIntersecting: boolean) => seen([{ isIntersecting }]), drawn: () => heights.join() };
   }
 
   it("moves only while on screen", async () => {
-    const see = hero({});
-    const { container, root } = await render(RidgeHero);
-    const line = () => container.querySelector("path")!.getAttribute("d");
-    const still = line();
+    const { see, drawn } = hero({});
+    const { root } = await render(RidgeHero);
+    const still = drawn();
+    expect(still).not.toBe("");
     vi.advanceTimersByTime(1000);
-    expect(line()).toBe(still);
+    expect(drawn()).toBe(still);
     see(true);
     vi.advanceTimersByTime(1000);
-    expect(line()).not.toBe(still);
+    expect(drawn()).not.toBe(still);
     see(false);
-    const stopped = line();
+    const stopped = drawn();
     vi.advanceTimersByTime(1000);
-    expect(line()).toBe(stopped);
+    expect(drawn()).toBe(stopped);
     act(() => root.unmount());
   });
 
   it.each([
     ["unless motion is turned on", { motion: false }],
     ["when the system asks for less motion", { reduced: true }],
-  ])("is still %s", async (_, options) => {
-    const see = hero(options);
+  ])("is drawn but still %s", async (_, options) => {
+    const { see, drawn } = hero(options);
     const frames = vi.spyOn(globalThis, "requestAnimationFrame");
     const { root } = await render(RidgeHero);
     see(true);
     expect(frames).not.toHaveBeenCalled();
+    expect(drawn()).not.toBe("");
     act(() => root.unmount());
   });
 
   it("starts and stops with the setting", async () => {
-    const see = hero({ motion: false });
-    const { container, root } = await render(RidgeHero);
-    const line = () => container.querySelector("path")!.getAttribute("d");
-    const still = line();
+    const { see, drawn } = hero({ motion: false });
+    const { root } = await render(RidgeHero);
+    const still = drawn();
     act(() => useSettingsStore.setState({ homeMotion: true }));
     see(true);
     vi.advanceTimersByTime(1000);
-    expect(line()).not.toBe(still);
+    expect(drawn()).not.toBe(still);
     act(() => useSettingsStore.setState({ homeMotion: false }));
-    const stopped = line();
+    const stopped = drawn();
     vi.advanceTimersByTime(1000);
-    expect(line()).toBe(stopped);
+    expect(drawn()).toBe(stopped);
     act(() => root.unmount());
   });
 });
