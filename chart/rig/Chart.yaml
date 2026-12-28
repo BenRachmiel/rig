@@ -6,6 +6,6 @@ appVersion: "0.1.106"
 type: application
 dependencies:
   - name: preamp
-    version: "0.2.24"
+    version: "0.2.25"
     repository: "oci://ghcr.io/benrachmiel/preamp/charts"
     condition: preamp.enabled
