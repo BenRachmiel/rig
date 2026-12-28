@@ -8,6 +8,7 @@ import { imageType, MAX_COVER_BYTES } from "@/lib/image-type";
 import { triggerRescan } from "@/lib/server-helpers";
 import { embedCover } from "@/lib/tag-file";
 import { AUDIO_EXTS } from "@/lib/audio-ext";
+import { INGEST_DIR } from "@/lib/env";
 
 const COVER_NAMES = ["cover.jpg", "cover.png", "folder.jpg"];
 
@@ -73,6 +74,9 @@ export const POST = route(async (request: NextRequest) => {
   const image = formData.get("image");
   if (typeof dir !== "string" || !dir || !(image instanceof File)) throw badRequest("dir and image required");
   const resolved = libraryPath(dir);
+  // The art goes into every track below, so never the library, an artist or the inbox
+  const [top, ...below] = path.relative(libraryPath(""), resolved).split(path.sep);
+  if (!below.length || top === INGEST_DIR) throw badRequest("Not an album folder");
   if (image.size > MAX_COVER_BYTES) throw new ApiError("Image too large", 413);
   const buffer = Buffer.from(await image.arrayBuffer());
   const type = imageType(buffer);

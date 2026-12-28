@@ -5,6 +5,7 @@ import { pipeline } from "node:stream/promises";
 import { dirname, join } from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { editTag, setCover, setLyrics, tagLength, toV23, HEADER_SIZE, type TagChanges } from "@/lib/id3";
+import { withLibraryLock } from "@/lib/library-lock";
 import { parseLrc } from "@/lib/lyrics";
 
 /** Larger than any real tag with artwork; the size is whatever the file claims. */
@@ -44,24 +45,12 @@ async function untaggedMetadata(filePath: string): Promise<TagChanges> {
   };
 }
 
-// On globalThis, because the tags, lyrics and cover routes may each have their own copy of this module.
-const g = globalThis as typeof globalThis & { __tagWrites?: Map<string, Promise<void>> };
-const lastWrite = (g.__tagWrites ??= new Map());
-
 /**
- * Replaces the file's tag with what `edit` makes of it, leaving the audio as it is. Edits to one file
- * take turns: each reads the whole file and replaces it, so two at once would undo or damage each other.
+ * Replaces the file's tag with what `edit` makes of it, leaving the audio as it is. It takes a turn:
+ * it reads the whole file and replaces it, so another write or a move meanwhile would undo or damage it.
  */
-async function rewriteTag(filePath: string, edit: (oldTag: Buffer) => Promise<Buffer>) {
-  const rewrite = () => rewriteNow(filePath, edit);
-  const turn = (lastWrite.get(filePath) ?? Promise.resolve()).then(rewrite, rewrite);
-  lastWrite.set(filePath, turn);
-  try {
-    await turn;
-  } finally {
-    if (lastWrite.get(filePath) === turn) lastWrite.delete(filePath);
-  }
-}
+const rewriteTag = (filePath: string, edit: (oldTag: Buffer) => Promise<Buffer>) =>
+  withLibraryLock(() => rewriteNow(filePath, edit));
 
 async function rewriteNow(filePath: string, edit: (oldTag: Buffer) => Promise<Buffer>) {
   const oldTag = await readTag(filePath);

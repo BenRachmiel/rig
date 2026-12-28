@@ -188,6 +188,42 @@ describe("the import session", () => {
     expect(await fs.readdir(at("Torpedoes"))).toHaveLength(3);
   });
 
+  it("refuses to import while a correction is being saved", async () => {
+    await scan(answer("One album", PLAN));
+    const edit = editAlbum("F1", { album: "Corrected" });
+    expect(() => startImport(view().revision, ["F1"], vi.fn())).toThrow("still being saved");
+    await edit;
+    startImport(view().revision, ["F1"], vi.fn());
+    await idle();
+    expect(await fs.readdir(path.join(music, "TP"))).toEqual(["Corrected"]);
+  });
+
+  it("keeps an original that was replaced while it was being imported", async () => {
+    await scan(answer("One album", PLAN));
+    const first = at("Torpedoes", "01.mp3");
+    const copyFile = fs.mkdir.bind(fs);
+    // The folder above the album is made after the last copy and before the originals go
+    const spy = vi.spyOn(fs, "mkdir").mockImplementation((async (target: string, options?: object) => {
+      if (target === path.join(music, "TP")) await fs.appendFile(first, "downloaded again");
+      return copyFile(target, options);
+    }) as never);
+    startImport(view().revision, ["F1"], vi.fn());
+    await idle();
+    spy.mockRestore();
+    expect(view().albums[0].warnings.join()).toContain("still in the inbox: Torpedoes/01.mp3");
+    expect(await exists(first)).toBe(true);
+    expect(await exists(at("Torpedoes", "02 Evn the Losers.mp3"))).toBe(false);
+  });
+
+  it("imports nothing while another copier works in the inbox", async () => {
+    await scan(answer("One album", PLAN));
+    await fs.writeFile(at(".migration-in-progress"), "");
+    startImport(view().revision, ["F1"], vi.fn());
+    await idle();
+    expect(view().albums[0].error).toContain(".migration-in-progress");
+    expect(await exists(path.join(music, "TP"))).toBe(false);
+  });
+
   it("only takes an approval of what is staged now", async () => {
     await scan(answer("One album", PLAN));
     const { revision } = view();

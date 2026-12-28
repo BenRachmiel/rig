@@ -11,6 +11,7 @@ import { parseLrc } from "@/lib/lyrics";
 import { resolveSafe } from "@/lib/safe-path";
 import { copyTagged } from "@/lib/tag-file";
 import { pathName } from "./names";
+import { BUSY_MARKER } from "./survey";
 import type { InboxFile, InboxFolder, StagedAlbum, StagedTrack } from "./types";
 
 const ARCHIVE_TIMEOUT_MS = 60_000;
@@ -92,6 +93,9 @@ export async function importAlbum(
   if (album.problems.length) throw new Error(album.problems[0]);
   const dest = resolveSafe(album.dest);
   if (!dest) throw new Error("Invalid destination");
+  if ((await fs.readdir(inbox)).includes(BUSY_MARKER)) {
+    throw new Error(`${BUSY_MARKER} is in the inbox: another copy is running, so nothing was imported`);
+  }
   const taken = await findExisting(album.artist, album.album);
   if (taken) throw new Error(`${taken} is already in the library`);
   const seen = new Map(folders.flatMap((f) => [...f.tracks, ...f.images].map((x) => [`${f.path}/${x.file}`, x] as [string, InboxFile])));
@@ -123,10 +127,16 @@ export async function importAlbum(
   const used = folders.flatMap((f) => f.images.filter((i) => i.id === album.cover).map((i) => `${f.path}/${i.file}`));
   const leftovers: string[] = [];
   for (const file of [...album.tracks.map((t) => t.from), ...used, ...album.deletes]) {
-    await fs.rm(path.join(inbox, file)).catch((e) => {
+    const full = path.join(inbox, file);
+    const scanned = seen.get(file);
+    try {
+      // Something downloaded again since it was copied is not what reached the library
+      if (scanned) await assertUnchanged(full, scanned);
+      await fs.rm(full);
+    } catch (e) {
       console.error(`removing ${file}:`, e);
       leftovers.push(file);
-    });
+    }
   }
   for (const dir of [...album.sources, ...(loose ? [loose.path] : [])]) await removeIfEmpty(inbox, dir);
   return { leftovers };
