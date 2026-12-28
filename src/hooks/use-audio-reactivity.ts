@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useEffect } from "react";
+import type { Scope } from "@/lib/track-analyser";
 
 const SMOOTHING = 0.85;
 const DECAY = 0.92;
 const BIN_COUNT = 1024;
 
 /** Drives --rv-energy on the element. Settles to 0 and stops while nothing plays. */
-export function useAudioReactivity(analyserNode: AnalyserNode | null, isPlaying: boolean) {
+export function useAudioReactivity(analyserNode: Scope | null, isPlaying: boolean) {
   const targetRef = useRef<HTMLDivElement>(null);
   const bufferRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
   const smoothed = useRef({ energy: 0 });

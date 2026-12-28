@@ -1,17 +1,18 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { AudioWaveform, Disc3, Layers } from "lucide-react";
+import { Activity, AudioWaveform, Disc3, Layers } from "lucide-react";
 import { Oscilloscope } from "./waveform";
 import { FadeImage } from "@/components/ui/fade-image";
 import { reverbApi } from "@/lib/reverb-api";
 import { REVERB_VIEWS, useSettingsStore, type ReverbView } from "@/stores/settings-store";
+import type { Scope } from "@/lib/track-analyser";
 
 const ART_SIZE = 768;
-const VIEW_ICONS = { scope: AudioWaveform, art: Disc3, both: Layers } as const;
+const VIEW_ICONS = { scope: AudioWaveform, wave: Activity, art: Disc3, both: Layers } as const;
 
 interface StageProps {
-  analyserNode: AnalyserNode | null;
+  analyserNode: Scope | null;
   isPlaying: boolean;
   generation?: number;
   /** The listener asked for this generation. */
@@ -41,11 +42,11 @@ function Art({ coverArt }: { coverArt: string }) {
   );
 }
 
-/** Reverb's visual: the oscilloscope, the cover art, or both, per the persisted setting. */
+/** Reverb's visual: the oscilloscope, a single line, the cover art, or art and scope, per the persisted setting. */
 export function ReverbStage({ analyserNode, isPlaying, generation, quick, coverArt }: StageProps) {
   const view = useSettingsStore((s) => s.reverbView);
-  // Without art there is nothing to show but the scope
-  const effective: ReverbView = coverArt ? view : "scope";
+  // Without art only the two traces have anything to show
+  const effective: ReverbView = coverArt || view === "wave" ? view : "scope";
   const scope = (
     <Oscilloscope analyserNode={analyserNode} isPlaying={isPlaying} generation={generation} quick={quick} />
   );
@@ -53,6 +54,11 @@ export function ReverbStage({ analyserNode, isPlaying, generation, quick, coverA
   return (
     <div className="relative size-full flex flex-col items-center">
       {effective === "scope" && <motion.div key="scope" className="size-full" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>{scope}</motion.div>}
+      {effective === "wave" && (
+        <motion.div key="wave" className="size-full" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          <Oscilloscope single analyserNode={analyserNode} isPlaying={isPlaying} generation={generation} quick={quick} />
+        </motion.div>
+      )}
       {effective === "art" && coverArt && (
         <motion.div key="art" className="size-full flex items-center justify-center py-2" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
           <Art coverArt={coverArt} />
@@ -70,7 +76,7 @@ export function ReverbStage({ analyserNode, isPlaying, generation, quick, coverA
   );
 }
 
-/** Cycles scope → art → both. */
+/** Cycles scope → wave → art → both. */
 export function ViewToggle() {
   const view = useSettingsStore((s) => s.reverbView);
   const set = useSettingsStore((s) => s.set);

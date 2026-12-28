@@ -18,6 +18,7 @@ import { useWaveform } from "@/hooks/use-waveform";
 import type { Annotation } from "@/app/reverb/reducer";
 import { LYRICS_VIEWS, useSettingsStore } from "@/stores/settings-store";
 import type { AlbumWithSongsID3 } from "@/types/api";
+import type { Scope } from "@/lib/track-analyser";
 
 interface AlbumUIProps {
   album: AlbumWithSongsID3;
@@ -36,7 +37,7 @@ interface AlbumUIProps {
   onAbandon?: () => void;
   annotations: Record<string, Annotation>;
   onAnnotate: (songId: string, change: Annotation) => void;
-  analyserNode: AnalyserNode | null;
+  analyserNode: Scope | null;
   normalizationEnabled?: boolean;
   onNormalizationToggle?: () => void;
 }

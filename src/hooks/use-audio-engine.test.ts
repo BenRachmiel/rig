@@ -11,7 +11,7 @@ import type { SongID3 } from "@/types/api";
 
 // Network, IndexedDB and decoding are boundaries; jsdom also has no media playback or Web Audio
 vi.mock("@/lib/normalize", async (importOriginal) => ({
-  gainFromReplayGain: (await importOriginal<typeof import("@/lib/normalize")>()).gainFromReplayGain,
+  ...(await importOriginal<typeof import("@/lib/normalize")>()),
   fetchAudioBuffer: vi.fn(),
   computeGainFromBuffer: vi.fn(async () => 0.5),
   getStoredGain: vi.fn(),
@@ -173,6 +173,17 @@ describe("useAudioEngine streaming", () => {
     stop();
     expect(measureGain).toHaveBeenCalled();
     expect(shown).not.toContain("pending");
+  });
+
+  it("does not decode a track skipped before its measurement got to it", async () => {
+    const decode = vi.fn();
+    vi.stubGlobal("OfflineAudioContext", class { decodeAudioData = decode; });
+    await act(async () => { engine.playAlbum([{ ...songs[0], duration: 200 }], 0); });
+    await finishLoading();
+    const measure = vi.mocked(measureGain).mock.calls[0][2];
+    act(() => engine.stop());
+    await expect(measure(() => new ArrayBuffer(1))).rejects.toThrow("track skipped");
+    expect(decode).not.toHaveBeenCalled();
   });
 
   it("drops a measurement that lands after the track changed", async () => {

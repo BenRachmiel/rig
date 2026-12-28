@@ -8,6 +8,7 @@ import { BufferBar } from "./buffer-bar";
 import { Transport } from "./transport";
 import { isPageShortcut } from "@/lib/shortcut";
 import { formatTime } from "@/lib/utils";
+import type { Scope } from "@/lib/track-analyser";
 
 interface ClipUIProps {
   isPlaying: boolean;
@@ -23,7 +24,7 @@ interface ClipUIProps {
   onBack: () => void;
   onCommit: () => void;
   onPauseToggle: () => void;
-  analyserNode: AnalyserNode | null;
+  analyserNode: Scope | null;
   clipGeneration?: number;
   quick?: boolean;
   coverArt?: string;
