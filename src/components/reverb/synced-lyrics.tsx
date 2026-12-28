@@ -13,6 +13,8 @@ interface SyncedLyricsProps {
   songId: string;
   /** Playback position in seconds, from the audio element. */
   position: number;
+  /** Instead of the listener's setting. */
+  view?: LyricsView;
 }
 
 /** Side-by-side needs room; phones get the scrolling drawer instead. */
@@ -25,7 +27,7 @@ export function useLyricsView(): LyricsView {
 }
 
 /** Mount with `key={songId}`, so one song's lyrics never render against another's position. */
-export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
+export function SyncedLyrics({ songId, position, view: asked }: SyncedLyricsProps) {
   // undefined while loading, null when there are none
   const [lyrics, setLyrics] = useState<StructuredLyric | null | undefined>(undefined);
 
@@ -40,7 +42,8 @@ export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
     return () => { stale = true; };
   }, [songId]);
 
-  const view = useLyricsView();
+  const chosen = useLyricsView();
+  const view = asked ?? chosen;
   const shown = lyrics?.synced ? lyricWindow(lyrics.line, position * 1000) : null;
 
   if (view === "off") return null;
@@ -52,6 +55,7 @@ export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
           <div className="size-1 rounded-full bg-foreground/20 animate-pulse" />
         </div>
       )}
+      {lyrics === null && asked && <p className="text-sm text-muted-foreground">No lyrics for this track</p>}
       {shown && lyrics && (view === "scroll" || view === "side") ? (
         <ScrollLyrics
           lines={lyrics.line}
@@ -81,7 +85,7 @@ export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
           </p>
           <p
             key={`next-${shown.index}`}
-            className="text-xs text-foreground/30 animate-in fade-in duration-150"
+            className="text-xs text-muted-foreground animate-in fade-in duration-150"
           >
             {shown.next || "\u00A0"}
           </p>
@@ -92,7 +96,7 @@ export function SyncedLyrics({ songId, position }: SyncedLyricsProps) {
             {lyrics.line.map((line, i) => {
               if (!line.value.trim()) return <div key={i} className="h-4" />;
               return (
-                <div key={i} className="text-sm text-center text-foreground/50">
+                <div key={i} className="text-sm text-center text-muted-foreground">
                   {line.value}
                 </div>
               );
@@ -142,7 +146,7 @@ export const ScrollLyrics = memo(function ScrollLyrics({ lines, active, large }:
               key={i}
               data-line={i}
               animate={{
-                opacity: i === active ? 1 : Math.max(0.15, 0.5 - Math.abs(i - active) * 0.1),
+                opacity: i === active ? 1 : Math.max(0.4, 0.7 - Math.abs(i - active) * 0.1),
                 scale: i === active ? (large ? 1.04 : 1.06) : 1,
               }}
               style={{ transformOrigin: large ? "left center" : "center" }}

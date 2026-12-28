@@ -63,7 +63,7 @@ function ReverbPageInner() {
         // A clicked button (detail counts pointer clicks) keeps focus, and Space would press it again instead of pausing
         if (e.detail > 0 && document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
       }}
-      className="relative bg-background text-foreground/90 overflow-hidden h-[100dvh]"
+      className="relative bg-background text-foreground/90 overflow-hidden h-full"
     >
       <ViewToggle />
       {/* Content */}
@@ -71,13 +71,13 @@ function ReverbPageInner() {
         {/* Idle */}
         {state.phase === "idle" && !state.error && (
           <div className="flex flex-col items-center gap-4 animate-in fade-in duration-500">
-            <span className="text-sm font-light tracking-[0.3em] uppercase opacity-70">
+            <span className="text-sm font-light tracking-[0.3em] uppercase text-muted-foreground">
               reverb
             </span>
             <div className="w-12 h-px bg-foreground/20" />
             <button
               onClick={handleStart}
-              className="px-6 py-3 text-xs tracking-[0.2em] uppercase opacity-60 hover:opacity-100 transition-opacity"
+              className="px-6 py-3 text-xs tracking-[0.2em] uppercase text-muted-foreground hover:text-foreground transition-colors"
             >
               begin
             </button>
@@ -92,7 +92,7 @@ function ReverbPageInner() {
               <div className="size-1 rounded-full bg-foreground/30 animate-pulse" style={{ animationDelay: "150ms" }} />
               <div className="size-1 rounded-full bg-foreground/30 animate-pulse" style={{ animationDelay: "300ms" }} />
             </div>
-            <span className="text-[10px] tracking-[0.2em] uppercase opacity-50">
+            <span className="text-xs tracking-[0.2em] uppercase text-muted-foreground">
               fetching clips
             </span>
           </div>
@@ -163,16 +163,16 @@ function ReverbPageInner() {
 
         {/* Low pool indicator */}
         {state.phase === "clip" && (state.needsRefill || state.refillFailed) && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-[10px] tracking-widest uppercase">
+          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs tracking-widest uppercase text-muted-foreground">
             {state.refillFailed ? (
               <button
                 onClick={() => dispatch({ type: "REFILL" })}
-                className="min-h-11 px-4 whitespace-nowrap uppercase tracking-widest opacity-60 hover:opacity-100 transition-opacity"
+                className="min-h-11 px-4 whitespace-nowrap uppercase tracking-widest hover:text-foreground transition-colors"
               >
                 couldn&apos;t load more · retry
               </button>
             ) : (
-              <span className="opacity-50 animate-pulse">loading more...</span>
+              <span className="animate-pulse">loading more...</span>
             )}
           </div>
         )}
@@ -180,7 +180,7 @@ function ReverbPageInner() {
         {/* Error */}
         {state.error && (
           <div className="text-center space-y-3 animate-in fade-in duration-300">
-            <p className="text-sm text-red-400/80">{state.error}</p>
+            <p className="text-sm text-destructive">{state.error}</p>
             <button
               onClick={retry}
               className="text-xs tracking-[0.2em] uppercase opacity-70 hover:opacity-100 transition-opacity"

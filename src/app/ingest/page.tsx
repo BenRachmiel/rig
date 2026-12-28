@@ -65,7 +65,7 @@ export default function IngestPage() {
   const approve = (ids: string[]) => act("Could not import", ingestApi.import(view.revision, ids));
 
   return (
-    <div className="flex flex-col gap-4 px-4 py-4 md:px-6 md:py-6 lg:h-dvh">
+    <div className="flex flex-col gap-4 px-4 py-4 md:px-6 md:py-6 lg:h-full">
       <div className="flex flex-wrap items-center gap-2">
         <nav className="mr-auto flex items-center gap-1 text-sm text-muted-foreground">
           <Link href="/library" className="transition-colors hover:text-foreground">Library</Link>

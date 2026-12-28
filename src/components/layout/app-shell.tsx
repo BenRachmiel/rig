@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { NetBar } from "@/components/layout/net-bar";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -10,11 +9,9 @@ import { useMe } from "@/hooks/use-me";
 import { Toaster } from "@/components/ui/sonner";
 import { PlaybackProvider } from "@/contexts/playback-context";
 import { ReverbSessionProvider } from "@/contexts/reverb-session-context";
-import { MiniPlayer } from "@/components/playback/mini-player";
+import { PlayerBar } from "@/components/playback/player-bar";
 import { SettingsSheet } from "@/components/layout/settings-sheet";
 import { useSettingsStore } from "@/stores/settings-store";
-import { usePlaybackStore } from "@/stores/playback-store";
-import { cn } from "@/lib/utils";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
@@ -36,10 +33,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       window.removeEventListener("online", online);
     };
   }, []);
-
-  // Keep page content clear of the mobile bottom bar and mini player
-  const isReverb = usePathname().startsWith("/reverb");
-  const miniPlayer = usePlaybackStore((s) => !!s.track);
 
   // Theme application
   const theme = useSettingsStore((s) => s.theme);
@@ -88,18 +81,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <PlaybackProvider>
       <ReverbSessionProvider>
         <NetBar />
-        <Sidebar />
-        <main
-          className={cn(
-            "flex-1 overflow-auto",
-            !isReverb && (miniPlayer ? "max-[861px]:pb-32" : "max-[861px]:pb-14"),
-          )}
-        >
-          {children}
-        </main>
-        <MiniPlayer />
+        <div className="flex flex-1 min-h-0">
+          <Sidebar />
+          <main className="flex-1 min-w-0 overflow-auto">{children}</main>
+        </div>
+        <PlayerBar />
         <SettingsSheet />
-        <Toaster />
+        <Toaster position="top-center" />
       </ReverbSessionProvider>
     </PlaybackProvider>
   );

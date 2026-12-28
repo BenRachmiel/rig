@@ -13,8 +13,9 @@ import { StarRating } from "./star-rating";
 import { isPageShortcut } from "@/lib/shortcut";
 import { reverbApi } from "@/lib/reverb-api";
 import { reportError } from "@/lib/report-error";
+import { useFavorite } from "@/hooks/use-favorite";
+import { useWaveform } from "@/hooks/use-waveform";
 import type { Annotation } from "@/app/reverb/reducer";
-import { useNavStore } from "@/stores/nav-store";
 import { LYRICS_VIEWS, useSettingsStore } from "@/stores/settings-store";
 import type { AlbumWithSongsID3 } from "@/types/api";
 
@@ -84,12 +85,6 @@ export function AlbumUI({
     };
   }, []);
 
-  // Sync expanded state to mobile nav
-  useEffect(() => {
-    if (expanded) useNavStore.getState().showMobileNav();
-    else useNavStore.getState().hideMobileNav();
-  }, [expanded]);
-
   const swipeHandlers = useSwipeable({
     onSwipedLeft: () => { flashSkip("next"); onNextTrack(); },
     onSwipedRight: () => { flashSkip("prev"); onPrevTrack(); },
@@ -116,19 +111,11 @@ export function AlbumUI({
   const currentSong = album.song[currentTrackIndex];
   const songId = currentSong?.id;
   const annotation = songId ? annotations[songId] : undefined;
-  const isStarred = annotation?.starred ?? !!currentSong?.starred;
+  const [isStarred, handleToggleStar] = useFavorite(currentSong, annotations, onAnnotate);
+  const peaks = useWaveform(currentSong, buffered, position);
   const currentRating = annotation?.rating ?? currentSong?.userRating ?? 0;
 
-  // Both show the change at once and take it back if it fails
-  const handleToggleStar = () => {
-    if (!songId) return;
-    onAnnotate(songId, { starred: !isStarred });
-    (isStarred ? reverbApi.unstar : reverbApi.star)(songId).catch((e) => {
-      onAnnotate(songId, { starred: isStarred });
-      reportError("Could not change the favorite")(e);
-    });
-  };
-
+  // Shown at once and taken back if it fails, like the favorite
   const handleSetRating = (rating: number) => {
     if (!songId) return;
     onAnnotate(songId, { rating });
@@ -141,8 +128,6 @@ export function AlbumUI({
   const lyricsView = useLyricsView();
   const side = lyricsView === "side";
   const desktop = useMediaQuery(DESKTOP_QUERY);
-  // Phones keep these in the drawer; a desktop has room to show them always
-  const showDetails = expanded || desktop;
   const tabs: readonly PanelTab[] = lyricsView === "off" ? TABS.filter((t) => t !== "lyrics") : TABS;
   const shownTab = tabs.includes(tab) ? tab : tabs[0];
   const cycleLyrics = () => {
@@ -172,8 +157,8 @@ export function AlbumUI({
             role="tab"
             aria-selected={t === shownTab}
             onClick={() => setTab(t)}
-            className={`px-3 min-h-9 pointer-coarse:min-h-11 text-[10px] tracking-[0.2em] uppercase transition-opacity ${
-              t === shownTab ? "opacity-90" : "opacity-40 hover:opacity-70"
+            className={`px-3 min-h-9 pointer-coarse:min-h-11 text-xs tracking-[0.2em] uppercase transition-colors ${
+              t === shownTab ? "text-foreground" : "text-muted-foreground hover:text-foreground"
             }`}
           >
             {t}
@@ -191,8 +176,7 @@ export function AlbumUI({
   return (
     <div
       {...swipeHandlers}
-      // The open drawer brings up the phone nav bar, which would cover the collapse button
-      className={`relative flex flex-col items-center justify-center w-full h-full animate-in fade-in slide-in-from-bottom-2 duration-500 ${expanded ? "max-[861px]:pb-14" : ""}`}
+      className="relative flex flex-col items-center justify-center w-full h-full animate-in fade-in slide-in-from-bottom-2 duration-500"
     >
       {/* Skip direction indicator */}
       <div className={`absolute inset-0 flex items-center justify-center z-20 pointer-events-none transition-opacity duration-500 ${skipFlash ? "opacity-100" : "opacity-0"}`}>
@@ -201,21 +185,25 @@ export function AlbumUI({
       </div>
 
       {/* Clear of the display toggle in the page's corner on phones */}
-      {showDetails && onAbandon && (
+      {onAbandon && (
         <button
           onClick={handleAbandon}
-          className="absolute top-1 left-6 min-[861px]:left-2 z-20 text-[10px] tracking-wider uppercase opacity-60 hover:opacity-100 transition-opacity flex items-center gap-1 min-h-11 px-2"
+          className="absolute top-1 left-6 min-[861px]:left-2 z-20 text-xs tracking-wider uppercase text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 min-h-11 px-2"
         >
           {abandonConfirm ? "tap again to confirm" : "back to clips"}
         </button>
       )}
+      <span className="absolute top-1 right-0 z-20 min-h-11 flex items-center font-mono text-xs tabular-nums text-muted-foreground">
+        {currentTrackIndex + 1} / {album.songCount}
+      </span>
 
       <div className={side ? "flex items-center gap-10 w-full" : "contents"}>
       <div className={side ? "flex flex-col items-center w-1/2 min-w-0 shrink-0" : "contents"}>
       {/* Oscilloscope — transitions between heights */}
       <div
-        className="w-full shrink-0 transition-[height] duration-300 ease-in-out"
-        style={{ height: expanded && !side ? "25dvh" : "50dvh" }}
+        className={`w-full shrink-0 transition-[height] duration-300 ease-in-out ${
+          expanded && !side ? "h-[25dvh]" : "h-[38dvh] min-[861px]:h-[50dvh]"
+        }`}
       >
         <ReverbStage
           analyserNode={analyserNode}
@@ -227,33 +215,35 @@ export function AlbumUI({
       </div>
 
       {/* Controls */}
-      <div className="flex flex-col items-center gap-3 pt-3 shrink-0">
-        <div className="text-center space-y-1">
-          <span className="text-[10px] tabular-nums tracking-wider opacity-60">
-            {currentTrackIndex + 1} / {album.songCount}
-          </span>
-          {currentSong && (
-            <p className="text-sm opacity-80">{currentSong.title}</p>
-          )}
-          {currentSong && currentSong.artist !== album.artist && (
-            <p className="text-xs opacity-60">{currentSong.artist}</p>
-          )}
-        </div>
-
+      <div className="flex flex-col items-center gap-3 pt-3 w-full max-w-sm shrink-0">
         {currentSong && (
-          <SeekBar
-            progress={progress}
-            duration={currentSong.duration}
-            buffered={buffered}
-            loading={!!isLoading}
-            nextReady={nextReady}
-            onSeek={onSeek}
-          />
+          <>
+            <div className="flex items-center gap-2 w-full">
+              <div className="flex-1 min-w-0">
+                <p className="text-xl font-semibold tracking-tight truncate">{currentSong.title}</p>
+                <p className="text-sm text-muted-foreground truncate">{currentSong.artist} · {album.name}</p>
+              </div>
+              <button
+                onClick={handleToggleStar}
+                aria-label="Favorite"
+                aria-pressed={isStarred}
+                className="size-11 shrink-0 flex items-center justify-center"
+              >
+                <Heart className={`size-5 ${isStarred ? "fill-foreground" : ""}`} />
+              </button>
+            </div>
+            <SeekBar
+              className="w-full sm:w-full"
+              progress={progress}
+              duration={currentSong.duration}
+              buffered={buffered}
+              loading={!!isLoading}
+              nextReady={nextReady}
+              peaks={peaks}
+              onSeek={onSeek}
+            />
+          </>
         )}
-
-        <p className="text-xs tracking-wider opacity-60 text-center">
-          {album.artist} — {album.name}
-        </p>
 
         <Transport
           unit="track"
@@ -264,34 +254,17 @@ export function AlbumUI({
           onNext={onNextTrack}
         />
 
-        {/* Favorite, rating, lyrics and volume */}
-        <div
-          inert={!showDetails}
-          className={`flex items-center gap-6 transition-all duration-300 overflow-hidden ${
-            showDetails ? "opacity-100 h-auto pt-2" : "opacity-0 h-0"
-          }`}
-        >
-          <button
-            onClick={handleToggleStar}
-            aria-label="Favorite"
-            aria-pressed={isStarred}
-            className="size-11 flex items-center justify-center transition-colors"
-          >
-            <Heart
-              className={`size-5 ${
-                isStarred ? "fill-foreground/80 text-foreground/80" : "text-foreground/50"
-              }`}
-            />
-          </button>
-          <StarRating rating={currentRating} onChange={handleSetRating} />
+        {/* Rating, lyrics and volume */}
+        <div className="flex items-center gap-6">
           <button
             onClick={cycleLyrics}
-            className="size-11 flex items-center justify-center transition-opacity"
+            className="size-11 flex items-center justify-center"
             title={`Lyrics: ${lyricsView}`}
             aria-label={`Lyrics: ${lyricsView}. Switch display`}
           >
             <Captions className={`size-5 ${lyricsView === "off" ? "opacity-35" : "opacity-80"}`} />
           </button>
+          <StarRating rating={currentRating} onChange={handleSetRating} />
           {onNormalizationToggle && (
             <button
               onClick={onNormalizationToggle}
@@ -320,7 +293,7 @@ export function AlbumUI({
       {!side && (
         <button
           onClick={() => setExpanded(!expanded)}
-          className="px-8 py-3 opacity-50 hover:opacity-100 transition-opacity"
+          className="px-8 py-3 text-muted-foreground hover:text-foreground transition-colors"
           aria-label={expanded ? "Hide lyrics and tracks" : "Show lyrics and tracks"}
         >
           {expanded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}

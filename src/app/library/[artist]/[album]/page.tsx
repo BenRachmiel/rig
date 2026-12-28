@@ -2,9 +2,8 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { use } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -254,22 +253,8 @@ export default function AlbumPage({
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-4 md:px-6 md:py-6 flex flex-col gap-4">
-      <nav className="flex flex-wrap items-center gap-1 text-sm text-muted-foreground">
-        <Link href="/library" className="hover:text-foreground transition-colors">
-          Library
-        </Link>
-        <ChevronRight className="h-3 w-3" />
-        <Link
-          href={`/library/${encodeURIComponent(artistName)}`}
-          className="hover:text-foreground transition-colors"
-        >
-          {artistName}
-        </Link>
-        <ChevronRight className="h-3 w-3" />
-        <span className="text-foreground">{albumName}</span>
-      </nav>
-
+    // Cover beside the tracks on a wide screen; editing needs the whole width
+    <div className={`page flex flex-col gap-4 ${editing ? "" : "lg:flex-row lg:items-start lg:gap-10"}`}>
       <AlbumHero
         basePath={basePath}
         tracks={tracks}
@@ -285,6 +270,8 @@ export default function AlbumPage({
         onStartRename={startRename}
         canEdit={admin}
       />
+
+      <div className="flex flex-1 min-w-0 flex-col gap-4">
 
       {renamingArtist && (
         <div className="flex items-center gap-2">
@@ -337,7 +324,7 @@ export default function AlbumPage({
       )}
 
       {loading ? (
-        <div className="rounded-lg border divide-y">
+        <div className="border-y divide-y">
           {Array.from({ length: 5 }, (_, i) => (
             <div key={i} className="flex items-center gap-3 px-4 py-2.5">
               <Skeleton className="h-4 w-8" />
@@ -361,6 +348,8 @@ export default function AlbumPage({
           onSaveTrack={saveTrack}
         />
       )}
+
+      </div>
 
       <ConfirmDialog
         open={renamePlan !== null}
