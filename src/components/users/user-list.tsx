@@ -10,6 +10,7 @@ import { relativeTime } from "@/lib/time";
 import { reportError } from "@/lib/report-error";
 import type { Role, User } from "@/types/api";
 
+// Superadmins are named in preamp's configuration, so their role is not a choice here
 const ROLES: Record<Role, string> = { listener: "Listener", admin: "Admin" };
 
 interface Props {
@@ -37,6 +38,7 @@ export function UserList({ users, keys, onShowKeys, onChange }: Props) {
             <div className="flex-1 min-w-40">
               <div className="flex items-center gap-2 font-medium">
                 {user.name}
+                {user.superadmin && <Badge variant="secondary">superadmin</Badge>}
                 {user.status !== "active" && (
                   <Badge variant={user.status === "pending" ? "default" : "outline"}>{user.status}</Badge>
                 )}
@@ -52,27 +54,29 @@ export function UserList({ users, keys, onShowKeys, onChange }: Props) {
               </Button>
             )}
 
-            <Select
-              value={user.status === "pending" ? (picked[user.id] ?? user.role) : user.role}
-              onValueChange={(role: Role | null) => {
-                if (!role) return;
-                if (user.status === "pending") setPicked((p) => ({ ...p, [user.id]: role }));
-                else change(user, { role });
-              }}
-              items={ROLES}
-              disabled={user.locked}
-            >
-              <SelectTrigger aria-label={`Role of ${user.name}`}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(ROLES).map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {!user.superadmin && (
+              <Select
+                value={user.status === "pending" ? (picked[user.id] ?? user.role) : user.role}
+                onValueChange={(role: Role | null) => {
+                  if (!role) return;
+                  if (user.status === "pending") setPicked((p) => ({ ...p, [user.id]: role }));
+                  else change(user, { role });
+                }}
+                items={ROLES}
+                disabled={user.roleLocked}
+              >
+                <SelectTrigger aria-label={`Role of ${user.name}`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(ROLES).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
 
             {!user.locked && (
               <div className="flex gap-2">

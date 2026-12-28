@@ -8,8 +8,8 @@ services:
       # Without sign-in, anyone who can reach Rig can use everything
       PREAMP_NO_AUTH: ${PREAMP_NO_AUTH:-1}
       PREAMP_ENCRYPTION_KEY: ${PREAMP_ENCRYPTION_KEY:-}
-      # Sign-in ids of the admins; see "Users" in README.md. Unset: everyone signed in is one.
-      PREAMP_ADMINS: ${PREAMP_ADMINS:-}
+      # Sign-in ids of the superadmins; see "Users" in README.md. Unset: everyone signed in is one.
+      PREAMP_SUPERADMINS: ${PREAMP_SUPERADMINS:-}
     volumes:
       - ${MUSIC_DIR:?set MUSIC_DIR to your music folder}:/music:ro
       - preamp-data:/data
