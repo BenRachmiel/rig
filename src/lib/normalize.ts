@@ -138,7 +138,7 @@ export function gainFromReplayGain(rg: ReplayGain | undefined): number | null {
 /** Download a whole track and measure its gain; for tracks with no ReplayGain and no stored value. */
 export async function measureGain(cacheKey: string, url: string, onDecoded?: (audio: AudioBuffer) => void): Promise<number> {
   // Shared with playback where it can be, so the track is not downloaded again
-  const buffer = await downloadTrack(url) ?? (await fetchAudio(url)).buffer;
+  const buffer = (await downloadTrack(url))?.buffer() ?? (await fetchAudio(url)).buffer;
   return computeGainFromBuffer(cacheKey, buffer, onDecoded);
 }
 

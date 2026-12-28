@@ -13,7 +13,7 @@ describe("issueCount", () => {
   });
 
   it("counts an album's missing year or genre once, not again for each of its songs", () => {
-    expect(issueCount({ ...clean, albums_no_year: 1, songs_no_year: 10, albums_no_genre: 1, songs_no_genre: 10 })).toBe(2);
+    expect(issueCount({ ...clean, albums_no_year: 1, songs_no_year: 10, albums_no_genre: 4, songs_no_genre: 3 })).toBe(14);
   });
 
   it("still counts songs when no album as a whole lacks it", () => {

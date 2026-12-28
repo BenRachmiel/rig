@@ -8,7 +8,7 @@ import { RIDGE_HEIGHT, RIDGE_ROWS, RIDGE_WIDTH, ridgePath } from "./ridge";
 /** Recorded rows passed per second. */
 const DRIFT_PER_S = 0.25;
 /** Slow movement needs no more than this. */
-const FRAME_MS = 50;
+const FRAME_MS = 100;
 
 const ROWS = Array.from({ length: RIDGE_ROWS }, (_, i) => i);
 
@@ -57,7 +57,7 @@ export function RidgeHero() {
         ref={ref}
         viewBox={`0 0 ${RIDGE_WIDTH} ${RIDGE_HEIGHT}`}
         preserveAspectRatio="none"
-        className="size-full text-foreground [mask-image:linear-gradient(black_70%,transparent)]"
+        className="size-full text-foreground"
         aria-hidden
       >
         {ROWS.map((row) => (
@@ -72,6 +72,8 @@ export function RidgeHero() {
           />
         ))}
       </svg>
+      {/* The front lines fade out. A gradient on top: a mask would be applied again at every frame */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[30%] bg-gradient-to-t from-background to-transparent" />
       <Link
         href="/reverb"
         aria-label="Open Reverb"

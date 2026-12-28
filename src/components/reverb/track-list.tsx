@@ -33,9 +33,9 @@ export const TrackList = memo(function TrackList({ songs, current, onSelect }: T
               i === current ? "text-foreground" : "text-foreground/60"
             }`}
           >
-            <span className="w-5 text-right text-xs tabular-nums opacity-60">{i + 1}</span>
+            <span className="w-5 text-right font-mono text-xs tabular-nums opacity-60">{i + 1}</span>
             <span className={`flex-1 truncate${i === current ? " font-medium" : ""}`}>{song.title}</span>
-            <span className="text-xs tabular-nums opacity-60">{formatTime(song.duration)}</span>
+            <span className="font-mono text-xs tabular-nums opacity-60">{formatTime(song.duration)}</span>
           </button>
         </li>
       ))}

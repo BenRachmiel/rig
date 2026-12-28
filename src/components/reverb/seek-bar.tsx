@@ -57,7 +57,7 @@ export function SeekBar({ progress, duration, buffered, loading, nextReady, peak
   const clock = "font-mono text-xs tabular-nums text-muted-foreground";
 
   return (
-    <div className={cn("w-64 sm:w-80 max-w-full", inline ? "flex items-center gap-3" : "flex flex-col gap-1", className)}>
+    <div className={cn("max-w-full", inline ? "flex items-center gap-3" : "flex flex-col gap-1", className)}>
       {inline && <span className={clock}>{formatTime(time)}</span>}
       <div ref={keepTouches} className={cn("group relative flex items-center rounded ring-ring/50 has-focus-visible:ring-3", inline ? "flex-1 h-8" : "w-full h-10")}>
         {peaks && !loading ? (

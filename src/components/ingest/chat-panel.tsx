@@ -45,7 +45,7 @@ export function ChatPanel({ view, onSend, onStop }: Props) {
   };
 
   return (
-    <section aria-label="Assistant" className="flex h-full min-h-0 flex-col rounded-xl border bg-card">
+    <section aria-label="Assistant" className="flex h-full min-h-0 flex-col border-y">
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
           ref={log}

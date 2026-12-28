@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { motion } from "motion/react";
-import { Disc3 } from "lucide-react";
 import { FadeImage } from "@/components/ui/fade-image";
 import { reverbApi } from "@/lib/reverb-api";
 import type { AlbumSummary } from "@/types/api";
+import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 
 export const ALBUM_GRID = "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-3 gap-y-5";
 
@@ -18,7 +18,7 @@ export function AlbumTile({ album }: { album: AlbumSummary }) {
         transition={{ type: "spring", stiffness: 400, damping: 28 }}
         className="relative aspect-square rounded-lg overflow-hidden border bg-muted group-hover:shadow-[0_12px_32px_-12px_oklch(var(--rv-fg-oklch)/0.15)]"
       >
-        <Disc3 className="absolute inset-0 m-auto size-8 text-muted-foreground/50" />
+        <CoverPlaceholder />
         {album.coverArt && (
           <FadeImage src={reverbApi.coverArtUrl(album.coverArt, 384)} loading="lazy" />
         )}

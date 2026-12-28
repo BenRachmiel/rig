@@ -7,7 +7,6 @@ import {
   Search,
   SkipForward,
   Save,
-  Image as ImageIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -29,6 +28,7 @@ import { isValidYear } from "@/lib/validate";
 import { fetchAllIssues } from "@/lib/fetch-all-issues";
 import { reportError } from "@/lib/report-error";
 import type { SongIssue, AlbumIssue } from "@/types/api";
+import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 
 type IssueKey =
   | "albums_missing_art"
@@ -635,8 +635,8 @@ export function IssueWizard({
 
               {!coverPreview && !mbCoverUrl && (
                 <div className="flex justify-center">
-                  <div className="h-48 w-48 rounded-lg border-2 border-dashed flex items-center justify-center text-muted-foreground">
-                    <ImageIcon className="h-12 w-12" />
+                  <div className="relative h-48 w-48 rounded-md border bg-muted">
+                    <CoverPlaceholder />
                   </div>
                 </div>
               )}

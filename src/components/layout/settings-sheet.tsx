@@ -9,8 +9,7 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { useSettingsStore, type Settings } from "@/stores/settings-store";
-import { useMediaQuery } from "@/hooks/use-media-query";
-import { DESKTOP_QUERY } from "@/components/reverb/synced-lyrics";
+import { DESKTOP_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useNavStore } from "@/stores/nav-store";
 
 const themes: { value: Settings["theme"]; label: string }[] = [

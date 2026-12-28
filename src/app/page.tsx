@@ -1,5 +1,5 @@
 import { RidgeHero } from "@/components/home/ridge-hero";
-import { FromADecade, JumpBackIn, RandomPicks, RecentlyAdded } from "@/components/home/shelves";
+import { FromADecade, JumpBackIn, RecentlyAdded } from "@/components/home/shelves";
 import { WeekLine } from "@/components/home/week-line";
 
 export default function Home() {
@@ -11,7 +11,6 @@ export default function Home() {
       <JumpBackIn />
       <FromADecade />
       <RecentlyAdded />
-      <RandomPicks />
     </div>
   );
 }

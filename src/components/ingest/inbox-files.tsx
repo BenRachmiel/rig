@@ -19,7 +19,7 @@ interface Props {
 export function InboxFiles(props: Props) {
   const [open, setOpen] = useState(false);
   return (
-    <section className="rounded-xl border p-4">
+    <section className="py-4">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex items-center gap-1 text-sm font-medium">
         <ChevronRight className={cn("size-4 transition-transform", open && "rotate-90")} />
         Files in the inbox

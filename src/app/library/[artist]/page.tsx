@@ -13,6 +13,7 @@ import { ArtistPhoto } from "@/components/library/artist-photo";
 import { FadeImage } from "@/components/ui/fade-image";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AlbumSummary, LibraryEntry } from "@/types/api";
+import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 
 const COVER_PX = 384;
 const PHOTO_PX = 384;
@@ -85,6 +86,7 @@ export default function ArtistPage({
             className="group flex flex-col gap-1.5 min-w-0"
           >
             <div className="aspect-square bg-muted relative overflow-hidden rounded-md border">
+              <CoverPlaceholder />
               <FadeImage
                 src={cover ? reverbApi.coverArtUrl(cover, COVER_PX) : libraryApi.coverDirUrl(album.path)}
                 alt={album.name}

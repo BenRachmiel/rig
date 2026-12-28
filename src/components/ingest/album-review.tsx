@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Check, ImageOff, Loader2, Upload } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Loader2, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,7 @@ import { AlbumFinder } from "./album-finder";
 import { TrackLyricsNote } from "@/components/library/track-lyrics-note";
 import { cn } from "@/lib/utils";
 import type { AlbumEdits, CoverOption, StagedAlbum, StagedTrack, TrackTags } from "@/lib/ingest/types";
+import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 
 interface Props {
   album: StagedAlbum;
@@ -27,7 +28,7 @@ export function AlbumReview({ album, disabled, onEdit, onPick, onUseFiles, onUpl
   const done = album.status === "imported";
   const locked = disabled || done;
   return (
-    <article aria-label={album.album} className={cn("@container flex flex-col gap-4 rounded-xl border bg-card p-4", done && "opacity-60")}>
+    <article aria-label={album.album} className={cn("@container flex flex-col gap-4 py-4", done && "opacity-60")}>
       <header className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-semibold">{album.album}</h2>
@@ -200,8 +201,8 @@ function CoverImage({ option }: { option: CoverOption }) {
   const [failed, setFailed] = useState(false);
   if (!option.url || failed) {
     return (
-      <span className="flex aspect-square w-full items-center justify-center rounded-md bg-muted">
-        <ImageOff className="size-5" aria-label={failed ? "Not available" : "No picture"} />
+      <span className="relative block aspect-square w-full rounded-md bg-muted">
+        <CoverPlaceholder aria-hidden={false} aria-label={failed ? "Not available" : "No picture"} />
       </span>
     );
   }

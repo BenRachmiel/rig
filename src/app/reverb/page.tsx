@@ -1,7 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useCallback, useRef } from "react";
-import { useSearchParams } from "next/navigation";
+import { useCallback } from "react";
 import { usePlayback } from "@/contexts/playback-context";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useAudioReactivity } from "@/hooks/use-audio-reactivity";
@@ -10,38 +9,9 @@ import { AlbumUI } from "@/components/reverb/album-ui";
 import { ViewToggle } from "@/components/reverb/stage";
 
 export default function ReverbPage() {
-  return (
-    <Suspense>
-      <ReverbPageInner />
-    </Suspense>
-  );
-}
-
-function ReverbPageInner() {
-  const searchParams = useSearchParams();
   const engine = usePlayback();
-  const { state, dispatch, commit, loadAlbum, retry } = useReverbSession();
+  const { state, dispatch, commit, retry } = useReverbSession();
   const reactivityRef = useAudioReactivity(engine.analyserNode, engine.isPlaying);
-  const lastDirectParamsRef = useRef<string>("");
-
-  // Direct album load from URL params (?artist=...&album=...)
-  useEffect(() => {
-    const artist = searchParams.get("artist");
-    const album = searchParams.get("album");
-    if (!artist || !album) return;
-
-    const trackParam = searchParams.get("track");
-    const startIndex = trackParam ? Math.max(0, parseInt(trackParam, 10) - 1) : 0;
-
-    // Deduplicate: skip if we already processed these exact params
-    const paramsKey = `${artist}\0${album}\0${trackParam ?? ""}`;
-    if (paramsKey === lastDirectParamsRef.current) return;
-    lastDirectParamsRef.current = paramsKey;
-
-    loadAlbum(artist, album, startIndex);
-    // Coming back to this entry must show the album where it is, not start it over
-    window.history.replaceState(null, "", "/reverb");
-  }, [searchParams, loadAlbum]);
 
   const handlePauseToggle = useCallback(() => {
     if (engine.isPlaying) engine.pause();

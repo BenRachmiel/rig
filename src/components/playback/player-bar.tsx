@@ -8,13 +8,15 @@ import { Captions, Heart, Maximize2, Pause, Play, SkipBack, SkipForward, X } fro
 import { usePlayback } from "@/contexts/playback-context";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useFavorite } from "@/hooks/use-favorite";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useWaveform } from "@/hooks/use-waveform";
 import { SeekBar } from "@/components/reverb/seek-bar";
 import { SyncedLyrics } from "@/components/reverb/synced-lyrics";
 import { FadeImage } from "@/components/ui/fade-image";
 import { reverbApi } from "@/lib/reverb-api";
 import { cn } from "@/lib/utils";
+import type { SongID3 } from "@/types/api";
+import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 
 const ART_PX = 128;
 const BUTTON = "size-11 shrink-0 rounded-full flex items-center justify-center hover:bg-accent transition-colors";
@@ -22,24 +24,32 @@ const BUTTON = "size-11 shrink-0 rounded-full flex items-center justify-center h
 /** The album that is on, docked under every page but Reverb, which is the full player. */
 export function PlayerBar() {
   const pathname = usePathname();
+  const { song } = usePlayback();
+  const [lyrics, setLyrics] = useState(false);
+  // Outside the bar, so that it is still drawn, with the last song, while it leaves
+  return (
+    <AnimatePresence>
+      {!pathname.startsWith("/reverb") && song && <Bar key="player" song={song} lyrics={lyrics} setLyrics={setLyrics} />}
+    </AnimatePresence>
+  );
+}
+
+function Bar({ song, lyrics, setLyrics }: { song: SongID3; lyrics: boolean; setLyrics: (on: boolean) => void }) {
   const engine = usePlayback();
   const { state, dispatch, end } = useReverbSession();
-  const isMobile = useMediaQuery("(max-width: 860px)");
-  const [lyrics, setLyrics] = useState(false);
-  const { song, isPlaying } = engine;
+  const isMobile = useMediaQuery(PHONE_QUERY);
+  const { isPlaying } = engine;
   const seekLine = useWaveform(song, engine.buffered);
   const [starred, toggleStar] = useFavorite(song, state.annotations, (songId, change) =>
     dispatch({ type: "ANNOTATE", songId, change }),
   );
 
-  const show = !pathname.startsWith("/reverb") && !!song;
   const loading = engine.isBuffering || engine.isStalled;
-
-  if (!song) return null;
 
   const art = (
     <Link href="/reverb" className={cn("flex items-center gap-3 min-w-0", isMobile ? "flex-1" : "w-44 lg:w-64 shrink-0")}>
       <div className="relative size-10 min-[861px]:size-14 rounded-md shrink-0 overflow-hidden bg-muted">
+        <CoverPlaceholder />
         {song.coverArt && <FadeImage key={song.coverArt} src={reverbApi.coverArtUrl(song.coverArt, ART_PX)} alt="" />}
       </div>
       <div className="min-w-0">
@@ -70,7 +80,7 @@ export function PlayerBar() {
   const seek = (
     <SeekBar
       inline
-      className="flex-1 min-w-0 w-auto sm:w-auto"
+      className="flex-1 min-w-0"
       progress={engine.progress}
       duration={song.duration}
       buffered={seekLine.buffered}
@@ -87,8 +97,6 @@ export function PlayerBar() {
   );
 
   return (
-    <AnimatePresence>
-      {show && (
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
@@ -132,7 +140,5 @@ export function PlayerBar() {
             </div>
           )}
         </motion.div>
-      )}
-    </AnimatePresence>
   );
 }
