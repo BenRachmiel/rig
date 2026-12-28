@@ -6,6 +6,7 @@ import { useAudioEngine } from "./use-audio-engine";
 import { computeGainFromBuffer, fetchAudioBuffer, getStoredGain, measureGain } from "@/lib/normalize";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWaveforms } from "@/lib/waveform";
+import { samplesPromised } from "@/lib/track-analyser";
 import type { Clip } from "@/app/reverb/reducer";
 import type { SongID3 } from "@/types/api";
 
@@ -173,6 +174,17 @@ describe("useAudioEngine streaming", () => {
     stop();
     expect(measureGain).toHaveBeenCalled();
     expect(shown).not.toContain("pending");
+  });
+
+  it("promises the visualiser its samples for as long as the measuring takes", async () => {
+    let finishMeasure!: (g: number) => void;
+    vi.mocked(measureGain).mockImplementationOnce(() => new Promise((r) => { finishMeasure = r; }));
+    await act(async () => { engine.playAlbum([{ ...songs[0], duration: 200 }], 0); });
+    await finishLoading();
+    expect(samplesPromised("/api/reverb/stream?id=1")).toBe(true);
+    finishMeasure(2);
+    await settle();
+    expect(samplesPromised("/api/reverb/stream?id=1")).toBe(false);
   });
 
   it("drops a measurement that lands after the track changed", async () => {

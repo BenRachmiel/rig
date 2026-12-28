@@ -30,6 +30,14 @@ describe("downloadTrack", () => {
     expect(seen).toEqual([0.4, 0.8, 1]);
   });
 
+  it("hands over the file from its start as far as it has come", async () => {
+    vi.stubGlobal("fetch", inPieces("abcde"));
+    vi.stubGlobal("navigator", chromium);
+    const seen: string[] = [];
+    await downloadTrack("/s", { onProgress: (_, soFar) => seen.push(new TextDecoder().decode(soFar())) });
+    expect(seen).toEqual(["ab", "abcd", "abcde"]);
+  });
+
   it("stops between pieces when given up", async () => {
     const fetch = inPieces("abcde");
     vi.stubGlobal("fetch", fetch);
@@ -62,13 +70,15 @@ describe("downloadTrack", () => {
     expect(answer.bodyUsed).toBe(true);
   });
 
-  it("is one download and one buffer for everybody asking at once", async () => {
+  it("is one download for everybody asking at once, each with a buffer to decode", async () => {
     const fetch = inPieces("abcde");
     vi.stubGlobal("fetch", fetch);
     vi.stubGlobal("navigator", chromium);
     const [a, b] = await Promise.all([downloadTrack("/s"), downloadTrack("/s")]);
     expect(fetch).toHaveBeenCalledTimes(3);
-    expect(a!.buffer()).toBe(b!.buffer());
+    const first = a!.buffer();
+    first.transfer();
+    expect(new TextDecoder().decode(b!.buffer())).toBe("abcde");
   });
 
   it("goes on while anybody still wants it", async () => {

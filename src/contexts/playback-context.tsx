@@ -6,6 +6,7 @@ import { bufferTrack } from "@/lib/waveform";
 import { usePlaybackStore } from "@/stores/playback-store";
 import type { Clip } from "@/app/reverb/reducer";
 import type { SongID3 } from "@/types/api";
+import type { Scope } from "@/lib/track-analyser";
 
 const noopCallbacks: AudioEngineCallbacks = {
   onClipEnd: () => {},
@@ -35,7 +36,7 @@ export interface PlaybackContextValue {
   progress: number;
   position: number;
   albumTrackIndex: number;
-  analyserNode: AnalyserNode | null;
+  analyserNode: Scope | null;
   normalizationEnabled: boolean;
   setNormalizationEnabled: (enabled: boolean) => void;
   setCallbacks: (cb: AudioEngineCallbacks) => void;

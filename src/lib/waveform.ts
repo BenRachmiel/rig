@@ -2,12 +2,11 @@ import { create } from "zustand";
 import { DESKTOP_QUERY } from "@/hooks/use-media-query";
 import { decodeAudio, getStoredPeaks, storePeaks } from "@/lib/normalize";
 import { reverbApi } from "@/lib/reverb-api";
+import { keepSamples, SAMPLE_RATE, samplesPromised } from "@/lib/track-analyser";
 import { downloadTrack } from "@/lib/track-download";
 import type { SongID3 } from "@/types/api";
 
 export const BARS = 96;
-/** Low, to keep the decoded track small: only the outline is wanted. */
-const PEAK_RATE = 8000;
 /** Longer than this (a DJ mix) is too much to decode, the sooner on a phone; the line stays. */
 export const maxWaveformSeconds = () => (globalThis.matchMedia?.(DESKTOP_QUERY).matches === false ? 10 : 20) * 60;
 
@@ -77,8 +76,8 @@ export const useDownload = create<{ id?: string; fraction: number }>(() => ({ fr
 let download: AbortController | undefined;
 
 /**
- * Download the track that is on to its end, then draw its outline from those bytes. The next track
- * (or none) gives up the last one.
+ * Download the track that is on to its end, decoding what is here for the visualiser on the way, and
+ * the whole of it for that and the outline. The next track (or none) gives up the last one.
  */
 export function bufferTrack(song: SongID3 | null): void {
   const id = song?.id;
@@ -91,13 +90,34 @@ export function bufferTrack(song: SongID3 | null): void {
 
   download = new AbortController();
   const { signal } = download;
-  const track = downloadTrack(reverbApi.streamUrl(song.id), {
+  const url = reverbApi.streamUrl(song.id);
+  const tooLong = song.duration > maxWaveformSeconds();
+  // The share of the file last decoded, so that it is read again only when there is twice as much
+  let read = 0;
+  let reading = false;
+  const track = downloadTrack(url, {
     signal,
-    onProgress: (fraction) => { if (!signal.aborted) useDownload.setState({ fraction }); },
+    onProgress: (fraction, soFar) => {
+      if (signal.aborted) return;
+      useDownload.setState({ fraction });
+      if (tooLong || reading || fraction === 1 || fraction < read * 2) return;
+      read = fraction;
+      reading = true;
+      decodeAudio(soFar(), SAMPLE_RATE, (audio) => { if (!signal.aborted) keepSamples(url, audio); })
+        // A start that is all tags and artwork holds no audio yet; a longer one is tried
+        .catch((e) => console.warn("start of track not decoded", e))
+        .finally(() => { reading = false; });
+    },
   });
   track.then((downloaded) => {
-    if (!downloaded || signal.aborted || song.duration > maxWaveformSeconds()) return;
-    return providePeaks(song.id, () => decodeAudio(downloaded.buffer(), PEAK_RATE, computePeaks));
+    // Measuring its loudness decodes the whole track, for the visualiser and the outline too
+    if (!downloaded || signal.aborted || tooLong || samplesPromised(url)) return;
+    let peaks: Uint8Array;
+    const decoded = decodeAudio(downloaded.buffer(), SAMPLE_RATE, (audio) => {
+      keepSamples(url, audio);
+      peaks = computePeaks(audio);
+    });
+    return Promise.all([decoded, providePeaks(song.id, () => decoded.then(() => peaks))]);
   }).catch((e) => {
     if (!signal.aborted) console.warn("track not downloaded ahead", e);
   });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useEffect } from "react";
+import type { Scope } from "@/lib/track-analyser";
 
 const POINTS_PER_ROW = 200;
 const CAPTURE_INTERVAL_MS = 100;
@@ -65,7 +66,7 @@ const FADE_DURATION_MS = 1500;
 const QUICK_FADE_MS = 300;
 
 interface OscilloscopeProps {
-  analyserNode: AnalyserNode | null;
+  analyserNode: Scope | null;
   isPlaying: boolean;
   generation?: number;
   /** Change generation without the long fade. */

@@ -10,6 +10,7 @@ import { releaseBlobSrc } from "@/lib/blob-src";
 import { createListenTracker } from "@/lib/listen-tracker";
 import { queueScrobble, flushScrobbles } from "@/lib/scrobble-queue";
 import { clearPositionState, updatePositionState, useMediaSession, type NowPlaying } from "@/hooks/use-media-session";
+import { createTrackAnalyser, keepSamples, promiseSamples, type Scope } from "@/lib/track-analyser";
 import { computePeaks, maxWaveformSeconds, providePeaks } from "@/lib/waveform";
 import { computeGainFromBuffer, fetchAudioBuffer, gainFromReplayGain, getStoredGain, measureGain, normCacheKey } from "@/lib/normalize";
 
@@ -168,7 +169,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   const [progress, setProgress] = useState(0);
   const [position, setPosition] = useState(0);
   const [albumTrackIndex, setAlbumTrackIndex] = useState(0);
-  const [analyserNode, setAnalyserNode] = useState<AnalyserNode | null>(null);
+  const [analyserNode, setAnalyserNode] = useState<Scope | null>(null);
   const [isBuffering, setIsBuffering] = useState(false);
   const [isNormalizing, setIsNormalizing] = useState(false);
   /** Playback ran dry mid-track and is waiting on the network. */
@@ -364,7 +365,9 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
     audioCtxRef.current = ctx;
     analyserRef.current = analyser;
-    setAnalyserNode(analyser);
+    const paths = [[audioA, normGainA, gainA], [audioB, normGainB, gainB]] as const;
+    setAnalyserNode(createTrackAnalyser(ctx, analyser, () => paths.flatMap(([el, norm, fade]) =>
+      el.current ? [{ el: el.current, level: norm.gain.value * fade.gain.value }] : [])));
   }, []);
 
   const getActive = useCallback(
@@ -467,15 +470,18 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     (el: HTMLAudioElement, song: SongID3, streamUrl: string, gen: number) => {
       const outlined = song.duration <= maxWaveformSeconds();
       let peaks: Uint8Array | undefined;
+      const release = outlined ? promiseSamples(streamUrl) : undefined;
       const measured = measureGain(normCacheKey(song.id, false), streamUrl, (audio) => {
-        if (outlined) peaks = computePeaks(audio);
+        if (!outlined) return;
+        keepSamples(streamUrl, audio);
+        peaks = computePeaks(audio);
       });
-      // The one download and decode serves the waveform too
+      // The one download and decode serves the waveform and the visualiser too
       if (outlined) providePeaks(song.id, () => measured.then(() => {
         if (!peaks) throw new Error("no audio decoded");
         return peaks;
       }));
-      measured.then((gain) => {
+      measured.finally(release).then((gain) => {
         const ctx = audioCtxRef.current;
         const node = el === audioA.current ? normGainARef.current : normGainBRef.current;
         if (!ctx || !node || loadGenRef.current !== gen || !normalizationRef.current) return;
@@ -527,7 +533,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
           setIsBuffering(false);
 
           setIsNormalizing(true);
-          const measured = await computeGainFromBuffer(normKey, buffer);
+          const measured = await computeGainFromBuffer(normKey, buffer, (audio) => keepSamples(blobUrl, audio));
           if (loadGenRef.current !== gen) { URL.revokeObjectURL(blobUrl); return "stale"; }
           setIsNormalizing(false);
           if (normGainNode && normalizationRef.current) normGainNode.gain.value = measured;

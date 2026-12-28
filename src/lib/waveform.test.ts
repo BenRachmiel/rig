@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { bufferTrack, computePeaks, maxWaveformSeconds, providePeaks, useDownload, useWaveforms } from "./waveform";
 import { decodeAudio } from "./normalize";
+import { promiseSamples } from "./track-analyser";
 import type { SongID3 } from "@/types/api";
 
 const audio = (...channels: number[][]) => ({
@@ -127,6 +128,53 @@ describe("bufferTrack", () => {
     expect(maxWaveformSeconds()).toBe(10 * 60);
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
     expect(maxWaveformSeconds()).toBe(20 * 60);
+  });
+
+  /** A track of eight one-byte pieces, and the lengths of what gets decoded of it. */
+  function eightPieces(decode = async () => audio([1])) {
+    browser().mockImplementation(async (_url, init) => {
+      const at = Number(/\d+/.exec(new Headers(init.headers).get("range")!)![0]);
+      await new Promise((r) => setTimeout(r, 1));
+      return new Response("x", { status: 206, headers: { "x-rig-piece": "1", "content-range": `bytes ${at}-${at}/8` } });
+    });
+    const decoded: number[] = [];
+    vi.stubGlobal("OfflineAudioContext", class {
+      decodeAudioData = (buffer: ArrayBuffer) => { decoded.push(buffer.byteLength); return decode(); };
+    });
+    return decoded;
+  }
+
+  it("decodes what is here at the first piece, at each doubling, and at the end", async () => {
+    const decoded = eightPieces();
+    bufferTrack(song("a"));
+    await vi.waitFor(() => expect(useWaveforms.getState().a).toBeInstanceOf(Uint8Array));
+    expect(decoded).toEqual([1, 2, 4, 8]);
+  });
+
+  it("carries on past a start that cannot be decoded", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let calls = 0;
+    const decoded = eightPieces(async () => { if (!calls++) throw new Error("only artwork"); return audio([1]); });
+    bufferTrack(song("a"));
+    await vi.waitFor(() => expect(useWaveforms.getState().a).toBeInstanceOf(Uint8Array));
+    expect(decoded).toEqual([1, 2, 4, 8]);
+  });
+
+  it("leaves the whole track to whoever has promised its samples", async () => {
+    const decoded = eightPieces();
+    const release = promiseSamples("/api/reverb/stream?id=a");
+    bufferTrack(song("a"));
+    await vi.waitFor(() => expect(useDownload.getState().fraction).toBe(1));
+    await new Promise((r) => setTimeout(r, 5));
+    release();
+    expect(decoded).toEqual([1, 2, 4]);
+  });
+
+  it("decodes nothing of a long mix", async () => {
+    const decoded = eightPieces();
+    bufferTrack({ id: "a", duration: 3600 } as SongID3);
+    await vi.waitFor(() => expect(useDownload.getState().fraction).toBe(1));
+    expect(decoded).toEqual([]);
   });
 
   it("draws the outline once the last piece is in", async () => {

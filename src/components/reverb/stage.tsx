@@ -6,12 +6,13 @@ import { Oscilloscope } from "./waveform";
 import { FadeImage } from "@/components/ui/fade-image";
 import { reverbApi } from "@/lib/reverb-api";
 import { REVERB_VIEWS, useSettingsStore, type ReverbView } from "@/stores/settings-store";
+import type { Scope } from "@/lib/track-analyser";
 
 const ART_SIZE = 768;
 const VIEW_ICONS = { scope: AudioWaveform, art: Disc3, both: Layers } as const;
 
 interface StageProps {
-  analyserNode: AnalyserNode | null;
+  analyserNode: Scope | null;
   isPlaying: boolean;
   generation?: number;
   /** The listener asked for this generation. */
