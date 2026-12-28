@@ -10,7 +10,7 @@ const LYRICS: Record<TrackLyrics["state"], string> = {
 export function TrackLyricsNote({ lyrics }: { lyrics: TrackLyrics | null }) {
   const label = lyrics ? LYRICS[lyrics.state] : "Lyrics not looked up yet";
   const gap = lyrics && lyrics.state !== "synced" && lyrics.state !== "instrumental";
-  const tone = cn("text-xs", gap ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground");
+  const tone = cn("text-xs", gap ? "text-foreground" : "text-muted-foreground");
   if (!lyrics?.text) return <p className={tone}>{label}{(lyrics?.state === "synced" || lyrics?.state === "plain") && " already in the file"}</p>;
   return (
     <details className={tone}>

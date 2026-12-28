@@ -75,7 +75,7 @@ export default function CredentialsPage() {
   const revoking = credentials.find((c) => c.id === revokeId);
 
   return (
-    <div className="max-w-4xl mx-auto px-6 py-6">
+    <div className="page">
       {admin && (
         <section className="mb-8">
           <h1 className="text-xl font-semibold tracking-tight">Users</h1>

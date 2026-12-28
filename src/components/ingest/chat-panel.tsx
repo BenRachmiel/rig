@@ -143,7 +143,7 @@ function Entry({ entry, held, onOpen }: { entry: TranscriptEntry; held: boolean;
           <pre className="whitespace-pre-wrap break-words font-mono">{entry.output}</pre>
         </Fold>
       )}
-      {entry.rejected && <p className="text-xs text-amber-600 dark:text-amber-400">Rejected, so this did not happen:</p>}
+      {entry.rejected && <p className="text-xs font-medium">Rejected, so this did not happen:</p>}
       {entry.text && <Markdown text={entry.text} className={cn("text-sm", entry.rejected && "opacity-60")} />}
     </div>
   );

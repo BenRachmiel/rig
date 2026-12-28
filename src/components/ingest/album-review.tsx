@@ -52,7 +52,7 @@ export function AlbumReview({ album, disabled, onEdit, onPick, onUseFiles, onUpl
 
       {album.error && <p role="alert" className="text-sm text-destructive">Not imported: {album.error}</p>}
       <Notes items={album.problems} className="text-destructive" />
-      <Notes items={album.warnings} className="text-amber-600 dark:text-amber-400" />
+      <Notes items={album.warnings} className="text-foreground" />
       {!done && album.changes.length > 0 && (
         <div className="rounded-lg bg-muted px-3 py-2 text-sm">
           <p className="text-xs font-medium text-muted-foreground">Just changed</p>

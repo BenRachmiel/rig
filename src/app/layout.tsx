@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Rig",
+  title: { default: "Rig", template: "%s · Rig" },
   description: "Music library management",
   appleWebApp: {
     capable: true,
@@ -52,7 +52,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="h-full flex">
+      <body className="h-full flex flex-col max-[861px]:pb-14">
         <AppShell>{children}</AppShell>
       </body>
     </html>

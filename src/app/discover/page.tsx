@@ -146,7 +146,7 @@ export default function DiscoverPage() {
   const clusterLabels = { [WHOLE_LIBRARY]: "Whole library", ...Object.fromEntries(Object.keys(clusters).map((n) => [n, n])) };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-4 md:px-6 md:py-6 flex flex-col gap-4">
+    <div className="page flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
         <div>
           <h1 className="text-lg font-semibold">Discover</h1>

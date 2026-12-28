@@ -1,28 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { formatCount, gradientFor, hourBars, hueOf, initialOf, topGenres } from "./wrapped-helpers";
+import { formatCount, hourBars, initialOf, topGenres } from "./wrapped-helpers";
 
 describe("formatCount", () => {
   it.each([[0, "0"], [999, "999"], [12480, "12,480"], [1234567, "1,234,567"], [41.6, "42"]])("%s -> %s", (n, text) => {
     expect(formatCount(n)).toBe(text);
-  });
-});
-
-describe("hueOf / gradientFor", () => {
-  it("is stable for a name and within the colour wheel", () => {
-    expect(hueOf("Weyes Blood")).toBe(hueOf("Weyes Blood"));
-    for (const name of ["", "A", "Sigur Rós", "山下達郎", "x".repeat(500)]) {
-      expect(hueOf(name)).toBeGreaterThanOrEqual(0);
-      expect(hueOf(name)).toBeLessThan(360);
-    }
-  });
-
-  it("gives different names different looks (most of the time)", () => {
-    const hues = new Set(["AIR", "Fleet Foxes", "MF DOOM", "Swans", "The Cure", "Yes"].map(hueOf));
-    expect(hues.size).toBeGreaterThan(4);
-  });
-
-  it("builds a CSS gradient from the hue", () => {
-    expect(gradientFor("AIR")).toMatch(/^linear-gradient\(135deg, oklch\(0\.62 0\.19 \d+\), oklch\(0\.38 0\.15 \d+\)\)$/);
   });
 });
 

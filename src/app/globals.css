@@ -68,12 +68,12 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  /* Vivid, evenly spaced hues: violet, sky, mint, amber, coral */
-  --chart-1: oklch(0.58 0.22 305);
-  --chart-2: oklch(0.62 0.16 225);
-  --chart-3: oklch(0.66 0.18 150);
-  --chart-4: oklch(0.72 0.17 70);
-  --chart-5: oklch(0.62 0.22 15);
+  /* Monochrome, strongest first: colour is left to covers and photos */
+  --chart-1: oklch(0.25 0 0);
+  --chart-2: oklch(0.45 0 0);
+  --chart-3: oklch(0.6 0 0);
+  --chart-4: oklch(0.72 0 0);
+  --chart-5: oklch(0.82 0 0);
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
@@ -104,14 +104,14 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.74 0.2 305);
-  --chart-2: oklch(0.78 0.15 215);
-  --chart-3: oklch(0.82 0.19 150);
-  --chart-4: oklch(0.84 0.17 85);
-  --chart-5: oklch(0.72 0.22 15);
+  --chart-1: oklch(0.92 0 0);
+  --chart-2: oklch(0.72 0 0);
+  --chart-3: oklch(0.58 0 0);
+  --chart-4: oklch(0.46 0 0);
+  --chart-5: oklch(0.36 0 0);
   --sidebar: oklch(0 0 0);
   --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary: oklch(0.922 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.14 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
@@ -141,6 +141,11 @@
     @apply font-sans;
     background: var(--background);
   }
+}
+
+/* The one width every browsing page shares */
+@utility page {
+  @apply w-full max-w-6xl mx-auto px-4 py-4 md:px-6 md:py-6;
 }
 
 @utility scrollbar-none {

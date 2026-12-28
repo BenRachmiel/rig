@@ -46,7 +46,7 @@ describe("WrappedHero", () => {
 
   it("gives artwork a generated placeholder and points covers at the cover endpoint", () => {
     const out = html(stats);
-    expect(out).toContain("linear-gradient(135deg, oklch(");
+    expect(out).toContain("bg-neutral-800");
     expect(out).toContain("/getCoverArt?id=");
   });
 
