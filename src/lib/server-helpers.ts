@@ -1,9 +1,9 @@
 import { PREAMP_ADMIN_URL } from "@/lib/env";
-import { userOf } from "@/lib/identity";
+import { preampHeaders } from "@/lib/identity";
 import { headers as getHeaders } from "next/headers";
 
 export async function remoteUserHeader(): Promise<Record<string, string>> {
-  return { "remote-user": userOf(await getHeaders()) };
+  return preampHeaders(await getHeaders());
 }
 
 /** `user` is for work that outlives its request, where the header can no longer be read. */

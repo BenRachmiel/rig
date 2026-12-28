@@ -10,7 +10,7 @@ import { ReviewDialog } from "@/components/discover/review-dialog";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useIsAdmin } from "@/hooks/use-is-admin";
+import { useIsAdmin } from "@/hooks/use-me";
 import { discoverApi, type Clusters, type RefreshState } from "@/lib/discover-api";
 import type { Recommendation, Recommendations } from "@/lib/discover/recommend";
 import { cn } from "@/lib/utils";

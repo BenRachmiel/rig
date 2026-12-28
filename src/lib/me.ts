@@ -1,10 +1,6 @@
 /** The signed-in user. For the browser. */
 import { readJson } from "@/lib/read-json";
-
-export interface Me {
-  username: string;
-  admin: boolean;
-}
+import type { Me } from "@/types/api";
 
 const KEY = "rig-me";
 let request: Promise<Me> | null = null;

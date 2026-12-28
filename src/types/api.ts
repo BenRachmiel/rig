@@ -1,4 +1,25 @@
 // Preamp types
+export type UserStatus = "pending" | "active" | "disabled";
+export type Role = "admin" | "listener";
+
+/** The signed-in user. */
+export interface Me {
+  username: string;
+  status: UserStatus;
+  admin: boolean;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  status: UserStatus;
+  role: Role;
+  createdAt: string;
+  /** Yourself, or an admin by preamp's configuration: not to be changed here. */
+  locked: boolean;
+}
+
 export interface Credential {
   id: string;
   username: string;
@@ -7,6 +28,10 @@ export interface Credential {
   created_at: string;
   expires_at: string;
   expired: boolean;
+  /** Its plays are not recorded. */
+  no_history: boolean;
+  /** It cannot change stars, ratings or playlists. */
+  read_only: boolean;
   secret?: string;
 }
 

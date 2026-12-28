@@ -1,9 +1,9 @@
 import { PREAMP_ADMIN_URL } from "@/lib/env";
-import { userOf } from "@/lib/identity";
+import { preampHeaders } from "@/lib/identity";
 import { headers as getHeaders } from "next/headers";
 import { fetchUpstream, readLimited, upstreamPath } from "@/lib/upstream";
 
-const RESOURCES = new Set(["whoami", "credentials", "stats", "listening", "scan", "issues"]);
+const RESOURCES = new Set(["whoami", "credentials", "stats", "listening", "scan", "issues", "users"]);
 
 async function proxy(
   request: Request,
@@ -16,11 +16,9 @@ async function proxy(
   const target = `${PREAMP_ADMIN_URL}/admin/${safePath}${url.search}`;
 
   const incomingHeaders = await getHeaders();
-  const headers = new Headers();
+  // preamp takes our word for who this is, and applies their role
+  const headers = new Headers(preampHeaders(incomingHeaders));
   headers.set("content-type", request.headers.get("content-type") ?? "application/json");
-
-  // preamp files credentials and listening under this name
-  headers.set("remote-user", userOf(incomingHeaders));
 
   const init: RequestInit = {
     method: request.method,

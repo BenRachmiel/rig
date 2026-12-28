@@ -10,7 +10,7 @@ const get = (path: string) =>
 
 describe("preamp admin proxy", () => {
   // Every admin resource the UI calls; one missing here breaks its page
-  it.each(["whoami", "credentials", "stats", "scan", "issues", "listening"])("forwards %s", async (resource) => {
+  it.each(["whoami", "credentials", "stats", "scan", "issues", "listening", "users"])("forwards %s", async (resource) => {
     const upstream = vi.fn().mockResolvedValue(new Response("{}"));
     vi.stubGlobal("fetch", upstream);
     expect((await get(resource)).status).toBe(200);
