@@ -1,3 +1,4 @@
+import { SAMPLE_RATE } from "@/lib/track-analyser";
 import { downloadTrack } from "@/lib/track-download";
 import type { ReplayGain } from "@/types/api";
 
@@ -72,14 +73,27 @@ export const storePeaks = (songId: string, peaks: Uint8Array) => writeEntry({ so
 
 let decoding: Promise<unknown> = Promise.resolve();
 
-/** Decoded PCM, at most one track at a time: a few minutes of it is tens of megabytes. */
-export function decodeAudio<T>(buffer: ArrayBuffer, sampleRate: number, use: (audio: AudioBuffer) => T): Promise<T> {
-  const run = decoding.then(async () => use(await new OfflineAudioContext(1, 1, sampleRate).decodeAudioData(buffer)));
+/**
+ * Decoded PCM, at most one track at a time: a few minutes of it is tens of megabytes.
+ * `check` throws when the track is no longer wanted, before it is decoded or used.
+ */
+export function decodeAudio<T>(
+  buffer: ArrayBuffer,
+  sampleRate: number,
+  use: (audio: AudioBuffer) => T,
+  check?: () => void,
+): Promise<T> {
+  const run = decoding.then(async () => {
+    check?.();
+    const audio = await new OfflineAudioContext(1, 1, sampleRate).decodeAudioData(buffer);
+    check?.();
+    return use(audio);
+  });
   decoding = run.catch(() => {});
   return run;
 }
 
-function rmsOf(audio: AudioBuffer): number {
+export function rmsOf(audio: AudioBuffer): number {
   let sumSq = 0;
   let totalSamples = 0;
   for (let ch = 0; ch < audio.numberOfChannels; ch++) {
@@ -92,24 +106,13 @@ function rmsOf(audio: AudioBuffer): number {
   return Math.sqrt(sumSq / totalSamples);
 }
 
-/**
- * Compute normalization gain from an ArrayBuffer of audio data.
- * Decodes to PCM and measures RMS. Stores result in IndexedDB.
- * `onDecoded` sees the PCM before it is dropped, so that nothing decodes it twice.
- */
-export async function computeGainFromBuffer(
-  cacheKey: string,
-  buffer: ArrayBuffer,
-  onDecoded?: (audio: AudioBuffer) => void,
-): Promise<number> {
+/** The stored gain, else the one for the loudness `measure` finds, which is stored. */
+async function gainFromRms(cacheKey: string, measure: () => Promise<number>): Promise<number> {
   const existing = await getStoredGain(cacheKey);
   if (existing !== null) return existing;
 
   try {
-    const rms = await decodeAudio(buffer, 44100, (audio) => {
-      onDecoded?.(audio);
-      return rmsOf(audio);
-    });
+    const rms = await measure();
     if (rms < 0.0001) {
       await storeGain(cacheKey, 1);
       return 1;
@@ -125,6 +128,22 @@ export async function computeGainFromBuffer(
 }
 
 /**
+ * Compute normalization gain from an ArrayBuffer of audio data.
+ * `onDecoded` sees the PCM before it is dropped, so that nothing decodes it twice.
+ */
+export function computeGainFromBuffer(
+  cacheKey: string,
+  buffer: ArrayBuffer,
+  onDecoded?: (audio: AudioBuffer) => void,
+  check?: () => void,
+): Promise<number> {
+  return gainFromRms(cacheKey, () => decodeAudio(buffer, SAMPLE_RATE, (audio) => {
+    onDecoded?.(audio);
+    return rmsOf(audio);
+  }, check));
+}
+
+/**
  * Linear gain from a song's ReplayGain track values, or null when it has none.
  * Limited by the peak so normalization never pushes the track into clipping.
  */
@@ -136,10 +155,18 @@ export function gainFromReplayGain(rg: ReplayGain | undefined): number | null {
 }
 
 /** Download a whole track and measure its gain; for tracks with no ReplayGain and no stored value. */
-export async function measureGain(cacheKey: string, url: string, onDecoded?: (audio: AudioBuffer) => void): Promise<number> {
+export async function measureGain(
+  cacheKey: string,
+  url: string,
+  measure: (buffer: () => ArrayBuffer) => Promise<number>,
+): Promise<number> {
   // Shared with playback where it can be, so the track is not downloaded again
-  const buffer = (await downloadTrack(url))?.buffer() ?? (await fetchAudio(url)).buffer;
-  return computeGainFromBuffer(cacheKey, buffer, onDecoded);
+  let buffer = (await downloadTrack(url))?.buffer;
+  if (!buffer) {
+    const fetched = (await fetchAudio(url)).buffer;
+    buffer = () => fetched;
+  }
+  return gainFromRms(cacheKey, () => measure(buffer));
 }
 
 /** Cache key for normalization: clip segments get a separate key from full songs. */

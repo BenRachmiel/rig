@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createTrackAnalyser, keepSamples, promiseSamples, samplesPromised, type Voice } from "./track-analyser";
+import { createTrackAnalyser, keepSamples, samplesWanted, type Voice } from "./track-analyser";
 
 const RATE = 32000;
 const audio = (seconds: number, sample: (i: number) => number, rate = RATE, channels = 1) => {
@@ -58,6 +58,26 @@ describe("createTrackAnalyser", () => {
     const { ctx, time } = setup({ el: element("a", 1.1), level: 1 });
     ctx.outputLatency = 0.2;
     expect(time()[2047]).toBe(192);
+  });
+
+  it.each([
+    // 1.05 s in: counting both would still be in the half before
+    ["the output latency alone, which counts the buffer already", 0.2, 0.1, 64],
+    ["the base latency where there is no other", undefined, 0.3, 192],
+  ])("allows for %s", (_, outputLatency, baseLatency, heard) => {
+    keepSamples("a", audio(2, (i) => (i < RATE ? 0.5 : -0.5)));
+    const { ctx, time } = setup({ el: element("a", 1.25), level: 1 });
+    Object.assign(ctx, { outputLatency, baseLatency });
+    expect(time()[2047]).toBe(heard);
+  });
+
+  it("wants the samples of what it reads, for as long as it goes on reading", () => {
+    const { time } = setup({ el: element("read"), level: 1 }, { el: element("still", 1, { paused: true }), level: 1 });
+    expect(samplesWanted("read")).toBe(false);
+    time();
+    expect([samplesWanted("read"), samplesWanted("still")]).toEqual([true, false]);
+    now = 2000;
+    expect(samplesWanted("read")).toBe(false);
   });
 
   it("is silent before the start of the track", () => {
@@ -132,12 +152,5 @@ describe("keepSamples", () => {
   it("holds only the last two tracks", () => {
     for (const src of ["a", "b", "c"]) keepSamples(src, level(0.5));
     expect(["a", "b", "c"].map(sounding)).toEqual([7, 192, 192]);
-  });
-
-  it("knows what is promised until released", () => {
-    const release = promiseSamples("a");
-    expect(samplesPromised("a")).toBe(true);
-    release();
-    expect(samplesPromised("a")).toBe(false);
   });
 });

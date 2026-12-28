@@ -9,6 +9,8 @@ export const SAMPLE_RATE = 32000;
 const KEPT = 2;
 /** A level below this is not heard. */
 const SILENT = 0.01;
+/** How long after a read what sounded then is still worth decoding: frames stop with the screen off. */
+const WANTED_MS = 1000;
 /** The player's position moves in steps, so it is counted on between them and set right this gently. */
 const CATCH_UP = 0.05;
 /** Further out than this is a seek or a stall, not a step. */
@@ -18,15 +20,34 @@ interface Samples {
   /** Mono, to keep it small. */
   data: Int16Array;
   rate: number;
+  /** All of the track, not only its start. */
+  whole: boolean;
 }
 
 const kept = new Map<string, Samples>();
-const promised = new Set<string>();
+
+/** What the visualiser last read, and when. */
+let wanted = { srcs: new Set<string>(), at: -Infinity };
+
+/** Whether the visualiser is being read for `src`: decoding for it is for nothing otherwise. */
+export const samplesWanted = (src: string) => wanted.srcs.has(src) && performance.now() - wanted.at < WANTED_MS;
+
+let supplier: { src: string; supply: () => void } | undefined;
+
+/** Have `supply` called on each read of `src`, to decode it as it is wanted. It replaces the one before. */
+export function supplySamples(src: string, supply: () => void): void {
+  supplier = { src, supply };
+}
+
+export const stopSupplying = () => { supplier = undefined; };
+
+export const hasWholeSamples = (src: string) => !!kept.get(src)?.whole;
 
 /** Keep the decoded audio of the start, or all, of what an element plays from `src`. */
 export function keepSamples(
   src: string,
   audio: Pick<AudioBuffer, "numberOfChannels" | "length" | "sampleRate" | "getChannelData">,
+  whole = false,
 ): void {
   // A shorter prefix, decoded again, does not replace a longer one
   let samples = kept.get(src);
@@ -39,20 +60,13 @@ export function keepSamples(
       const v = (left[i] + right[i]) * 16384;
       data[i] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
     }
-    samples = { data, rate: audio.sampleRate };
+    samples = { data, rate: audio.sampleRate, whole };
   }
+  samples.whole ||= whole;
   kept.delete(src);
   kept.set(src, samples);
   for (const old of [...kept.keys()].slice(0, -KEPT)) kept.delete(old);
 }
-
-/** Somebody else is decoding all of `src` and will keep it, until the returned function is called. */
-export function promiseSamples(src: string): () => void {
-  promised.add(src);
-  return () => promised.delete(src);
-}
-
-export const samplesPromised = (src: string) => promised.has(src);
 
 /** What the visualiser reads of an AnalyserNode. */
 export type Scope = Pick<AnalyserNode, "fftSize" | "getByteTimeDomainData" | "getByteFrequencyData">;
@@ -62,6 +76,8 @@ export interface Voice {
   /** The gain between the element and the analyser. */
   level: number;
 }
+
+const srcOf = (el: HTMLMediaElement) => el.getAttribute("src") ?? "";
 
 /** In-place radix-2 FFT. */
 function fft(re: Float32Array, im: Float32Array): void {
@@ -125,12 +141,13 @@ export function createTrackAnalyser(ctx: AudioContext, live: AnalyserNode, voice
 
   /** Add to `frame` what is being heard of one element: false if its samples do not reach there. */
   function add({ el, level }: Voice): boolean {
-    const src = el.getAttribute("src") ?? "";
+    const src = srcOf(el);
     const samples = kept.get(src);
     if (!samples) return false;
     const { data, rate } = samples;
-    // What the element has handed over is heard this much later
-    const latency = (ctx.baseLatency || 0) + (ctx.outputLatency || 0);
+    // What the element has handed over is heard this much later. Chromium's outputLatency already counts
+    // the callback buffer that baseLatency is, so that one only stands in where the other is missing
+    const latency = ctx.outputLatency || ctx.baseLatency || 0;
     const step = rate / ctx.sampleRate;
     const start = (positionOf(el, src) - latency) * rate - size * step;
     if (start + size * step > data.length) return false;
@@ -151,6 +168,8 @@ export function createTrackAnalyser(ctx: AudioContext, live: AnalyserNode, voice
 
   function read(): boolean {
     const sounding = voices().filter(({ el, level }) => !el.paused && !el.ended && level > SILENT);
+    wanted = { srcs: new Set(sounding.map(({ el }) => srcOf(el))), at: performance.now() };
+    if (supplier && wanted.srcs.has(supplier.src)) supplier.supply();
     frame.fill(0);
     return sounding.length > 0 && sounding.every(add);
   }

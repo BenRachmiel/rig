@@ -1,8 +1,10 @@
 import { create } from "zustand";
 import { DESKTOP_QUERY } from "@/hooks/use-media-query";
-import { decodeAudio, getStoredPeaks, storePeaks } from "@/lib/normalize";
+import { decodeAudio, getStoredPeaks, rmsOf, storePeaks } from "@/lib/normalize";
 import { reverbApi } from "@/lib/reverb-api";
-import { keepSamples, SAMPLE_RATE, samplesPromised } from "@/lib/track-analyser";
+import {
+  hasWholeSamples, keepSamples, SAMPLE_RATE, samplesWanted, stopSupplying, supplySamples,
+} from "@/lib/track-analyser";
 import { downloadTrack } from "@/lib/track-download";
 import type { SongID3 } from "@/types/api";
 
@@ -70,19 +72,68 @@ export async function providePeaks(songId: string, compute: () => Promise<Uint8A
   }
 }
 
+/** What one decoding of a whole track tells: its loudness, and its outline if none was stored. */
+interface Reading {
+  rms: number;
+  peaks?: Uint8Array;
+}
+
+interface Entry {
+  result: Promise<Reading>;
+  done: boolean;
+  check: () => void;
+}
+
+/** The last few, so that whoever asks after another does not decode the track again. */
+const readings = new Map<string, Entry>();
+const READINGS_KEPT = 4;
+
+/**
+ * Decode all of a track, once for everybody asking: the loudness measurement, the outline and the
+ * visualiser, which gets the samples if it is reading them then. `check` throws once the track is not
+ * wanted; the latest caller's counts.
+ */
+export function readTrack(song: SongID3, url: string, buffer: () => ArrayBuffer, check: () => void): Promise<Reading> {
+  const last = readings.get(url);
+  // Once done, it is decoded again only for a visualiser that was not there to take the samples
+  if (last && (!last.done || hasWholeSamples(url) || !samplesWanted(url))) {
+    last.check = check;
+    return last.result;
+  }
+
+  const entry = { done: false, check } as Entry;
+  const short = song.duration <= maxWaveformSeconds();
+  entry.result = (async () => {
+    const outline = short && !(await getStoredPeaks(song.id));
+    return decodeAudio(buffer(), SAMPLE_RATE, (audio) => {
+      if (short && samplesWanted(url)) keepSamples(url, audio, true);
+      entry.done = true;
+      return { rms: rmsOf(audio), peaks: outline ? computePeaks(audio) : undefined };
+    }, () => entry.check());
+  })();
+  entry.result.catch(() => {
+    if (readings.get(url) === entry) readings.delete(url);
+  });
+  readings.delete(url);
+  readings.set(url, entry);
+  for (const old of [...readings.keys()].slice(0, -READINGS_KEPT)) readings.delete(old);
+  return entry.result;
+}
+
 /** How much of the track that is on has been downloaded ahead, 0–1. */
 export const useDownload = create<{ id?: string; fraction: number }>(() => ({ fraction: 0 }));
 
 let download: AbortController | undefined;
 
 /**
- * Download the track that is on to its end, decoding what is here for the visualiser on the way, and
- * the whole of it for that and the outline. The next track (or none) gives up the last one.
+ * Download the track that is on to its end, and decode all of it if it has no outline yet. What is here
+ * is decoded for the visualiser only while that is being read. The next track (or none) gives up the last.
  */
 export function bufferTrack(song: SongID3 | null): void {
   const id = song?.id;
   if (id === useDownload.getState().id) return;
   download?.abort();
+  stopSupplying();
   useDownload.setState({ id, fraction: 0 });
   // The listener asked to spare their data
   const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
@@ -92,32 +143,44 @@ export function bufferTrack(song: SongID3 | null): void {
   const { signal } = download;
   const url = reverbApi.streamUrl(song.id);
   const tooLong = song.duration > maxWaveformSeconds();
+  const check = () => signal.throwIfAborted();
+  let soFar: (() => ArrayBuffer) | undefined;
+  let fraction = 0;
   // The share of the file last decoded, so that it is read again only when there is twice as much
   let read = 0;
   let reading = false;
+  if (!tooLong) supplySamples(url, () => {
+    if (reading || !soFar || hasWholeSamples(url) || read === 1 || fraction < Math.min(1, read * 2)) return;
+    read = fraction;
+    reading = true;
+    const decoded = fraction === 1
+      // Samples not taken are to be decoded again when next read
+      ? readTrack(song, url, soFar, check).then(() => { if (!hasWholeSamples(url)) read = 0; })
+      : decodeAudio(soFar(), SAMPLE_RATE, (audio) => {
+          if (samplesWanted(url)) keepSamples(url, audio);
+          else read = 0;
+        }, () => {
+          check();
+          // The page was hidden while this waited its turn
+          if (!samplesWanted(url)) { read = 0; throw new Error("visualiser no longer read"); }
+        });
+    decoded
+      // A start that is all tags and artwork holds no audio yet; a longer one is tried
+      .catch((e) => { if (!signal.aborted) console.warn("track not decoded", e); })
+      .finally(() => { reading = false; });
+  });
   const track = downloadTrack(url, {
     signal,
-    onProgress: (fraction, soFar) => {
+    onProgress: (done, bytes) => {
       if (signal.aborted) return;
+      fraction = done;
+      soFar = bytes;
       useDownload.setState({ fraction });
-      if (tooLong || reading || fraction === 1 || fraction < read * 2) return;
-      read = fraction;
-      reading = true;
-      decodeAudio(soFar(), SAMPLE_RATE, (audio) => { if (!signal.aborted) keepSamples(url, audio); })
-        // A start that is all tags and artwork holds no audio yet; a longer one is tried
-        .catch((e) => console.warn("start of track not decoded", e))
-        .finally(() => { reading = false; });
     },
   });
   track.then((downloaded) => {
-    // Measuring its loudness decodes the whole track, for the visualiser and the outline too
-    if (!downloaded || signal.aborted || tooLong || samplesPromised(url)) return;
-    let peaks: Uint8Array;
-    const decoded = decodeAudio(downloaded.buffer(), SAMPLE_RATE, (audio) => {
-      keepSamples(url, audio);
-      peaks = computePeaks(audio);
-    });
-    return Promise.all([decoded, providePeaks(song.id, () => decoded.then(() => peaks))]);
+    if (!downloaded || signal.aborted || tooLong) return;
+    return providePeaks(song.id, () => readTrack(song, url, downloaded.buffer, check).then(({ peaks }) => peaks!));
   }).catch((e) => {
     if (!signal.aborted) console.warn("track not downloaded ahead", e);
   });

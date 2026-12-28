@@ -6,13 +6,12 @@ import { useAudioEngine } from "./use-audio-engine";
 import { computeGainFromBuffer, fetchAudioBuffer, getStoredGain, measureGain } from "@/lib/normalize";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useWaveforms } from "@/lib/waveform";
-import { samplesPromised } from "@/lib/track-analyser";
 import type { Clip } from "@/app/reverb/reducer";
 import type { SongID3 } from "@/types/api";
 
 // Network, IndexedDB and decoding are boundaries; jsdom also has no media playback or Web Audio
 vi.mock("@/lib/normalize", async (importOriginal) => ({
-  gainFromReplayGain: (await importOriginal<typeof import("@/lib/normalize")>()).gainFromReplayGain,
+  ...(await importOriginal<typeof import("@/lib/normalize")>()),
   fetchAudioBuffer: vi.fn(),
   computeGainFromBuffer: vi.fn(async () => 0.5),
   getStoredGain: vi.fn(),
@@ -176,15 +175,15 @@ describe("useAudioEngine streaming", () => {
     expect(shown).not.toContain("pending");
   });
 
-  it("promises the visualiser its samples for as long as the measuring takes", async () => {
-    let finishMeasure!: (g: number) => void;
-    vi.mocked(measureGain).mockImplementationOnce(() => new Promise((r) => { finishMeasure = r; }));
+  it("does not decode a track skipped before its measurement got to it", async () => {
+    const decode = vi.fn();
+    vi.stubGlobal("OfflineAudioContext", class { decodeAudioData = decode; });
     await act(async () => { engine.playAlbum([{ ...songs[0], duration: 200 }], 0); });
     await finishLoading();
-    expect(samplesPromised("/api/reverb/stream?id=1")).toBe(true);
-    finishMeasure(2);
-    await settle();
-    expect(samplesPromised("/api/reverb/stream?id=1")).toBe(false);
+    const measure = vi.mocked(measureGain).mock.calls[0][2];
+    act(() => engine.stop());
+    await expect(measure(() => new ArrayBuffer(1))).rejects.toThrow("track skipped");
+    expect(decode).not.toHaveBeenCalled();
   });
 
   it("drops a measurement that lands after the track changed", async () => {
