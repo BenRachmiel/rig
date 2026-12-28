@@ -119,8 +119,11 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
     const wanted = { artist, name: album, startIndex };
     if (state.phase === "album" && sameAlbum(state.album, wanted)) {
       // Back to what is on: whatever else was on its way is no longer wanted
+      const ran = pendingRef.current && endedRef.current;
       if (pendingRef.current) cancelLoad();
-      if (startIndex !== undefined && startIndex !== state.albumTrackIndex) playAlbumTrack(startIndex);
+      // One that ran out meanwhile starts over, as resuming would only replay its last track
+      if (ran) playAlbumTrack(startIndex ?? 0);
+      else if (startIndex !== undefined && startIndex !== state.albumTrackIndex) playAlbumTrack(startIndex);
       else if (!wantsPlay) resume();
       else if (toggle) pause();
       return;

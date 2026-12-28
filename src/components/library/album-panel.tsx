@@ -86,13 +86,13 @@ function InPage(props: PanelProps) {
 
 /** The sheet covers the player bar, so it carries the controls needed meanwhile. */
 function NowPlaying() {
-  const { song, isPlaying, pause, resume, nextTrack } = usePlayback();
+  const { song, wantsPlay, pause, resume, nextTrack } = usePlayback();
   if (!song) return <div className="h-4 shrink-0" />;
   return (
     <div className="sticky bottom-0 -mx-4 mt-2 flex items-center gap-2 border-t bg-background px-4 py-2">
       <p className="min-w-0 flex-1 truncate text-sm">{song.title}</p>
-      <Button variant="ghost" size="icon" className="size-11" onClick={() => (isPlaying ? pause() : resume())} aria-label={isPlaying ? "Pause" : "Resume"}>
-        {isPlaying ? <Pause className="fill-current" /> : <Play className="fill-current" />}
+      <Button variant="ghost" size="icon" className="size-11" onClick={() => (wantsPlay ? pause() : resume())} aria-label={wantsPlay ? "Pause" : "Resume"}>
+        {wantsPlay ? <Pause className="fill-current" /> : <Play className="fill-current" />}
       </Button>
       <Button variant="ghost" size="icon" className="size-11" onClick={nextTrack} aria-label="Next track">
         <SkipForward />

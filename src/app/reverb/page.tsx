@@ -14,7 +14,7 @@ export default function ReverbPage() {
   const reactivityRef = useAudioReactivity(engine.analyserNode, engine.isPlaying);
 
   const handlePauseToggle = useCallback(() => {
-    if (engine.isPlaying) engine.pause();
+    if (engine.wantsPlay) engine.pause();
     else engine.resume();
   }, [engine]);
 
@@ -82,7 +82,7 @@ export default function ReverbPage() {
         {state.phase === "clip" && (
           <div className="w-full animate-in fade-in slide-in-from-bottom-2 duration-500">
             <ClipUI
-              isPlaying={engine.isPlaying}
+              isPlaying={engine.wantsPlay}
               isBuffering={engine.isBuffering}
               isNormalizing={engine.isNormalizing}
               isStalled={engine.isStalled}
@@ -112,7 +112,7 @@ export default function ReverbPage() {
               currentTrackIndex={engine.albumTrackIndex}
               progress={engine.progress}
               position={engine.position}
-              isPlaying={engine.isPlaying}
+              isPlaying={engine.wantsPlay}
               isLoading={engine.isBuffering || engine.isStalled}
               buffered={engine.buffered}
               nextReady={engine.nextReady}

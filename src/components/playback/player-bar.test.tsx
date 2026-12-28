@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { PlayerBar } from "./player-bar";
 
-const engine = { song: { id: "1", title: "One", duration: 100 } as object | null, progress: 0, position: 0, buffered: 0 };
+const engine = { song: { id: "1", title: "One", duration: 100 } as object | null, progress: 0, position: 0, buffered: 0, wantsPlay: false, pause: vi.fn() };
 vi.mock("next/navigation", () => ({ usePathname: () => "/library" }));
 vi.mock("@/contexts/playback-context", () => ({ usePlayback: () => engine }));
 vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ state: { annotations: {} }, end: vi.fn() }) }));
@@ -12,6 +12,19 @@ vi.mock("@/hooks/use-favorite", () => ({ useFavorite: () => [false, vi.fn()] }))
 vi.mock("@/hooks/use-waveform", () => ({ useWaveform: () => ({ buffered: 0 }) }));
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("offers pause for a track that is on its way but not yet sounding", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  engine.wantsPlay = true;
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  await act(async () => root.render(<PlayerBar />));
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Pause"]')!.click());
+  expect(engine.pause).toHaveBeenCalled();
+  engine.wantsPlay = false;
+  act(() => root.unmount());
+});
 
 it("is still there to animate away when playback ends", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

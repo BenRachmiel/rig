@@ -140,6 +140,16 @@ describe("ReverbSessionProvider", () => {
     expect(toastError).toHaveBeenCalledWith('Could not play "Y": down', expect.anything());
   });
 
+  it("starts over an album that finished while another was loading", async () => {
+    path = "/library";
+    render();
+    await switching();
+    act(() => callbacks.onAlbumEnd());
+    act(() => session.loadAlbum("A", "X"));
+    expect(engine.playAlbumTrack).toHaveBeenLastCalledWith(0);
+    expect(session.pending).toBeNull();
+  });
+
   it("never pauses for a link that says play", async () => {
     vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ name: "X", artist: "A", song: songs } as never);
     await act(async () => session.loadAlbum("A", "X"));
