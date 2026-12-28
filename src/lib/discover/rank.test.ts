@@ -50,6 +50,11 @@ describe("rank", () => {
     expect(out.map((c) => c.mbid)).toEqual(["z"]);
   });
 
+  it("skips artists ListenBrainz returns without a name", () => {
+    const graph: Graph = { a: [{ artist_mbid: "x", name: null, score: 100 }, sim("y", 90)], b: [sim("z", 100)] };
+    expect(rank(graph, ["a"], none).map((c) => c.mbid)).toEqual(["y"]);
+  });
+
   it("skips seeds that are unknown, empty or all zero-scored", () => {
     const graph: Graph = { a: [sim("x", 100)], b: [], c: [sim("y", 0)], d: [sim("z", 100)] };
     const out = rank(graph, ["missing", "b", "c", "a"], none);

@@ -10,7 +10,7 @@ export interface DismissedItem {
 export function dismissedItems(state: State): DismissedItem[] {
   const names = new Map<string, string>();
   for (const list of Object.values(state.graph)) {
-    for (const r of list) if (!names.has(r.artist_mbid)) names.set(r.artist_mbid, r.name);
+    for (const r of list) if (r.name && !names.has(r.artist_mbid)) names.set(r.artist_mbid, r.name);
   }
   return state.dismissed
     .map((mbid) => ({ mbid, name: names.get(mbid) ?? mbid }))

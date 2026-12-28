@@ -1,6 +1,7 @@
 export interface Similar {
   artist_mbid: string;
-  name: string;
+  /** null for some artists. */
+  name: string | null;
   score: number;
 }
 
@@ -36,7 +37,8 @@ export function rank(graph: Graph, seeds: string[], owned: ReadonlySet<string>):
     const top = Math.max(...rows.map((r) => r.score));
     if (top <= 0) continue;
     for (const r of rows) {
-      if (owned.has(r.artist_mbid) || owned.has(r.name.toLowerCase())) continue;
+      // A nameless artist is nothing we can show
+      if (!r.name || owned.has(r.artist_mbid) || owned.has(r.name.toLowerCase())) continue;
       const c = found.get(r.artist_mbid) ?? { mbid: r.artist_mbid, name: r.name, score: 0, seeds: [] };
       c.score += (r.score / top) * Math.log(lists.length / df.get(r.artist_mbid)!);
       c.seeds.push(seed);
