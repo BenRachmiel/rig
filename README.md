@@ -100,7 +100,9 @@ Rig edits, moves and deletes files in that folder when you ask it to, so keep a 
 
 To add sign-in, put a proxy in front that sets `X-Forwarded-User` to a permanent id for the person, and `X-Forwarded-Preferred-Username` and `X-Forwarded-Email` if it has them, drops any of those and `Remote-User` that the visitor sent, and lets `/rest` through for Subsonic clients. Then set `PREAMP_NO_AUTH=0` and `PREAMP_ENCRYPTION_KEY` to the output of `openssl rand -hex 32`, so clients need a login from the Credentials tab.
 
-The `PREAMP_SUPERADMINS`, `LISTENBRAINZ_TOKEN`, `INGEST_DIR` and `LLM_*` settings [below](#environment) go in `.env` too.
+Preamp will not start like that until `PREAMP_SUPERADMINS` names who is in charge, or `PREAMP_OPEN=1` makes everyone who signs in an admin.
+
+The `PREAMP_SUPERADMINS`, `PREAMP_OPEN`, `LISTENBRAINZ_TOKEN`, `INGEST_DIR` and `LLM_*` settings [below](#environment) go in `.env` too.
 
 ## Kubernetes
 

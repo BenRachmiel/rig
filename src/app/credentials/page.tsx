@@ -60,16 +60,16 @@ export default function CredentialsPage() {
     await preampApi.deleteCredential(revokeId).then(fetchCredentials, reportError("Could not revoke"));
   };
 
-  const mine = `user:${me?.username}`;
+  const mine = `user:${me?.id}`;
   const chosen = filter ?? mine;
-  const shown = !admin || chosen === EVERYONE ? credentials : credentials.filter((c) => `user:${c.username}` === chosen);
+  const shown = !admin || chosen === EVERYONE ? credentials : credentials.filter((c) => `user:${c.userId}` === chosen);
   const filters: Record<string, string> = {
     [mine]: "My keys",
     [EVERYONE]: "Everyone's keys",
-    ...Object.fromEntries(users.filter((u) => u.name !== me?.username).map((u) => [`user:${u.name}`, u.name])),
+    ...Object.fromEntries(users.filter((u) => u.id !== me?.id).map((u) => [`user:${u.id}`, u.name])),
   };
   const keyCounts = new Map<string, number>();
-  for (const c of credentials) keyCounts.set(c.username, (keyCounts.get(c.username) ?? 0) + 1);
+  for (const c of credentials) keyCounts.set(c.userId, (keyCounts.get(c.userId) ?? 0) + 1);
   const revoking = credentials.find((c) => c.id === revokeId);
 
   return (
@@ -84,8 +84,8 @@ export default function CredentialsPage() {
             users={users}
             keys={keyCounts}
             onChange={fetchCredentials}
-            onShowKeys={(name) => {
-              setFilter(`user:${name}`);
+            onShowKeys={(id) => {
+              setFilter(`user:${id}`);
               keysHeading.current?.scrollIntoView({ behavior: "smooth" });
             }}
           />
@@ -135,8 +135,8 @@ export default function CredentialsPage() {
       ) : (
         <CredentialTable
           credentials={shown}
-          owner={me?.username}
-          revocable={(c) => c.username === me?.username || users.some((u) => u.name === c.username && !u.locked)}
+          owner={me?.id}
+          revocable={(c) => c.userId === me?.id || users.some((u) => u.id === c.userId && !u.locked)}
           showOwner={admin && chosen !== mine}
           onRenew={handleRenew}
           onRevoke={handleRevoke}
@@ -148,7 +148,7 @@ export default function CredentialsPage() {
         onOpenChange={(open) => !open && setRevokeId(null)}
         title="Revoke credential"
         description={
-          revoking && revoking.username !== me?.username
+          revoking && revoking.userId !== me?.id
             ? `Revoke ${revoking.username}'s credential "${revoking.client_name}"? Their clients using it will lose access.`
             : "Revoke this credential? Connected clients will lose access."
         }

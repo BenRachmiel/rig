@@ -1,19 +1,33 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { INGEST_DIR } from "@/lib/env";
 import { preampHeaders } from "@/lib/identity";
+import { isInside, resolveSafe } from "@/lib/safe-path";
 import { whoami } from "@/lib/whoami";
 import type { Me } from "@/types/api";
 
-export const config = { matcher: ["/api/:path*", "/ingest/:path*", "/library-maintenance/:path*"] };
+export const config = { matcher: ["/api/:path*", "/discover/:path*", "/ingest/:path*", "/library-maintenance/:path*"] };
 
 const READS = new Set(["GET", "HEAD", "OPTIONS"]);
+// Listeners get what is named here; anything else is for admins, so a new route starts out closed.
 /** What any active user may change: their own stars, plays and credentials. */
 const OWN = /^\/api\/(reverb|preamp\/credentials)(\/|$)/;
-/** Pages and reads for admins only: the inbox and other accounts are nobody else's business. */
-const ADMIN_ONLY = /^\/(api\/ingest|api\/preamp\/users|ingest|library-maintenance)(\/|$)/;
+const LISTENER_READS = /^\/api\/(reverb|library\/(browse|cover|tags|scan)|preamp\/(credentials|listening|stats|scan|whoami))(\/|$)/;
+const ADMIN_PAGES = /^\/(discover|ingest|library-maintenance)(\/|$)/;
 
-/** A write is for admins unless listed above, so a new route starts out closed. */
 const needsAdmin = (method: string, path: string) =>
-  ADMIN_ONLY.test(path) || (!READS.has(method) && !OWN.test(path));
+  path.startsWith("/api/") ? !(READS.has(method) ? LISTENER_READS : OWN).test(path) : ADMIN_PAGES.test(path);
+
+/** The inbox holds rips that are not part of the library, so only admins may look into it. */
+function reachesInbox({ pathname, searchParams }: URL): boolean {
+  if (!pathname.startsWith("/api/library/")) return false;
+  const inbox = resolveSafe(INGEST_DIR);
+  return ["path", "dir", "file"].some((name) =>
+    searchParams.getAll(name).some((value) => {
+      const target = resolveSafe(value);
+      return inbox !== null && target !== null && isInside(inbox, target);
+    }),
+  );
+}
 
 /** How long an answer about a user is reused, so that one disabled loses access soon. */
 const REUSE_MS = 10_000;
@@ -52,6 +66,8 @@ export async function proxy(request: NextRequest) {
     return refuse("Could not check who you are", 503);
   }
   if (me.status !== "active") return refuse(`Your account is ${me.status}`, 403);
-  if (needsAdmin(request.method, pathname) && !me.admin) return refuse("Only an admin can do that", 403);
+  if (!me.admin && (needsAdmin(request.method, pathname) || reachesInbox(request.nextUrl))) {
+    return refuse("Only an admin can do that", 403);
+  }
   return NextResponse.next();
 }

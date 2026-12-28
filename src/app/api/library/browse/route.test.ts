@@ -3,7 +3,7 @@ import type { Dirent, Stats } from "node:fs";
 import { nextRequest } from "@/test-helpers";
 
 // Mock env before importing route
-vi.mock("@/lib/env", () => ({ MUSIC_DIR: "/music" }));
+vi.mock("@/lib/env", () => ({ MUSIC_DIR: "/music", INGEST_DIR: "_slskd" }));
 
 // Mock fs/promises
 const mockStat = vi.fn();
@@ -51,6 +51,16 @@ describe("GET /api/library/browse", () => {
       { name: "another.flac", type: "file", path: "another.flac" },
       { name: "track.mp3", type: "file", path: "track.mp3" },
     ]);
+  });
+
+  it("leaves the inbox out of the library, though not a folder of that name deeper down", async () => {
+    mockStat.mockResolvedValue({ isDirectory: () => true } as Stats);
+    mockReaddir.mockResolvedValue([dirent("_slskd", true), dirent("Artist", true)]);
+    const names = async (path: string) =>
+      (await (await GET(req(path) as never)).json()).entries.map((e: { name: string }) => e.name);
+
+    expect(await names("")).toEqual(["Artist"]);
+    expect(await names("Artist")).toEqual(["_slskd", "Artist"]);
   });
 
   it("filters hidden files", async () => {

@@ -21,11 +21,12 @@ const allNav = [
 
 /** For admins the keys page is also where accounts are. */
 const adminNav = allNav.map((item) => (item.href === "/credentials" ? { ...item, label: "Users", icon: Users } : item));
+const listenerNav = allNav.filter((item) => item.href !== "/discover");
 
 export function Sidebar() {
   const pathname = usePathname();
   const admin = useIsAdmin();
-  const nav = admin ? adminNav : allNav;
+  const nav = admin ? adminNav : listenerNav;
   const isMobile = useMediaQuery("(max-width: 860px)");
   const [localRevealed, setLocalRevealed] = useState(false);
   const externalRevealed = useNavStore((s) => s.mobileNavRevealed);

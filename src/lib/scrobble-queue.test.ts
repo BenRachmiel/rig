@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const scrobble = vi.hoisted(() => vi.fn<(id: string, at: number) => Promise<void>>());
 vi.mock("@/lib/reverb-api", () => ({ reverbApi: { scrobble } }));
-const me = vi.hoisted(() => vi.fn<() => Promise<{ username: string }>>());
+const me = vi.hoisted(() => vi.fn<() => Promise<{ id: string; username: string }>>());
 vi.mock("@/lib/me", () => ({ me }));
 
 import { RequestError } from "@/lib/read-json";
@@ -18,7 +18,7 @@ vi.stubGlobal("localStorage", {
 beforeEach(() => {
   stored.clear();
   scrobble.mockReset().mockResolvedValue(undefined);
-  me.mockReset().mockResolvedValue({ username: "Alice" });
+  me.mockReset().mockResolvedValue({ id: "1", username: "Alice" });
 });
 
 describe("scrobble queue", () => {
@@ -48,10 +48,10 @@ describe("scrobble queue", () => {
   it("keeps one user's listens from being sent as another", async () => {
     scrobble.mockRejectedValueOnce(new Error("offline"));
     await expect(queueScrobble("a", 1)).rejects.toThrow("offline");
-    me.mockResolvedValue({ username: "bob" });
+    me.mockResolvedValue({ id: "2", username: "bob" });
     await queueScrobble("b", 2);
     expect(scrobble.mock.calls).toEqual([["a", 1], ["b", 2]]);
-    me.mockResolvedValue({ username: "Alice" });
+    me.mockResolvedValue({ id: "1", username: "Alice" });
     await flushScrobbles();
     expect(scrobble.mock.calls).toEqual([["a", 1], ["b", 2], ["a", 1]]);
   });

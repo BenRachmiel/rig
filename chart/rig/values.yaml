@@ -64,5 +64,8 @@ llm:
 
 preamp:
   enabled: true
+  config:
+    # The import inbox (INGEST_DIR) is not part of the library.
+    scanExclude: [_slskd]
 
 extraObjects: []
