@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aboutAlbum, artistId } from "./lookup";
+import { albumId, article, artistId, linksOf, releaseGroupRelations } from "./lookup";
 
 const credit = (id: string, name: string) => [{ name, artist: { id, name } }];
 const linked = { relations: [{ type: "wikidata", url: { resource: "https://www.wikidata.org/wiki/Q1" } }] };
@@ -37,39 +37,40 @@ describe("artistId", () => {
   });
 });
 
-describe("aboutAlbum", () => {
-  it("links elsewhere even without an article, to web addresses only", async () => {
-    serve({
-      "release-group?query": { "release-groups": [{ id: "g", title: "A", "artist-credit": credit("x", "B") }] },
-      "inc=url-rels": { relations: [{ type: "discogs", url: { resource: "https://discogs.com/1" } }, { type: "bandcamp", url: { resource: "javascript:alert(1)" } }] },
-    });
-    await expect(aboutAlbum("B", "A", { pauseMs: 0 })).resolves.toEqual({
-      article: null,
-      links: [
-        { label: "MusicBrainz", url: "https://musicbrainz.org/release-group/g" },
-        { label: "Discogs", url: "https://discogs.com/1" },
-      ],
-    });
-  });
-
+describe("albumId", () => {
   it("tries again when MusicBrainz is busy", async () => {
     let calls = 0;
     vi.stubGlobal("fetch", async () => (++calls < 3 ? new Response("busy", { status: 503 }) : Response.json({})));
-    await expect(aboutAlbum("B", "A", { pauseMs: 0 })).resolves.toBeNull();
+    await expect(albumId("B", "A", 0)).resolves.toBeNull();
     expect(calls).toBe(3);
   });
 
   it("prefers the album to a single of the same name, and ignores other artists", async () => {
     const group = (id: string, type: string, artist: string) => ({ id, title: "Same", "primary-type": type, "artist-credit": credit(id, artist) });
-    const asked = serve({ "release-group?query": { "release-groups": [group("other", "Album", "Cover Band"), group("single", "Single", "Us"), group("lp", "Album", "Us")] }, ...articles });
-    await aboutAlbum("Us", "Same", { pauseMs: 0 });
-    expect(asked[1]).toContain("/release-group/lp?");
+    serve({ "release-group?query": { "release-groups": [group("other", "Album", "Cover Band"), group("single", "Single", "Us"), group("lp", "Album", "Us")] } });
+    await expect(albumId("Us", "Same", 0)).resolves.toBe("lp");
   });
 
-  it("is nothing without a match, and fails when a service does", async () => {
-    serve({});
-    await expect(aboutAlbum("B", "A", { pauseMs: 0 })).resolves.toBeNull();
-    vi.stubGlobal("fetch", async () => new Response("busy", { status: 503 }));
-    await expect(aboutAlbum("B", "A", { pauseMs: 0 })).rejects.toThrow("503");
+  it("fails when the service does", async () => {
+    vi.stubGlobal("fetch", async () => new Response("broken", { status: 500 }));
+    await expect(releaseGroupRelations("g", 0)).rejects.toThrow("500");
+  });
+});
+
+describe("article", () => {
+  it("follows Wikidata to the introduction, and is nothing without that link", async () => {
+    serve(articles);
+    await expect(article(linked.relations)).resolves.toEqual({ title: "The Band", url: "https://en.wikipedia.org/wiki/The_Band", text: "A band." });
+    await expect(article([])).resolves.toBeNull();
+  });
+});
+
+describe("linksOf", () => {
+  it("links to web addresses only", () => {
+    const relations = [{ type: "discogs", url: { resource: "https://discogs.com/1" } }, { type: "bandcamp", url: { resource: "javascript:alert(1)" } }];
+    expect(linksOf("release-group", "g", relations)).toEqual([
+      { label: "MusicBrainz", url: "https://musicbrainz.org/release-group/g" },
+      { label: "Discogs", url: "https://discogs.com/1" },
+    ]);
   });
 });

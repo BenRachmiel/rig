@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import type { Answer } from "@/lib/about/cache";
+import type { Answer as Kept } from "@/lib/about/cache";
+import type { About as Known } from "@/lib/about/lookup";
 import { readJson } from "@/lib/read-json";
 import { cn } from "@/lib/utils";
+
+type Answer = Omit<Kept, "found"> & { about: Known | null };
 
 /** Longer text starts folded. */
 const FOLD_CHARS = 500;

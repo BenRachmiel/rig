@@ -137,7 +137,7 @@ Rig has no sign-in of its own, so never expose it without a proxy in front. If y
 | `PREAMP_ADMIN_URL` | `http://localhost:4534` | Preamp admin API |
 | `PREAMP_URL` | `http://localhost:4533` | Preamp Subsonic API |
 | `MUSIC_DIR` | `/music` | Path to music library, writable |
-| `DATA_DIR` | `/data` | Writable state for recommendations and artist photos (`discover.json`) |
+| `DATA_DIR` | `/data` | rig's database (`rig.db`): recommendations, artist matches and photos, About text. A `discover.json` from an older version is imported once |
 | `LISTENBRAINZ_TOKEN` | unset | ListenBrainz user token; required to refresh recommendations |
 | `INGEST_DIR` | `_slskd` | Folder in `MUSIC_DIR` where rips wait to be imported |
 | `LLM_URL` | unset | OpenAI-compatible API, including `/v1`, that plans imports |

@@ -17,7 +17,16 @@ export interface Article {
   text: string;
 }
 
-/** What is known of an artist or album that MusicBrainz was sure of. */
+export type Entity = "artist" | "release-group";
+
+/** An artist or album that MusicBrainz was sure of. Its links are kept by id, apart from this. */
+export interface Found {
+  entity: Entity;
+  mbid: string;
+  article: Article | null;
+}
+
+/** What a page shows. */
 export interface About {
   article: Article | null;
   links: { label: string; url: string }[];
@@ -89,19 +98,19 @@ export async function artistId(artist: string, albums: string[], pauseMs?: numbe
   return namesakes.length === 1 ? namesakes[0].id : null;
 }
 
-/** The entry's links elsewhere, one of which leads through Wikidata to an article. */
-export async function describe(entity: "artist" | "release-group", id: string, relations: Relation[]): Promise<About> {
-  const links = [{ label: "MusicBrainz", url: `${MB_SITE}/${entity}/${id}` }];
+/** Where else to read, from what MusicBrainz links to. */
+export function linksOf(entity: Entity, mbid: string, relations: Relation[]): About["links"] {
+  const links = [{ label: "MusicBrainz", url: `${MB_SITE}/${entity}/${mbid}` }];
   for (const [type, label] of Object.entries(LINKS)) {
     // Anyone can edit these, so only web addresses are passed on
     const url = relations.find((r) => r.type === type && /^https?:\/\//.test(r.url?.resource ?? ""))?.url?.resource;
     if (url) links.push({ label, url });
   }
-  return { article: await article(relations), links };
+  return links;
 }
 
 /** MusicBrainz links to Wikidata, which knows the article's name. */
-async function article(relations: Relation[]): Promise<Article | null> {
+export async function article(relations: Relation[]): Promise<Article | null> {
   const item = relations
     .find((r) => r.type === "wikidata" && r.url?.resource.startsWith(WIKIDATA_ITEM))
     ?.url?.resource.slice(WIKIDATA_ITEM.length);
@@ -128,13 +137,12 @@ async function article(relations: Relation[]): Promise<Article | null> {
   return text && page?.fullurl ? { title, url: page.fullurl, text } : null;
 }
 
-export async function aboutAlbum(
-  artist: string,
-  album: string,
-  { known = undefined as string | undefined, pauseMs = undefined as number | undefined } = {},
-): Promise<About | null> {
-  const id = known ?? (await releaseGroup(artist, album, pauseMs))?.id;
-  if (!id) return null;
+/** The release group meant by an artist's album folder. */
+export async function albumId(artist: string, album: string, pauseMs?: number): Promise<string | null> {
+  return (await releaseGroup(artist, album, pauseMs))?.id ?? null;
+}
+
+export async function releaseGroupRelations(id: string, pauseMs?: number): Promise<Relation[]> {
   const { relations } = await musicbrainz<{ relations?: Relation[] }>(`/release-group/${id}?inc=url-rels&fmt=json`, pauseMs);
-  return describe("release-group", id, relations ?? []);
+  return (relations ?? []).filter((r) => r.url);
 }

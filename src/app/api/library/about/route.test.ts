@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
-import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { closeDb } from "@/lib/db";
+import { emptyState } from "@/lib/discover/store";
 import { nextRequest } from "@/test-helpers";
 
 const dirs = await vi.hoisted(async () => {
@@ -9,16 +10,20 @@ const dirs = await vi.hoisted(async () => {
   await fs.mkdir(root + "/music/Artist/Album", { recursive: true });
   return { root };
 });
-const aboutAlbum = vi.hoisted(() => vi.fn());
+const findAlbum = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/env", () => ({ MUSIC_DIR: dirs.root + "/music", DATA_DIR: dirs.root + "/data" }));
-vi.mock("@/lib/about/lookup", () => ({ aboutAlbum }));
-vi.mock("@/lib/about/artist", () => ({ aboutArtist: vi.fn(), knownAlbum: vi.fn() }));
-vi.mock("@/lib/discover/service", () => ({ getState: vi.fn() }));
+vi.mock("@/lib/about/artist", () => ({ findAlbum, findArtist: vi.fn() }));
+vi.mock("@/lib/discover/service", () => ({
+  getState: async () => ({ ...emptyState(), links: { g: { at: 0, relations: [{ type: "discogs", url: { resource: "https://d/1" } }] } } }),
+}));
 
 import { GET } from "./route";
 
 const get = (query: string) => GET(nextRequest(`http://rig/api/library/about?${query}`));
-afterAll(() => fs.rm(dirs.root, { recursive: true, force: true }));
+afterAll(async () => {
+  closeDb();
+  await fs.rm(dirs.root, { recursive: true, force: true });
+});
 
 describe("GET /api/library/about", () => {
   it("looks up only what is in the library", async () => {
@@ -26,20 +31,24 @@ describe("GET /api/library/about", () => {
     expect((await get("artist=Artist&album=Nothing")).status).toBe(404);
     expect((await get(`artist=${encodeURIComponent("..")}`)).status).not.toBe(200);
     expect((await get("artist=Artist%2FAlbum")).status).toBe(400);
-    expect(aboutAlbum).not.toHaveBeenCalled();
+    expect(findAlbum).not.toHaveBeenCalled();
   });
 
-  it("answers with the article, and 502 when a service fails", async () => {
-    aboutAlbum.mockRejectedValueOnce(new Error("MusicBrainz returned 503"));
+  it("answers with the article and links, and 502 when a service fails", async () => {
+    findAlbum.mockRejectedValueOnce(new Error("MusicBrainz returned 503"));
     expect((await get("artist=Artist&album=Album")).status).toBe(502);
-    const about = { article: null, links: [] };
-    aboutAlbum.mockResolvedValueOnce(about);
-    const res = await get("artist=Artist&album=Album");
-    expect(await res.json()).toMatchObject({ about });
-    expect(await fs.readdir(path.join(dirs.root, "data", "about"))).toHaveLength(1);
+    findAlbum.mockResolvedValueOnce({ entity: "release-group", mbid: "g", article: null });
+    const about = {
+      article: null,
+      links: [
+        { label: "MusicBrainz", url: "https://musicbrainz.org/release-group/g" },
+        { label: "Discogs", url: "https://d/1" },
+      ],
+    };
+    expect(await (await get("artist=Artist&album=Album")).json()).toMatchObject({ about });
 
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    aboutAlbum.mockRejectedValueOnce(new Error("busy"));
+    findAlbum.mockRejectedValueOnce(new Error("busy"));
     expect(await (await get("artist=Artist&album=Album&refresh=1")).json()).toMatchObject({ about, failed: true });
   });
 });

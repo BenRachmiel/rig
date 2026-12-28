@@ -1,47 +1,47 @@
 import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { closeDb, db } from "@/lib/db";
 import { cached } from "./cache";
+import type { Found } from "./lookup";
 
-const about = { article: null, links: [] };
-const newer = { article: null, links: [{ label: "L", url: "u" }] };
+const dir = await vi.hoisted(async () => (await import("node:fs/promises")).mkdtemp((await import("node:os")).tmpdir() + "/about-"));
+vi.mock("@/lib/env", () => ({ DATA_DIR: dir }));
+
+const old: Found = { entity: "artist", mbid: "a", article: null };
+const newer: Found = { entity: "artist", mbid: "b", article: null };
 const DAY_MS = 24 * 60 * 60 * 1000;
 const down = async () => { throw new Error("down"); };
-let dir: string;
-beforeEach(async () => {
-  dir = await fs.mkdtemp(path.join(os.tmpdir(), "about-"));
-  vi.spyOn(console, "warn").mockImplementation(() => {});
-});
+const ask = (key: string, find: Parameters<typeof cached>[2], options = {}) => cached(db(), [key], find, options);
+
+beforeEach(() => vi.spyOn(console, "warn").mockImplementation(() => {}));
 afterEach(async () => {
   vi.restoreAllMocks();
+  closeDb();
   await fs.rm(dir, { recursive: true, force: true });
 });
 
 describe("cached", () => {
   it("asks once, misses included, while the answer is fresh", async () => {
     const find = vi.fn(async () => null);
-    await Promise.all([cached(dir, ["a"], find, { now: 0 }), cached(dir, ["a"], find, { now: 0 })]);
-    await expect(cached(dir, ["a"], find, { now: DAY_MS })).resolves.toEqual({ about: null, at: 0, due: 30 * DAY_MS });
+    await Promise.all([ask("a", find, { now: 0 }), ask("a", find, { now: 0 })]);
+    await expect(ask("a", find, { now: DAY_MS })).resolves.toEqual({ found: null, at: 0, due: 30 * DAY_MS });
     expect(find).toHaveBeenCalledTimes(1);
   });
 
   it("gives an old answer at once and renews it behind", async () => {
-    await cached(dir, ["b"], async () => about, { now: 0 });
-    await expect(cached(dir, ["b"], async () => newer, { now: 31 * DAY_MS })).resolves.toMatchObject({ about, at: 0 });
-    await vi.waitFor(async () =>
-      expect(await cached(dir, ["b"], down, { now: 31 * DAY_MS })).toMatchObject({ about: newer }),
-    );
+    await ask("b", async () => old, { now: 0 });
+    await expect(ask("b", async () => newer, { now: 31 * DAY_MS })).resolves.toMatchObject({ found: old, at: 0 });
+    await vi.waitFor(async () => expect(await ask("b", down, { now: 31 * DAY_MS })).toMatchObject({ found: newer }));
   });
 
   it("renews on request, and keeps the old answer when that fails", async () => {
-    await cached(dir, ["c"], async () => about, { now: 0 });
-    await expect(cached(dir, ["c"], async () => newer, { now: 1, refresh: true })).resolves.toMatchObject({ about: newer, at: 1 });
-    await expect(cached(dir, ["c"], down, { now: 2, refresh: true })).resolves.toMatchObject({ about: newer, at: 1, failed: true });
+    await ask("c", async () => old, { now: 0 });
+    await expect(ask("c", async () => newer, { now: 1, refresh: true })).resolves.toMatchObject({ found: newer, at: 1 });
+    await expect(ask("c", down, { now: 2, refresh: true })).resolves.toMatchObject({ found: newer, at: 1, failed: true });
   });
 
   it("does not remember a failure", async () => {
-    await expect(cached(dir, ["d"], down)).rejects.toThrow("down");
-    await expect(cached(dir, ["d"], async () => about)).resolves.toMatchObject({ about });
+    await expect(ask("d", down)).rejects.toThrow("down");
+    await expect(ask("d", async () => old)).resolves.toMatchObject({ found: old });
   });
 });
