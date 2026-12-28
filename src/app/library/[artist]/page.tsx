@@ -2,6 +2,7 @@
 
 import { Suspense, use, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { About } from "@/components/library/about";
 import { AlbumPanel } from "@/components/library/album-panel";
 import { AlbumShelf } from "@/components/library/album-shelf";
 import { ALBUM_GRID } from "@/components/library/album-tile";
@@ -84,6 +85,8 @@ function Artist({ name }: { name: string }) {
       )}
 
       {opened && <AlbumPanel key={opened.name} album={opened} onClose={close} />}
+
+      {artist && <About artist={artist.folder} />}
     </div>
     </div>
   );

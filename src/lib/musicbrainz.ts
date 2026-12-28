@@ -3,7 +3,7 @@ export function escapeLucene(s: string): string {
   return s.replace(/([+\-&|!(){}[\]^"~*?:\\/])/g, "\\$1");
 }
 
-const MB_BASE = "https://musicbrainz.org/ws/2";
+export const MB_BASE = "https://musicbrainz.org/ws/2";
 export const USER_AGENT = "rig/1.0 (https://github.com/BenRachmiel/rig)";
 const REQUEST_TIMEOUT_MS = 15_000;
 

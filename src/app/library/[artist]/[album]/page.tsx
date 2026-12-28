@@ -18,6 +18,7 @@ import { editTags, isValidEdit } from "@/lib/track-edits";
 import { AlbumHero } from "@/components/library/album-hero";
 import { AlbumBulkEditPanel } from "@/components/library/album-bulk-edit";
 import { TrackList } from "@/components/library/track-list";
+import { About } from "@/components/library/about";
 import { MoreAlbums } from "@/components/library/more-albums";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -356,6 +357,7 @@ export default function AlbumPage({
       </div>
       </div>
 
+      {!editing && <About key={basePath} artist={artistName} album={albumName} />}
       {!editing && <MoreAlbums key={artistName} artist={artistName} except={albumName} />}
 
       <ConfirmDialog
