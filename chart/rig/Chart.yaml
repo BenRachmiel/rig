@@ -1,8 +1,8 @@
 apiVersion: v2
 name: rig
 description: Music library management UI with integrated backends
-version: 0.1.106
-appVersion: "0.1.106"
+version: 0.1.107
+appVersion: "0.1.107"
 type: application
 dependencies:
   - name: preamp
