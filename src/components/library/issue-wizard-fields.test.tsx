@@ -28,6 +28,8 @@ async function open(issueType: "albums_no_year" | "songs_unknown_artist", issue:
   await act(async () => root.render(
     <IssueWizard issueType={issueType} open onOpenChange={vi.fn()} onComplete={vi.fn()} existingArtists={["ABBA", "Abbath"]} />,
   ));
+  // The dialog moves focus to itself a frame after opening, which would otherwise take it from a field mid-test
+  await act(() => new Promise((r) => requestAnimationFrame(r)));
 }
 
 beforeEach(() => {
