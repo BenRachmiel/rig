@@ -23,6 +23,12 @@ export interface AudioEngineCallbacks {
 
 const TAPER_MS = 400;
 const CROSSFADE_S = 2;
+/**
+ * The next album track starts this long before the current one ends. Android 17 mutes a browser that
+ * falls silent in the background and then starts again, so there must be no moment between tracks.
+ * Just over the longest interval between `timeupdate` events.
+ */
+const HANDOVER_S = 0.35;
 /** Past this point "previous" restarts the track instead of leaving it. */
 const RESTART_AFTER_S = 3;
 /** Time constant for easing into a gain measured after playback started. */
@@ -72,6 +78,18 @@ function waitForLoad(el: HTMLAudioElement, url: string, timeoutMs = LOAD_TIMEOUT
       el.src = url;
       el.load();
     }));
+}
+
+const isSounding = (el: HTMLAudioElement) => !el.paused && !el.ended;
+
+/** Resolves once the element has stopped, whether it ran out or was paused. */
+function whenSilent(el: HTMLAudioElement): Promise<void> {
+  if (!isSounding(el)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const done = () => { el.removeEventListener("ended", done); el.removeEventListener("pause", done); resolve(); };
+    el.addEventListener("ended", done);
+    el.addEventListener("pause", done);
+  });
 }
 
 /**
@@ -124,7 +142,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   }, []);
 
   const crossfadeFiredRef = useRef(false);
-  const crossfadingRef = useRef(false);
 
   const taperTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const clipRef = useRef<Clip | null>(null);
@@ -191,6 +208,9 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     }
   }, []);
 
+  /** For playAlbumTrack to be called from handlers that outlive the render. */
+  const playTrackRef = useRef<(index: number) => Promise<void>>(async () => {});
+
   const progressRafRef = useRef<number | null>(null);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
 
@@ -221,7 +241,14 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     const cleanups = [a, b].map((el) => {
       const onProgress = () => {
         if (!isActive(el)) return;
-        if (modeRef.current === "album") listensRef.current.tick(el.currentTime);
+        if (modeRef.current === "album") {
+          listensRef.current.tick(el.currentTime);
+          const next = albumIndexRef.current + 1;
+          if (isSounding(el) && prebufferRef.current?.index === next && el.duration - el.currentTime <= HANDOVER_S) {
+            playTrackRef.current(next);
+            return;
+          }
+        }
         // The frame loop stops with the screen off; timeupdate keeps the crossfade going
         else if (!el.paused) crossfadeIfDue(el);
         const total = modeRef.current === "clip" && clipRef.current ? clipRef.current.duration : el.duration;
@@ -552,15 +579,10 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
           oldGain.gain.setValueAtTime(oldGain.gain.value, now);
           oldGain.gain.exponentialRampToValueAtTime(0.001, now + taperMs / 1000);
         }
-        const oldEl = getActive();
-        if (taperTimerRef.current) clearTimeout(taperTimerRef.current);
-        taperTimerRef.current = setTimeout(() => {
-          oldEl?.pause();
-          crossfadingRef.current = false;
-        }, taperMs);
-
-        if (useClipCrossfade) crossfadingRef.current = true;
       }
+      // Silenced by the fade, but left playing until the new clip is on
+      const oldEl = wasPlaying ? getActive() : null;
+      if (taperTimerRef.current) clearTimeout(taperTimerRef.current);
 
       // Swap to the other element
       activeRef.current = activeRef.current === "a" ? "b" : "a";
@@ -586,6 +608,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       if (result === "error") {
         if (++loadErrorsRef.current < MAX_LOAD_ERRORS) cbRef.current.onClipEnd(false);
         else {
+          getInactive()?.pause();
           setIsPlaying(false);
           toast.error(LOAD_ERRORS_MESSAGE);
         }
@@ -604,13 +627,18 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       el.onended = () => { if (modeRef.current === "clip" && getActive() === el) endClip(el); };
 
       setProgress(0);
-      if (pauseRequestedRef.current) return setIsPlaying(false);
-      if (!(await startPlaying(el))) return;
+      if (pauseRequestedRef.current) {
+        oldEl?.pause();
+        return setIsPlaying(false);
+      }
+      const started = await startPlaying(el);
+      if (oldEl && oldEl !== el) taperTimerRef.current = setTimeout(() => oldEl.pause(), taperMs);
+      if (!started) return;
       setIsPlaying(true);
       startProgressTracking();
 
     },
-    [ensureAudioContext, getActive, getActiveGain, loadTrack, startProgressTracking, endClip, requestPause],
+    [ensureAudioContext, getActive, getInactive, getActiveGain, loadTrack, startProgressTracking, endClip, requestPause],
   );
 
   /** Prebuffer the next album track on the inactive audio element. */
@@ -624,6 +652,8 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
     try {
       const gainValue = await knownGain(song, normCacheKey(song.id, false));
+      // The track before may still be playing out its last moment on this element
+      await whenSilent(el);
       if (prebufferGenRef.current !== gen) return;
 
       await waitForLoad(el, reverbApi.streamUrl(song.id));
@@ -635,9 +665,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       // Prebuffer failed — will load on demand when track is requested
     }
   }, [getInactive, knownGain]);
-
-  /** For playAlbumTrack to call itself from handlers that outlive the render. */
-  const playTrackRef = useRef<(index: number) => Promise<void>>(async () => {});
 
   const playAlbumTrack = useCallback(
     async (index: number) => {
@@ -680,9 +707,13 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       if (prebuffered && prebuffered.index === index) {
         // Track is prebuffered on the inactive element — swap and play instantly
         const oldEl = getActive()!;
-        oldEl.pause();
+        const oldGain = getActiveGain();
+        // Handing over at the end of a track: let it finish. Otherwise it goes once the new one is on
+        const tail = isSounding(oldEl) && oldEl.duration - oldEl.currentTime <= HANDOVER_S;
+        oldEl.onended = null;
         activeRef.current = activeRef.current === "a" ? "b" : "a";
         resetGains();
+        if (tail && oldGain) oldGain.gain.value = 1;
 
         const el = getActive()!;
         const normGain = getActiveNormGain();
@@ -692,14 +723,20 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         }
 
         setOnEnded(el);
-        if (!(await startPlaying(el))) return;
+        const started = await startPlaying(el);
+        if (!tail) oldEl.pause();
+        if (!started) return;
         setIsPlaying(true);
         listensRef.current.start(song.id, song.duration, Date.now());
         startProgressTracking();
       } else {
-        // Not prebuffered — stop current immediately, load on current element
-        const el = getActive()!;
-        el.pause();
+        // Not prebuffered: whatever is sounding plays on while this loads on the other element
+        let el = getActive()!;
+        if (isSounding(el)) {
+          el.onended = null;
+          activeRef.current = activeRef.current === "a" ? "b" : "a";
+          el = getActive()!;
+        }
         setIsPlaying(false);
 
         setOnEnded(el);
@@ -708,13 +745,21 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         if (result === "stale") return;
         if (result === "error") {
           if (++loadErrorsRef.current < MAX_LOAD_ERRORS) playTrackRef.current(index + 1);
-          else toast.error(LOAD_ERRORS_MESSAGE);
+          else {
+            getInactive()?.pause();
+            toast.error(LOAD_ERRORS_MESSAGE);
+          }
           return;
         }
 
-        if (pauseRequestedRef.current) setIsPlaying(false);
-        else {
-          if (!(await startPlaying(el))) return;
+        resetGains();
+        if (pauseRequestedRef.current) {
+          getInactive()?.pause();
+          setIsPlaying(false);
+        } else {
+          const started = await startPlaying(el);
+          getInactive()?.pause();
+          if (!started) return;
           setIsPlaying(true);
           startProgressTracking();
         }
@@ -723,7 +768,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
       prebufferNext();
     },
-    [getActive, getActiveNormGain, resetGains, loadTrack, measureInBackground, startProgressTracking, stopProgressTracking, prebufferNext, requestPause],
+    [getActive, getInactive, getActiveGain, getActiveNormGain, resetGains, loadTrack, measureInBackground, startProgressTracking, stopProgressTracking, prebufferNext, requestPause],
   );
 
   useEffect(() => { playTrackRef.current = playAlbumTrack; }, [playAlbumTrack]);
@@ -792,7 +837,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     if (taperTimerRef.current) clearTimeout(taperTimerRef.current);
     stopProgressTracking();
     resetGains();
-    crossfadingRef.current = false;
     prebufferRef.current = null;
     setNextReady(false);
     setIsStalled(false);
