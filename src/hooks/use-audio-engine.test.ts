@@ -160,7 +160,7 @@ describe("useAudioEngine streaming", () => {
     await finishLoading();
     expect(play).toHaveBeenCalled();
     expect(normGainA().value).toBe(1);
-    expect(measureGain).toHaveBeenCalledWith("1", "/api/reverb/stream?id=1");
+    expect(measureGain).toHaveBeenCalledWith("1", "/api/reverb/stream?id=1", expect.any(Function));
     expect(normGainA().setTargetAtTime).toHaveBeenCalledWith(2, 0, expect.any(Number));
   });
 

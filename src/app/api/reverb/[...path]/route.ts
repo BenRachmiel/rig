@@ -27,8 +27,10 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
   const ct = request.headers.get("content-type");
   if (ct) upstreamHeaders.set("content-type", ct);
 
-  const range = request.headers.get("range");
-  if (range) upstreamHeaders.set("range", range);
+  for (const name of ["range", "if-range", "if-modified-since"]) {
+    const val = request.headers.get(name);
+    if (val) upstreamHeaders.set(name, val);
+  }
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
   const body = hasBody ? await readLimited(request) : undefined;
@@ -41,7 +43,7 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
   });
 
   const headers = new Headers();
-  for (const name of ["content-type", "content-length", "content-range", "accept-ranges"]) {
+  for (const name of ["content-type", "content-length", "content-range", "accept-ranges", "last-modified"]) {
     const val = upstream.headers.get(name);
     if (val) headers.set(name, val);
   }
@@ -51,6 +53,9 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
   if (endpoint === "getCoverArt" && upstream.headers.get("content-type")?.startsWith("image/")) {
     headers.set("cache-control", `private, max-age=${COVER_MAX_AGE_S}`);
   }
+
+  // Kept by the browser but checked on every use: a 304 lets the waveform reuse the player's download
+  if (endpoint === "stream" && headers.has("last-modified")) headers.set("cache-control", "private, no-cache");
 
   return new Response(upstream.body, { status: upstream.status, headers });
 }
