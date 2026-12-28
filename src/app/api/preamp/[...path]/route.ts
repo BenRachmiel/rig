@@ -1,4 +1,5 @@
 import { PREAMP_ADMIN_URL } from "@/lib/env";
+import { userOf } from "@/lib/identity";
 import { headers as getHeaders } from "next/headers";
 import { fetchUpstream, readLimited, upstreamPath } from "@/lib/upstream";
 
@@ -18,9 +19,8 @@ async function proxy(
   const headers = new Headers();
   headers.set("content-type", request.headers.get("content-type") ?? "application/json");
 
-  // Forward auth header from upstream proxy (oauth2-proxy sends X-Forwarded-User)
-  const remoteUser = incomingHeaders.get("x-forwarded-user") || incomingHeaders.get("remote-user");
-  if (remoteUser) headers.set("remote-user", remoteUser);
+  // preamp files credentials and listening under this name
+  headers.set("remote-user", userOf(incomingHeaders));
 
   const init: RequestInit = {
     method: request.method,

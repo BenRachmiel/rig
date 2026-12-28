@@ -21,7 +21,7 @@ function Link({ href, children }: { href: string; children: React.ReactNode }) {
   );
 }
 
-function Row({ item, top, onDismiss }: { item: Recommendation; top: number; onDismiss: (item: Recommendation) => void }) {
+function Row({ item, top, onDismiss }: { item: Recommendation; top: number; onDismiss?: (item: Recommendation) => void }) {
   const [open, setOpen] = useState(false);
   const [albums, setAlbums] = useState<TopAlbum[] | null>(null);
 
@@ -51,14 +51,16 @@ function Row({ item, top, onDismiss }: { item: Recommendation; top: number; onDi
         <Button variant="ghost" size="icon" aria-label={`Albums by ${item.name}`} onClick={toggle}>
           <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
         </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Not interested in ${item.name}`}
-          onClick={() => onDismiss(item)}
-        >
-          <X className="size-4" />
-        </Button>
+        {onDismiss && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Not interested in ${item.name}`}
+            onClick={() => onDismiss(item)}
+          >
+            <X className="size-4" />
+          </Button>
+        )}
       </div>
 
       {open && (
@@ -94,7 +96,8 @@ export function RecommendationList({
   onDismiss,
 }: {
   items: Recommendation[];
-  onDismiss: (item: Recommendation) => void;
+  /** Absent for those who may not dismiss. */
+  onDismiss?: (item: Recommendation) => void;
 }) {
   const top = items[0]?.score || 1;
   return (

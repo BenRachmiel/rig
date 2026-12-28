@@ -8,6 +8,7 @@ import { ChevronRight, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { useIsAdmin } from "@/hooks/use-is-admin";
 import * as libraryApi from "@/lib/library-api";
 import { reportError } from "@/lib/report-error";
 import { artistFolder } from "@/lib/folder-name";
@@ -46,6 +47,7 @@ export default function AlbumPage({
 }) {
   const { artist, album } = use(params);
   const router = useRouter();
+  const admin = useIsAdmin();
   const artistName = decodeURIComponent(artist);
   const albumName = decodeURIComponent(album);
   const basePath = `${artistName}/${albumName}`;
@@ -281,6 +283,7 @@ export default function AlbumPage({
         initialGenre={initialGenre}
         initialYear={initialYear}
         onStartRename={startRename}
+        canEdit={admin}
       />
 
       {renamingArtist && (

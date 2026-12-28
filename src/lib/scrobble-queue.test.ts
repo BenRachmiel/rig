@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const scrobble = vi.hoisted(() => vi.fn<(id: string, at: number) => Promise<void>>());
 vi.mock("@/lib/reverb-api", () => ({ reverbApi: { scrobble } }));
+const me = vi.hoisted(() => vi.fn<() => Promise<{ username: string }>>());
+vi.mock("@/lib/me", () => ({ me }));
 
 import { RequestError } from "@/lib/read-json";
 import { queueScrobble, flushScrobbles } from "./scrobble-queue";
@@ -10,11 +12,13 @@ const stored = new Map<string, string>();
 vi.stubGlobal("localStorage", {
   getItem: (k: string) => stored.get(k) ?? null,
   setItem: (k: string, v: string) => void stored.set(k, v),
+  removeItem: (k: string) => void stored.delete(k),
 });
 
 beforeEach(() => {
   stored.clear();
   scrobble.mockReset().mockResolvedValue(undefined);
+  me.mockReset().mockResolvedValue({ username: "Alice" });
 });
 
 describe("scrobble queue", () => {
@@ -39,6 +43,24 @@ describe("scrobble queue", () => {
     finish();
     await Promise.all([first, second]);
     expect(scrobble.mock.calls).toEqual([["a", 1], ["b", 2]]);
+  });
+
+  it("keeps one user's listens from being sent as another", async () => {
+    scrobble.mockRejectedValueOnce(new Error("offline"));
+    await expect(queueScrobble("a", 1)).rejects.toThrow("offline");
+    me.mockResolvedValue({ username: "bob" });
+    await queueScrobble("b", 2);
+    expect(scrobble.mock.calls).toEqual([["a", 1], ["b", 2]]);
+    me.mockResolvedValue({ username: "Alice" });
+    await flushScrobbles();
+    expect(scrobble.mock.calls).toEqual([["a", 1], ["b", 2], ["a", 1]]);
+  });
+
+  it("sends what was queued before the user was known, including by an earlier version", async () => {
+    stored.set("rig-pending-scrobbles", JSON.stringify([["old", 1]]));
+    await queueScrobble("new", 2);
+    expect(scrobble.mock.calls).toEqual([["old", 1], ["new", 2]]);
+    expect(stored.has("rig-pending-scrobbles")).toBe(false);
   });
 
   it("drops a listen to a song preamp no longer has, which would hold up the rest for good", async () => {

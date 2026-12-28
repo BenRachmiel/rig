@@ -1,21 +1,23 @@
 import { PREAMP_ADMIN_URL, PREAMP_URL } from "@/lib/env";
+import { userOf } from "@/lib/identity";
 import { readLimited } from "@/lib/upstream";
 
 const COVER_MAX_AGE_S = 3600;
 
-/** What the UI calls. The shared key could otherwise reach the whole Subsonic API. */
+/** What the UI calls. Its key could otherwise reach the whole Subsonic API. */
 const ENDPOINTS = new Set([
   "ping", "getArtists", "getArtist", "getRandomSongs", "getAlbum", "getAlbumList2", "search3", "getLyricsBySongId",
   "stream", "getCoverArt", "scrobble", "star", "unstar", "setRating",
 ]);
 
-// The promise is cached, not the key, so concurrent first requests share one mint.
-// A second mint would delete the first one's credential.
-let apiKeyPromise: Promise<string> | null = null;
+// One key per signed-in user, so that plays and stars are their own. The promise is
+// cached, not the key, so concurrent first requests share one mint. A second mint
+// would delete the first one's credential.
+const apiKeys = new Map<string, Promise<string>>();
 
-async function cleanupStaleCredentials(): Promise<void> {
+async function cleanupStaleCredentials(user: string): Promise<void> {
   const res = await fetch(`${PREAMP_ADMIN_URL}/admin/credentials`, {
-    headers: { "remote-user": "rig" },
+    headers: { "remote-user": user },
   });
   if (!res.ok) return;
 
@@ -26,15 +28,15 @@ async function cleanupStaleCredentials(): Promise<void> {
       .map((c) =>
         fetch(`${PREAMP_ADMIN_URL}/admin/credentials/${c.id}`, {
           method: "DELETE",
-          headers: { "remote-user": "rig" },
+          headers: { "remote-user": user },
         }),
       ),
   );
 }
 
-async function mintApiKey(): Promise<string> {
+async function mintApiKey(user: string): Promise<string> {
   try {
-    await cleanupStaleCredentials();
+    await cleanupStaleCredentials(user);
   } catch {
     // Best-effort cleanup — proceed to mint regardless.
   }
@@ -43,7 +45,7 @@ async function mintApiKey(): Promise<string> {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "remote-user": "rig",
+      "remote-user": user,
     },
     body: JSON.stringify({
       client_name: "rig-reverb",
@@ -60,12 +62,16 @@ async function mintApiKey(): Promise<string> {
   return cred.secret;
 }
 
-function apiKey(): Promise<string> {
-  apiKeyPromise ??= mintApiKey().catch((e) => {
-    apiKeyPromise = null;
-    throw e;
-  });
-  return apiKeyPromise;
+function apiKey(user: string): Promise<string> {
+  let key = apiKeys.get(user);
+  if (!key) {
+    key = mintApiKey(user).catch((e) => {
+      apiKeys.delete(user);
+      throw e;
+    });
+    apiKeys.set(user, key);
+  }
+  return key;
 }
 
 /** preamp reports a bad key as HTTP 200 with a Subsonic error body, in JSON or XML. */
@@ -105,12 +111,13 @@ async function proxy(request: Request, { params }: { params: Promise<{ path: str
 
   let upstream: Response;
   try {
-    const used = apiKey();
+    const user = userOf(request.headers);
+    const used = apiKey(user);
     upstream = await send(await used);
     if (await isKeyRejected(upstream)) {
       // Another request may already have replaced it
-      if (apiKeyPromise === used) apiKeyPromise = null;
-      upstream = await send(await apiKey());
+      if (apiKeys.get(user) === used) apiKeys.delete(user);
+      upstream = await send(await apiKey(user));
     }
   } catch (e) {
     return new Response(

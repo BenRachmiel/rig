@@ -1,10 +1,9 @@
 import { PREAMP_ADMIN_URL } from "@/lib/env";
+import { userOf } from "@/lib/identity";
 import { headers as getHeaders } from "next/headers";
 
 export async function remoteUserHeader(): Promise<Record<string, string>> {
-  const h = await getHeaders();
-  const user = h.get("x-forwarded-user") || h.get("remote-user");
-  return user ? { "remote-user": user } : {};
+  return { "remote-user": userOf(await getHeaders()) };
 }
 
 /** `user` is for work that outlives its request, where the header can no longer be read. */

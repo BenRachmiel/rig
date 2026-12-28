@@ -53,6 +53,10 @@ spec:
                   name: {{ include "rig.secretName" . }}
                   key: LISTENBRAINZ_TOKEN
                   optional: true
+            {{- with .Values.admins }}
+            - name: ADMIN_USERS
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- if .Values.llm.url }}
             - name: LLM_URL
               value: {{ .Values.llm.url | quote }}
