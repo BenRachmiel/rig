@@ -11,7 +11,7 @@ const CACHED_AT = "x-cached-at";
 
 // Whole tracks are answered a piece at a time and the pieces kept, so that what the page downloads
 // ahead (src/lib/track-download.ts) is what the player hears, fetched once.
-const CHUNK_BYTES = 1024 * 1024;
+const CHUNK_BYTES = 256 * 1024;
 const MAX_CHUNKED_BYTES = 64 * 1024 * 1024;
 // The track that is on, the one coming up and the one before
 const MAX_CHUNKED_TRACKS = 3;
