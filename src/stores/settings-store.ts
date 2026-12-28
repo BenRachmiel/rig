@@ -1,13 +1,13 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export type ReverbView = "scope" | "art" | "both";
+export type ReverbView = "scope" | "wave" | "art" | "both";
 
 export type LyricsView = "lines" | "scroll" | "focus" | "side" | "off";
 
 export const LYRICS_VIEWS: LyricsView[] = ["lines", "scroll", "focus", "side", "off"];
 
-export const REVERB_VIEWS: ReverbView[] = ["scope", "art", "both"];
+export const REVERB_VIEWS: ReverbView[] = ["scope", "wave", "art", "both"];
 
 export const DEFAULT_CHAT_SHARE = 35;
 

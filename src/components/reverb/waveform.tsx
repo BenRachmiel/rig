@@ -9,6 +9,9 @@ const LIFETIME_MS = 5000;
 const SPAWN_Y_FRAC = 0.85;
 const TRAVEL_FRAC = 0.8;
 const AMPLITUDE = 24;
+/** The single line has the space to itself: it swings by this share of the height, up to a limit. */
+const SINGLE_SWING = 0.3;
+const SINGLE_MAX_AMPLITUDE = 96;
 const MAX_OPACITY = 0.5;
 const GAUSSIAN_SIGMA = 0.22;
 
@@ -71,9 +74,11 @@ interface OscilloscopeProps {
   generation?: number;
   /** Change generation without the long fade. */
   quick?: boolean;
+  /** One live line across the middle, without the drifting history. */
+  single?: boolean;
 }
 
-export function Oscilloscope({ analyserNode, isPlaying, generation, quick }: OscilloscopeProps) {
+export function Oscilloscope({ analyserNode, isPlaying, generation, quick, single }: OscilloscopeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rafRef = useRef<number | null>(null);
   /** Starts the frame loop if it has gone idle. */
@@ -194,7 +199,8 @@ export function Oscilloscope({ analyserNode, isPlaying, generation, quick }: Osc
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      const spawnY = h * SPAWN_Y_FRAC;
+      const spawnY = h * (single ? 0.5 : SPAWN_Y_FRAC);
+      const amplitude = single ? Math.min(h * SINGLE_SWING, SINGLE_MAX_AMPLITUDE) : AMPLITUDE;
       const sliceW = w / (POINTS_PER_ROW - 1);
       let hasLive = false;
 
@@ -227,7 +233,7 @@ export function Oscilloscope({ analyserNode, isPlaying, generation, quick }: Osc
         hasLive = true;
 
         // Capture row snapshots
-        if (now - lastCapture.current >= CAPTURE_INTERVAL_MS) {
+        if (!single && now - lastCapture.current >= CAPTURE_INTERVAL_MS) {
           lastCapture.current = now;
           rows.current.push({ points: new Float32Array(live), birth: now });
         }
@@ -297,7 +303,7 @@ export function Oscilloscope({ analyserNode, isPlaying, generation, quick }: Osc
         ctx.beginPath();
         ctx.moveTo(0, spawnY);
         for (let i = 0; i < POINTS_PER_ROW; i++) {
-          ctx.lineTo(i * sliceW, spawnY - live[i] * ENVELOPE[i] * AMPLITUDE);
+          ctx.lineTo(i * sliceW, spawnY - live[i] * ENVELOPE[i] * amplitude);
         }
         ctx.lineTo((POINTS_PER_ROW - 1) * sliceW, h);
         ctx.lineTo(0, h);
@@ -309,7 +315,7 @@ export function Oscilloscope({ analyserNode, isPlaying, generation, quick }: Osc
         ctx.beginPath();
         for (let i = 0; i < POINTS_PER_ROW; i++) {
           const px = i * sliceW;
-          const py = spawnY - live[i] * ENVELOPE[i] * AMPLITUDE;
+          const py = spawnY - live[i] * ENVELOPE[i] * amplitude;
           if (i === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         }
@@ -340,7 +346,7 @@ export function Oscilloscope({ analyserNode, isPlaying, generation, quick }: Osc
       ro.disconnect();
       observer.disconnect();
     };
-  }, []);
+  }, [single]);
 
   useEffect(() => wakeRef.current(), [analyserNode, isPlaying, generation]);
 
