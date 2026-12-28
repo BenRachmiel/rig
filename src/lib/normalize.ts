@@ -1,3 +1,4 @@
+import { downloadTrack } from "@/lib/track-download";
 import type { ReplayGain } from "@/types/api";
 
 const DB_NAME = "reverb-meta";
@@ -136,7 +137,8 @@ export function gainFromReplayGain(rg: ReplayGain | undefined): number | null {
 
 /** Download a whole track and measure its gain; for tracks with no ReplayGain and no stored value. */
 export async function measureGain(cacheKey: string, url: string, onDecoded?: (audio: AudioBuffer) => void): Promise<number> {
-  const { buffer } = await fetchAudio(url);
+  // Shared with playback where it can be, so the track is not downloaded again
+  const buffer = await downloadTrack(url) ?? (await fetchAudio(url)).buffer;
   return computeGainFromBuffer(cacheKey, buffer, onDecoded);
 }
 

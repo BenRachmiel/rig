@@ -122,7 +122,6 @@
 /* Reverb */
 :root {
   --rv-energy: 0;
-  --rv-peak: 0;
   --rv-fg-oklch: 0.145 0 0;
 }
 

@@ -431,7 +431,8 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
   /**
    * Measure a track that is already playing and ease into its gain, if it is still the current one.
-   * Only for tracks with no ReplayGain and nothing stored: it costs a second, full download.
+   * Only for tracks with no ReplayGain and nothing stored: it takes the whole track, which outside
+   * Chromium is a second download.
    */
   const measureInBackground = useCallback(
     (el: HTMLAudioElement, song: SongID3, streamUrl: string, gen: number) => {

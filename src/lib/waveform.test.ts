@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { computePeaks, fetchPeaks, providePeaks, useWaveforms } from "./waveform";
+import { bufferTrack, computePeaks, providePeaks, useDownload, useWaveforms } from "./waveform";
 import { decodeAudio } from "./normalize";
+import type { SongID3 } from "@/types/api";
 
 const audio = (...channels: number[][]) => ({
   numberOfChannels: channels.length,
@@ -71,21 +72,49 @@ describe("decoding", () => {
     expect(most).toBe(1);
   });
 
-  it("asks for the range the player did, which the service worker leaves alone", async () => {
-    vi.stubGlobal("OfflineAudioContext", class {
-      decodeAudioData = async () => decoded;
-    });
-    const fetch = vi.fn().mockResolvedValue(new Response("abc", { status: 206, headers: { "content-type": "audio/mpeg" } }));
+});
+
+describe("bufferTrack", () => {
+  beforeEach(() => {
+    useWaveforms.setState({}, true);
+    bufferTrack(null);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  const song = (id: string) => ({ id, duration: 200 }) as SongID3;
+  const hanging = () => vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() => new Promise(() => {}));
+
+  function browser(connection = {}) {
+    const fetch = hanging();
     vi.stubGlobal("fetch", fetch);
-    expect((await fetchPeaks("/s"))[0]).toBe(255);
-    expect(fetch).toHaveBeenCalledExactlyOnceWith("/s", expect.objectContaining({ headers: { Range: "bytes=0-" } }));
+    vi.stubGlobal("navigator", { userAgentData: {}, serviceWorker: { controller: {} }, connection });
+    return fetch;
+  }
+
+  it("downloads the track that is on once, giving up the one before", () => {
+    const fetch = browser();
+    bufferTrack(song("a"));
+    bufferTrack(song("a"));
+    bufferTrack(song("b"));
+    bufferTrack(null);
+    expect(fetch.mock.calls.map(([url, init]) => [url, init.signal!.aborted])).toEqual([
+      ["/api/reverb/stream?id=a", true],
+      ["/api/reverb/stream?id=b", true],
+    ]);
   });
 
-  it("gives up an earlier download when the next starts", async () => {
-    const fetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() => new Promise(() => {}));
-    vi.stubGlobal("fetch", fetch);
-    fetchPeaks("/a");
-    fetchPeaks("/b");
-    expect(fetch.mock.calls.map(([, init]) => init.signal!.aborted)).toEqual([true, false]);
+  it("downloads nothing ahead when asked to save data", () => {
+    const fetch = browser({ saveData: true });
+    bufferTrack(song("a"));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("draws the outline once the last piece is in", async () => {
+    browser().mockResolvedValue(new Response("abc", { status: 206, headers: { "content-range": "bytes 0-2/3" } }));
+    vi.stubGlobal("OfflineAudioContext", class {
+      decodeAudioData = async () => audio([1]);
+    });
+    bufferTrack(song("a"));
+    await vi.waitFor(() => expect(useWaveforms.getState().a).toBeInstanceOf(Uint8Array));
+    expect(useDownload.getState()).toEqual({ id: "a", fraction: 1 });
   });
 });

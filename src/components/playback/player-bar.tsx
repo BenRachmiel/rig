@@ -27,7 +27,7 @@ export function PlayerBar() {
   const isMobile = useMediaQuery("(max-width: 860px)");
   const [lyrics, setLyrics] = useState(false);
   const { song, isPlaying } = engine;
-  const peaks = useWaveform(song, engine.buffered, engine.position);
+  const seekLine = useWaveform(song, engine.buffered);
   const [starred, toggleStar] = useFavorite(song, state.annotations, (songId, change) =>
     dispatch({ type: "ANNOTATE", songId, change }),
   );
@@ -56,10 +56,10 @@ export function PlayerBar() {
       </button>
       <button
         onClick={isPlaying ? engine.pause : engine.resume}
-        className={cn("size-10 shrink-0 rounded-full bg-foreground text-background flex items-center justify-center", loading && "animate-pulse")}
+        className={cn(BUTTON, "focus-visible:outline-2 focus-visible:outline-ring", loading && "animate-pulse")}
         aria-label={isPlaying ? "Pause" : "Play"}
       >
-        {isPlaying ? <Pause className="size-4 fill-current" /> : <Play className="size-4 ml-0.5 fill-current" />}
+        {isPlaying ? <Pause className="size-5 fill-current" /> : <Play className="size-5 ml-0.5 fill-current" />}
       </button>
       <button onClick={engine.nextTrack} className={BUTTON} aria-label="Next track">
         <SkipForward className="size-4" />
@@ -73,9 +73,9 @@ export function PlayerBar() {
       className="flex-1 min-w-0 w-auto sm:w-auto"
       progress={engine.progress}
       duration={song.duration}
-      buffered={engine.buffered}
+      buffered={seekLine.buffered}
       loading={loading}
-      peaks={peaks}
+      peaks={seekLine.peaks}
       onSeek={engine.seek}
     />
   );

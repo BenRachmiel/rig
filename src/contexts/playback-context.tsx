@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useRef, useCallback, useEffect, useMemo } from "react";
 import { useAudioEngine, type AudioEngineCallbacks } from "@/hooks/use-audio-engine";
+import { bufferTrack } from "@/lib/waveform";
 import { usePlaybackStore } from "@/stores/playback-store";
 import type { Clip } from "@/app/reverb/reducer";
 import type { SongID3 } from "@/types/api";
@@ -64,6 +65,7 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
   // Clips stop on leaving Reverb, so only albums have a song to show
   const song = engine.nowPlaying?.kind === "track" ? engine.nowPlaying.song : null;
   useEffect(() => { usePlaybackStore.setState({ song, isPlaying: engine.isPlaying }); }, [song, engine.isPlaying]);
+  useEffect(() => { bufferTrack(song); }, [song]);
 
   // Memoize stable methods (identity doesn't change between renders)
   const methods = useMemo(() => ({

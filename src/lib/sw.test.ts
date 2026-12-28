@@ -6,36 +6,43 @@ import vm from "node:vm";
 const SOURCE = fs.readFileSync(path.resolve(__dirname, "../../public/sw.js"), "utf8");
 
 /** Run the service worker against an in-memory Cache and a counting network. */
-function load() {
+function load({ chromium = true } = {}) {
   const store = new Map<string, Response>();
+  const url = (r: Request | string) => (typeof r === "string" ? r : r.url);
   const cache = {
-    match: async (r: Request) => store.get(r.url)?.clone(),
-    put: async (r: Request, res: Response) => void store.set(r.url, res),
-    delete: async (r: Request) => store.delete(r.url),
+    match: async (r: Request | string) => store.get(url(r))?.clone(),
+    put: async (r: Request | string, res: Response) => void store.set(url(r), res),
+    delete: async (r: Request | string) => store.delete(url(r)),
     keys: async () => [...store.keys()].map((url) => new Request(url)),
   };
-  const fetch = vi.fn(async () =>
+  const fetch = vi.fn<(input: Request | string, init?: { headers: Record<string, string> }) => Promise<Response>>(async () =>
     new Response("audio", { headers: { "content-type": "audio/mpeg" } }));
   const clock = { now: 0 };
   const listeners: Record<string, (e: unknown) => void> = {};
   const context = vm.createContext({
-    self: { addEventListener: (type: string, fn: (e: unknown) => void) => { listeners[type] = fn; } },
+    self: {
+      addEventListener: (type: string, fn: (e: unknown) => void) => { listeners[type] = fn; },
+      navigator: chromium ? { userAgentData: {} } : {},
+    },
     caches: { open: async () => cache },
     Date: { now: () => clock.now },
-    fetch, Request, Response, Headers, URL,
+    fetch, Request, Response, Headers, URL, console,
+    setTimeout: (fn: () => void) => fn(),
   });
   vm.runInContext(SOURCE, context);
   const get = (id: number) =>
     context.audioCacheFirst(new Request(`http://rig/api/reverb/stream?id=${id}`));
   const limit = (name: string) => vm.runInContext(name, context) as number;
   /** Whether the worker answers this request itself rather than leaving it to the browser. */
-  const intercepts = (init?: RequestInit) => {
-    const respondWith = vi.fn();
-    listeners.fetch({ request: new Request("http://rig/api/reverb/stream?id=1", init), respondWith });
+  const intercepts = (init?: RequestInit, query = "id=1") => {
+    const respondWith = vi.fn((answer: Promise<Response>) => { answer.catch(() => {}); });
+    listeners.fetch({ request: new Request(`http://rig/api/reverb/stream?${query}`, init), respondWith });
     return respondWith.mock.calls.length > 0;
   };
   const getMeta = () => context.networkFirstMeta(new Request("http://rig/api/reverb/getAlbum?id=1"));
-  return { get, getMeta, store, fetch, clock, limit, intercepts };
+  const range = (header: string, id = 1): Promise<Response> =>
+    context.chunkedRange(new Request(`http://rig/api/reverb/stream?id=${id}`, { headers: { Range: header } }));
+  return { get, getMeta, store, fetch, clock, limit, intercepts, range };
 }
 
 describe("service worker audio cache", () => {
@@ -85,8 +92,93 @@ describe("service worker audio routing", () => {
     expect(load().intercepts()).toBe(true);
   });
 
-  // The <audio> element streams with Range requests; answering them from the cache broke Firefox
-  it("leaves the audio element's Range requests to the browser", () => {
-    expect(load().intercepts({ headers: { Range: "bytes=0-" } })).toBe(false);
+  const ranged = { headers: { Range: "bytes=0-" } };
+
+  it("answers the ranges of a whole track, but not of a clip", () => {
+    expect(load().intercepts(ranged)).toBe(true);
+    expect(load().intercepts(ranged, "id=1&startTime=30&duration=20")).toBe(false);
+  });
+
+  it("leaves Range requests to browsers that are not known to resume a short answer", () => {
+    expect(load({ chromium: false }).intercepts(ranged)).toBe(false);
+  });
+});
+
+describe("service worker track pieces", () => {
+  /** A server holding one file of `size` bytes, which can be replaced. */
+  function serving(size: number) {
+    const sw = load();
+    const file = { size, modified: "Mon" };
+    const sent: string[] = [];
+    sw.fetch.mockImplementation(async (_input, init) => {
+      // The request handed on as it came
+      if (!init) return new Response("whole");
+      const [, from, to] = /bytes=(\d+)-(\d*)/.exec(init!.headers.Range)!;
+      const status = init!.headers["If-Modified-Since"] === file.modified ? 304 : 206;
+      sent.push(`${from} ${status}`);
+      if (status === 304) return new Response(null, { status });
+      const end = Math.min(Number(to || file.size - 1), file.size - 1);
+      return new Response(new Uint8Array(end - Number(from) + 1), {
+        status,
+        headers: { "content-type": "audio/mpeg", "content-range": `bytes ${from}-${end}/${file.size}`, "last-modified": file.modified },
+      });
+    });
+    return { ...sw, file, sent, chunk: sw.limit("CHUNK_BYTES") };
+  }
+
+  it("answers from the asked byte to the end of its piece, fetching each piece once", async () => {
+    const sw = serving(600_000);
+    const [a, b] = await Promise.all([sw.range("bytes=0-"), sw.range("bytes=100-")]);
+    expect(a.headers.get("content-range")).toBe(`bytes 0-${sw.chunk - 1}/600000`);
+    expect(b.headers.get("content-range")).toBe(`bytes 100-${sw.chunk - 1}/600000`);
+    expect((await b.arrayBuffer()).byteLength).toBe(sw.chunk - 100);
+    // A seek ahead fetches only the piece it lands in
+    const last = await sw.range("bytes=599000-");
+    expect(last.headers.get("content-range")).toBe("bytes 599000-599999/600000");
+    await sw.range("bytes=100-");
+    expect(sw.sent).toEqual(["0 206", `${2 * sw.chunk} 206`, "0 304"]);
+  });
+
+  it("answers a closed range", async () => {
+    const res = await serving(1000).range("bytes=0-1");
+    expect(res.headers.get("content-range")).toBe("bytes 0-1/1000");
+  });
+
+  it("drops the pieces of a file that has changed", async () => {
+    const sw = serving(600_000);
+    await sw.range("bytes=0-");
+    await sw.range(`bytes=${sw.chunk}-`);
+    sw.file.modified = "Tue";
+    await sw.range("bytes=0-");
+    await sw.range(`bytes=${sw.chunk}-`);
+    expect(sw.sent).toHaveLength(4);
+  });
+
+  it("keeps the pieces of the newest tracks only", async () => {
+    const sw = serving(1000);
+    const max = sw.limit("MAX_CHUNKED_TRACKS");
+    for (let id = 0; id <= max; id++) await sw.range("bytes=0-", id);
+    expect([...sw.store.keys()]).toHaveLength(max);
+    expect(sw.store.has("http://rig/api/reverb/stream?id=0&chunk=0")).toBe(false);
+  });
+
+  it("serves what it has when the network is gone", async () => {
+    const sw = serving(1000);
+    await sw.range("bytes=0-");
+    sw.fetch.mockRejectedValue(new TypeError("offline"));
+    expect((await sw.range("bytes=0-")).status).toBe(206);
+  });
+
+  it("retries a piece, which the browser would not", async () => {
+    const sw = serving(1000);
+    sw.fetch.mockRejectedValueOnce(new TypeError("dropped"));
+    expect((await sw.range("bytes=0-")).status).toBe(206);
+  });
+
+  it("hands over to the server's own answer for a file too large to keep", async () => {
+    const sw = serving(100_000_000);
+    await sw.range("bytes=0-");
+    expect(sw.store.size).toBe(0);
+    expect(sw.fetch).toHaveBeenCalledTimes(2);
   });
 });
