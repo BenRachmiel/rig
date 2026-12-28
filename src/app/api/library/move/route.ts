@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { ApiError, badRequest, bodyOf, route } from "@/lib/api-error";
 import { libraryPath } from "@/lib/library-path";
+import { withLibraryLock } from "@/lib/library-lock";
 import { triggerRescan } from "@/lib/server-helpers";
 import { AUDIO_EXTS } from "@/lib/audio-ext";
 import { hasAudio } from "@/lib/has-audio";
@@ -49,31 +50,34 @@ export const POST = route(async (request: NextRequest) => {
     throw badRequest("A move cannot change the audio extension");
   }
 
-  // Ensure source exists
-  await fs.access(resolvedFrom);
+  // Nothing else may change the files between the checks and the move
+  await withLibraryLock(async () => {
+    // Ensure source exists
+    await fs.access(resolvedFrom);
 
-  // rename() silently replaces an existing file
-  const taken = await fs.access(resolvedTo).then(
-    () => true,
-    (e: NodeJS.ErrnoException) => {
-      if (e.code === "ENOENT") return false;
-      throw e;
-    },
-  );
-  if (taken) throw new ApiError("Destination already exists", 409);
+    // rename() silently replaces an existing file
+    const taken = await fs.access(resolvedTo).then(
+      () => true,
+      (e: NodeJS.ErrnoException) => {
+        if (e.code === "ENOENT") return false;
+        throw e;
+      },
+    );
+    if (taken) throw new ApiError("Destination already exists", 409);
 
-  // Create target parent directory
-  await fs.mkdir(path.dirname(resolvedTo), { recursive: true });
+    // Create target parent directory
+    await fs.mkdir(path.dirname(resolvedTo), { recursive: true });
 
-  // Move
-  await fs.rename(resolvedFrom, resolvedTo);
+    // Move
+    await fs.rename(resolvedFrom, resolvedTo);
 
-  try {
-    await tidyUp(path.dirname(resolvedFrom), isTrack ? path.dirname(resolvedTo) : null);
-  } catch (e) {
-    // The move itself is done, and preamp has to hear of it
-    console.error(`tidying up after moving ${from}:`, e);
-  }
+    try {
+      await tidyUp(path.dirname(resolvedFrom), isTrack ? path.dirname(resolvedTo) : null);
+    } catch (e) {
+      // The move itself is done, and preamp has to hear of it
+      console.error(`tidying up after moving ${from}:`, e);
+    }
+  });
 
   // Trigger Preamp rescan
   triggerRescan();

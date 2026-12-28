@@ -79,7 +79,9 @@ export async function retagAndMove(
   tags: Tags | ((file: string) => Tags)
 ): Promise<void> {
   const claimed = new Set<string>();
-  for (const { from, to } of relocations) {
+  for (const { from, to, files } of relocations) {
+    // Only MP3 takes a tag, and stopping halfway would leave an album split
+    if (files.some((f) => !f.toLowerCase().endsWith(".mp3"))) throw new Error("Every file to retag has to be an MP3");
     if (from === to) continue;
     if (claimed.has(to) || (await entryExists(to))) {
       throw new Error(`"${to}" already exists`);

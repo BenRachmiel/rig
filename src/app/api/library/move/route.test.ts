@@ -123,3 +123,15 @@ describe("POST /api/library/move", () => {
     expect((await move({ from: "nofile.mp3", to: "B/nofile.mp3" })).status).toBe(500);
   });
 });
+
+describe("moves at the same time", () => {
+  it("never lets one file replace another", async () => {
+    await put("A/x/1.mp3", "B/y/1.mp3");
+    const results = await Promise.all([
+      move({ from: "A/x/1.mp3", to: "C/z/1.mp3" }),
+      move({ from: "B/y/1.mp3", to: "C/z/1.mp3" }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(await tree()).toHaveLength(2);
+  });
+});

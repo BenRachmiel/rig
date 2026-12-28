@@ -6,9 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+# A pull request runs its own install scripts, so only the jobs that publish may write
 permissions:
-  contents: write
-  packages: write
+  contents: read
+  packages: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -59,6 +60,9 @@ jobs:
   build:
     needs: [lint]
     if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     env:
       REPO_LC: ""
@@ -91,6 +95,9 @@ jobs:
 
   helm:
     needs: [build]
+    permissions:
+      contents: write
+      packages: write
     runs-on: ubuntu-latest
     outputs:
       chart-version: ${{ steps.version.outputs.version }}
@@ -150,7 +157,7 @@ jobs:
     needs: [helm]
     runs-on: ubuntu-latest
     steps:
-      - uses: webfactory/ssh-agent@v0.10.0
+      - uses: webfactory/ssh-agent@e83874834305fe9a4a2997156cb26c5de65a8555 # v0.10.0
         with:
           ssh-private-key: ${{ secrets.TALOS_CLUSTER_DEPLOY_KEY }}
 

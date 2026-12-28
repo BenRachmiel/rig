@@ -46,12 +46,14 @@ interface Session {
   abort: AbortController | null;
   /** The owner's corrections, applied one after another. */
   editing: Promise<void>;
+  /** Corrections not yet applied. */
+  pending: number;
 }
 
 const fresh = (): Session => ({
   phase: "idle", detail: "", error: null, revision: 0, survey: null, candidates: [], plan: null,
   edits: {}, uploads: new Map(), albums: [], lyrics: new Map(), offers: new Map(), finished: [], transcript: [], queue: [], abort: null,
-  editing: Promise.resolve(),
+  editing: Promise.resolve(), pending: 0,
 });
 
 // Kept on globalThis so every route bundle sees the same instance.
@@ -331,7 +333,8 @@ export function stop() {
 function byHand(change: () => Promise<void>): Promise<void> {
   const s = session();
   if (s.phase !== "idle") throw new ApiError("Busy: wait for the current step to finish", 409);
-  const edit = s.editing.then(change);
+  s.pending++;
+  const edit = s.editing.then(change).finally(() => s.pending--);
   s.editing = edit.catch(() => {});
   return edit;
 }
@@ -521,6 +524,8 @@ async function forget(removed: string) {
 /** Import the albums the owner approved. `rescan` runs once something has arrived. */
 export function startImport(revision: number, ids: string[], rescan: () => void) {
   const s = session();
+  // What is staged is about to change, and the originals go once it is imported
+  if (s.pending) throw new ApiError("A correction is still being saved: try again", 409);
   if (revision !== s.revision) throw new ApiError("The staged albums have changed: look again", 409);
   const approved = ids.map((id) => s.albums.find((a) => a.id === id));
   if (!approved.length || approved.some((a) => !a || a.problems.length)) {

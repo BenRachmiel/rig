@@ -165,6 +165,15 @@ describe("retagAndMove", () => {
     expect(calls).toEqual([]);
   });
 
+  it("writes nothing if a file to retag is not an MP3", async () => {
+    const { retagAndMove } = await import("./library-api");
+    const calls = fakeLibrary();
+    await expect(
+      retagAndMove([song("A/x.mp3", "B/x.mp3"), song("A/y.flac", "B/y.flac")], { artist: "B" }),
+    ).rejects.toThrow("MP3");
+    expect(calls).toEqual([]);
+  });
+
   it("writes nothing if two sources share a destination", async () => {
     const { retagAndMove } = await import("./library-api");
     const calls = fakeLibrary();
