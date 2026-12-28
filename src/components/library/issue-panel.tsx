@@ -31,8 +31,18 @@ const ISSUE_LABELS: Record<IssueKey, string> = {
   songs_zero_duration: "Songs with zero duration",
 };
 
+/**
+ * The badge's figure, kept to what wants fixing: missing lyrics are left out, and a year or genre
+ * gap is counted by album, or by song when no album as a whole lacks it, so never twice.
+ */
 export function issueCount(stats: Stats): number {
-  return (Object.keys(ISSUE_LABELS) as IssueKey[]).reduce((sum, key) => sum + stats[key], 0);
+  return (
+    stats.albums_missing_art +
+    (stats.albums_no_year || stats.songs_no_year) +
+    (stats.albums_no_genre || stats.songs_no_genre) +
+    stats.songs_unknown_artist +
+    stats.songs_zero_duration
+  );
 }
 
 interface IssuePanelProps {
@@ -126,20 +136,20 @@ export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) 
         </p>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col border-y divide-y">
             {issues.map((i) => (
               <button
                 key={i.key}
                 type="button"
-                className={`flex items-center justify-between rounded-lg px-3 py-2 pointer-coarse:py-3 text-sm transition-colors text-left ${
+                className={`flex items-center justify-between px-3 py-2 pointer-coarse:py-3 text-sm transition-colors text-left ${
                   activeIssue === i.key
-                    ? "bg-primary/10 text-primary"
+                    ? "bg-accent"
                     : "hover:bg-muted"
                 }`}
                 onClick={() => handleIssueClick(i.key)}
               >
                 <span>{i.label}</span>
-                <span className="tabular-nums font-medium text-amber-500">
+                <span className="font-mono tabular-nums text-muted-foreground">
                   {i.count}
                 </span>
               </button>

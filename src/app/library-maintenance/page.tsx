@@ -27,7 +27,7 @@ export default function MaintenancePage() {
   }, [refreshStats]);
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-4 md:px-6 md:py-6 flex flex-col gap-4">
+    <div className="page flex flex-col gap-4">
       <nav className="flex items-center gap-1 text-sm text-muted-foreground">
         <Link href="/library" className="hover:text-foreground transition-colors">Library</Link>
         <ChevronRight className="h-3 w-3" />

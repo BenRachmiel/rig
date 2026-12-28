@@ -24,6 +24,9 @@ import type { SongIssue, AlbumIssue } from "@/types/api";
 
 type IssueType = string;
 
+/** On a phone each row wraps into a block, so that no column is off screen. */
+const STACKED = "max-md:block [&_thead]:max-md:hidden [&_tbody]:max-md:block [&_tr]:max-md:flex [&_tr]:max-md:flex-wrap [&_tr]:max-md:items-center [&_tr]:max-md:py-2 [&_td]:max-md:whitespace-normal [&_td]:max-md:py-1 [&_td:first-child]:max-md:basis-full [&_td[data-label]]:before:max-md:content-[attr(data-label)] [&_td[data-label]]:before:max-md:mr-1.5 [&_td[data-label]]:before:max-md:text-xs [&_td[data-label]]:before:max-md:text-muted-foreground";
+
 function isSongIssue(type: IssueType): boolean {
   return type.startsWith("songs_");
 }
@@ -168,7 +171,7 @@ function SongIssueTable({
           )}
         </div>
       </div>
-      <Table>
+      <Table className={STACKED}>
         <TableHeader>
           <TableRow>
             <TableHead>Title</TableHead>
@@ -192,7 +195,7 @@ function SongIssueTable({
                   {song.title}
                 </Link>
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Artist">
                 {isArtistType ? (
                   <Input
                     className="h-7 w-32"
@@ -206,12 +209,12 @@ function SongIssueTable({
                   </Link>
                 )}
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Album">
                 <Link href={songAlbumHref} className="hover:underline">
                   {song.album}
                 </Link>
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Genre">
                 <Input
                   className="h-7 w-32"
                   aria-label={`Genre of ${song.title}`}
@@ -219,7 +222,7 @@ function SongIssueTable({
                   onChange={(e) => setEdit(song.path, "genre", e.target.value)}
                 />
               </TableCell>
-              <TableCell>
+              <TableCell data-label="Year">
                 <Input
                   className="h-7 w-16"
                   inputMode="numeric"
@@ -229,7 +232,7 @@ function SongIssueTable({
                   onChange={(e) => setEdit(song.path, "year", e.target.value)}
                 />
               </TableCell>
-              <TableCell className="sticky right-0 bg-card">
+              <TableCell className="sticky right-0 bg-card max-md:ml-auto">
                 <Button
                   size="icon"
                   variant="ghost"
@@ -284,7 +287,7 @@ function AlbumIssueTable({
           </Button>
         )}
       </div>
-      <Table>
+      <Table className={STACKED}>
         <TableHeader>
           <TableRow>
             <TableHead>Album</TableHead>
@@ -301,7 +304,7 @@ function AlbumIssueTable({
               <TableCell className="font-medium">
                 <AlbumLink artist={album.artist} album={album.name} />
               </TableCell>
-              <TableCell>
+              <TableCell className="max-md:basis-full">
                 <Link
                   href={`/library/${encodeURIComponent(album.artist)}`}
                   className="hover:underline"
@@ -309,11 +312,11 @@ function AlbumIssueTable({
                   {album.artist}
                 </Link>
               </TableCell>
-              <TableCell>{album.year || "—"}</TableCell>
-              <TableCell>{album.genre || "—"}</TableCell>
-              <TableCell>{album.song_count}</TableCell>
+              <TableCell data-label="Year">{album.year || "—"}</TableCell>
+              <TableCell data-label="Genre">{album.genre || "—"}</TableCell>
+              <TableCell data-label="Songs">{album.song_count}</TableCell>
               {onFixAll && (
-                <TableCell className="sticky right-0 bg-card">
+                <TableCell className="sticky right-0 bg-card max-md:ml-auto">
                   <Button size="xs" variant="ghost" aria-label={`Fix ${album.name}`} onClick={() => onFixAll(albumKey(album))}>
                     Fix
                   </Button>
