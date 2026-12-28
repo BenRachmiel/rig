@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AudioLines, Compass, Ellipsis, Home, Library, Headphones, KeyRound, PanelLeftClose, PanelLeftOpen, Settings, Users } from "lucide-react";
+import { ChartColumn, Compass, Ellipsis, Home, Library, Headphones, KeyRound, PanelLeftClose, PanelLeftOpen, Settings, Users } from "lucide-react";
 import { motion } from "motion/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
@@ -16,7 +16,7 @@ const home = { href: "/", label: "Home", icon: Home };
 const library = { href: "/library", label: "Library", icon: Library };
 const reverb = { href: "/reverb", label: "Reverb", icon: Headphones };
 const discover = { href: "/discover", label: "Discover", icon: Compass };
-const listening = { href: "/listening", label: "Listening", icon: AudioLines };
+const stats = { href: "/stats", label: "Stats", icon: ChartColumn };
 
 const PHONE_ITEM = "flex flex-col items-center justify-center gap-0.5 min-w-14 h-12 rounded-md text-xs transition-colors";
 
@@ -36,7 +36,7 @@ export function Sidebar() {
     const more = [...(admin ? [discover] : []), accounts];
     return (
       <nav className="fixed bottom-0 left-0 right-0 z-30 h-14 border-t border-border bg-background flex items-center justify-around px-2">
-        {[home, library, reverb, listening].map(({ href, label, icon: Icon }) => (
+        {[home, library, reverb, stats].map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} className={cn(PHONE_ITEM, tone(active(href)))}>
             <Icon className="size-5" />
             {label}
@@ -78,7 +78,7 @@ export function Sidebar() {
         <Mark className="size-7" />
         <span className={cn(collapsed && "sr-only")}>rig</span>
       </Link>
-      {[home, library, reverb, ...(admin ? [discover] : []), listening, accounts].map(({ href, label, icon: Icon }) => (
+      {[home, library, reverb, ...(admin ? [discover] : []), stats, accounts].map(({ href, label, icon: Icon }) => (
         <Link key={href} href={href} title={collapsed ? label : undefined} className={cn(item, tone(active(href)))}>
           {active(href) && (
             <motion.span

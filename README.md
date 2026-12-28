@@ -55,11 +55,11 @@ Before approving you can move tracks up and down and upload a cover. **Files in 
 
 The model never touches files. Once you approve an album, Rig copies it, checks that the audio is identical, moves it into the library, and only then removes the originals. The session lives in memory, so a restart means scanning again.
 
-### Listening: what you have been playing
+### Stats: what you play, and what you have
 
 ![Listening statistics: time listened, top artist, song, album and genre, and the busiest hour](docs/images/listening.webp)
 
-Built from the plays Preamp records, whichever Subsonic client they came from.
+**Listening** is built from the plays Preamp records, whichever Subsonic client they came from. **Library** answers questions about the collection: count songs, albums, artists, hours, size or plays, grouped by genre, artist, decade, month added and more, filtered and drawn as bars, a line or a list of songs. It starts from presets, and each question lives in its address, so it can be bookmarked. Admins can look at any user's plays, or everybody's.
 
 ### And the rest
 

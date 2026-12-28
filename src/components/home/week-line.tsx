@@ -15,7 +15,7 @@ export function WeekLine() {
   const artist = data.topArtists[0]?.name;
   return (
     <Link
-      href="/listening"
+      href="/stats"
       className="flex items-center gap-4 md:gap-7 border-y py-3 font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
     >
       <span className="shrink-0 uppercase text-foreground">This week</span>
@@ -23,7 +23,7 @@ export function WeekLine() {
       <span className="shrink-0">{plays.toLocaleString()} {plays === 1 ? "play" : "plays"}</span>
       {artist && <span className="truncate">mostly {artist}</span>}
       <span className="ml-auto shrink-0">
-        <span className="hidden md:inline">listening </span>→
+        <span className="hidden md:inline">stats </span>→
       </span>
     </Link>
   );

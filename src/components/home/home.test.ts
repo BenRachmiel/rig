@@ -83,7 +83,7 @@ describe("WeekLine", () => {
     week(3);
     const { container } = await render(WeekLine);
     expect(container.textContent).toContain("2h3 playsmostly Ferrous");
-    expect(container.querySelector("a")!.getAttribute("href")).toBe("/listening");
+    expect(container.querySelector("a")!.getAttribute("href")).toBe("/stats");
   });
 
   it("is absent without plays", async () => {

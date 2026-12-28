@@ -34,9 +34,10 @@ export const localTzMinutes = () => -new Date().getTimezoneOffset();
 export const localTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export const listeningApi = {
-  get: async (range: ListeningRange, tz = localTzMinutes(), zone = localTimeZone()): Promise<ListeningStats> => {
+  /** `user` is for admins: another user's id, or "all". */
+  get: async (range: ListeningRange, tz = localTzMinutes(), zone = localTimeZone(), user?: string): Promise<ListeningStats> => {
     // `tz` is all that older preamp builds read; `zone` wins where both are understood
-    const query = new URLSearchParams({ range, tz: String(tz), zone });
+    const query = new URLSearchParams({ range, tz: String(tz), zone, ...(user && { user }) });
     return readJson(await trackRequest(fetch(`/api/preamp/listening?${query}`)));
   },
 };

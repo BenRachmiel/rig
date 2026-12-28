@@ -13,7 +13,7 @@ describe("WrappedHero", () => {
   it("shows every highlight for a full set of stats", () => {
     const out = html(stats);
     expect(cards(out)).toBe(7);
-    for (const label of ["Time listened", "Top artist", "Top song", "Top album", "Top genre", "Peak hour", "Your albums"]) {
+    for (const label of ["Time listened", "Top artist", "Top song", "Top album", "Top genre", "Peak hour", "Albums played"]) {
       expect(out).toContain(label);
     }
     expect(out).toContain(stats.topArtists[0].name);
@@ -29,7 +29,7 @@ describe("WrappedHero", () => {
     const out = html({ ...stats, genres: [], byHour: new Array(24).fill(0), topAlbums: stats.topAlbums.slice(0, 1) });
     expect(out).not.toContain("Top genre");
     expect(out).not.toContain("Peak hour");
-    expect(out).not.toContain("Your albums");
+    expect(out).not.toContain("Albums played");
     expect(cards(out)).toBe(4);
   });
 
