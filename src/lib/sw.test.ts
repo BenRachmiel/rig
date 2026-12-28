@@ -140,7 +140,7 @@ describe("service worker track pieces", () => {
 
   it("answers from the asked byte to the end of its piece, fetching each piece once", async () => {
     const sw = serving(2_500_000);
-    expect(sw.chunk).toBe(1024 * 1024);
+    expect(sw.chunk).toBe(256 * 1024);
     const [a, b] = await Promise.all([sw.range("bytes=0-"), sw.range("bytes=100-")]);
     expect(a.headers.get("content-range")).toBe(`bytes 0-${sw.chunk - 1}/2500000`);
     expect(b.headers.get("content-range")).toBe(`bytes 100-${sw.chunk - 1}/2500000`);
@@ -150,7 +150,7 @@ describe("service worker track pieces", () => {
     expect(last.headers.get("content-range")).toBe("bytes 2499000-2499999/2500000");
     await sw.range("bytes=100-");
     expect(a.headers.get("x-rig-piece")).toBe("1");
-    expect(sw.sent).toEqual(["0 206", `${2 * sw.chunk} 206`, "0 304"]);
+    expect(sw.sent).toEqual(["0 206", `${Math.floor(2_499_000 / sw.chunk) * sw.chunk} 206`, "0 304"]);
   });
 
   it("answers a closed range", async () => {
