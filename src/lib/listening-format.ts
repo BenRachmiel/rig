@@ -36,3 +36,19 @@ export function peakHour(byHour: number[]): number | null {
   const max = Math.max(...byHour);
   return max > 0 ? byHour.indexOf(max) : null;
 }
+
+/** "Mar 4, 2026" from YYYY-MM-DD. */
+export const longDate = (day: string) =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+/** A clock as preamp's parameters give it: `tz` is minutes east of UTC, and `zone`, an IANA name, wins. */
+export interface Clock {
+  tz?: string;
+  zone?: string;
+}
+
+/** The date on that clock, YYYY-MM-DD. */
+export function localDay({ tz, zone }: Clock, now = new Date()): string {
+  if (zone) return new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(now);
+  return new Date(now.getTime() + Number(tz ?? 0) * 60_000).toISOString().slice(0, 10);
+}

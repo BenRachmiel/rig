@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
-import { LISTENING_RANGES, listeningApi, type ListeningRange, type ListeningStats } from "@/lib/listening-api";
+import { listeningApi } from "@/lib/listening-api";
+import type { ListeningRange, ListeningStats } from "@/lib/listening";
 import { demoListening } from "@/lib/listening-demo";
 import { ListeningDashboard } from "./listening-dashboard";
+import { RangeTabs } from "./range-tabs";
+import { ShareControls } from "./share-controls";
 
 /** `/stats?demo` renders sample data, handy for designing before any plays exist. */
 export function ListeningView({ user = "" }: { user?: string }) {
@@ -30,18 +32,13 @@ export function ListeningView({ user = "" }: { user?: string }) {
 
   return (
     <div>
+      {!user && !demo && <ShareControls />}
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-muted-foreground">
           {user === "all" ? "What everybody has been playing" : user ? "What they have been playing" : "What you have been playing"}
           {demo && " (sample data)"}
         </p>
-        <Tabs value={range} onValueChange={(v) => setRange(v as ListeningRange)}>
-          <TabsList>
-            {LISTENING_RANGES.map((r) => (
-              <TabsTrigger key={r.value} value={r.value}>{r.label}</TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <RangeTabs value={range} onChange={setRange} />
       </div>
 
       {result?.error ? (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { NetBar } from "@/components/layout/net-bar";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -13,7 +14,20 @@ import { PlayerBar } from "@/components/playback/player-bar";
 import { SettingsSheet } from "@/components/layout/settings-sheet";
 import { useSettingsStore } from "@/stores/settings-store";
 
+/** A public page is drawn bare: the shell asks the API who is there, plays, and installs a service worker. */
 export function AppShell({ children }: { children: React.ReactNode }) {
+  if (usePathname().startsWith("/s/")) return children;
+  return (
+    <>
+      {/* Fetched with cookies: without them oauth2-proxy answers with a login redirect.
+          Next's metadata.manifest can't ask for that. */}
+      <link rel="manifest" href="/manifest.json" crossOrigin="use-credentials" />
+      <SignedInShell>{children}</SignedInShell>
+    </>
+  );
+}
+
+function SignedInShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js");

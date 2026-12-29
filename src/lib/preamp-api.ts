@@ -1,12 +1,11 @@
 import type { Credential, Stats, ScanStatus, IssuesResponse, User, UserStatus, Role } from "@/types/api";
 
-import { jsonBody, readJson } from "@/lib/read-json";
-import { trackRequest } from "@/stores/net-store";
+import { fetchJson } from "@/lib/fetch-json";
+import { jsonBody } from "@/lib/read-json";
 
 const API = "/api/preamp";
 
-const api = async <T = unknown>(path: string, init?: RequestInit): Promise<T> =>
-  readJson(await trackRequest(fetch(`${API}${path}`, init)));
+const api = <T = unknown>(path: string, init?: RequestInit) => fetchJson<T>(`${API}${path}`, init);
 
 export const preampApi = {
   listUsers: () => api<User[]>("/users"),

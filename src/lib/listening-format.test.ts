@@ -1,5 +1,22 @@
 import { describe, it, expect } from "vitest";
-import { formatBucket, formatHour, formatHourShort, formatListenTime, peakHour } from "./listening-format";
+import { formatBucket, formatHour, formatHourShort, formatListenTime, localDay, longDate, peakHour } from "./listening-format";
+
+describe("localDay", () => {
+  const late = new Date("2026-03-04T23:30:00Z");
+
+  it.each([
+    [{}, "2026-03-04"],
+    [{ tz: "60" }, "2026-03-05"],
+    [{ tz: "-60" }, "2026-03-04"],
+    [{ tz: "-600", zone: "Asia/Tokyo" }, "2026-03-05"],
+  ])("is the date on clock %j", (clock, day) => {
+    expect(localDay(clock, late)).toBe(day);
+  });
+
+  it("is what longDate reads", () => {
+    expect(longDate(localDay({ zone: "UTC" }, late))).toBe("Mar 4, 2026");
+  });
+});
 
 describe("formatListenTime", () => {
   it.each([

@@ -1,4 +1,4 @@
-/** rig's own database: what it has learned about the library. preamp's indexes the files themselves. */
+/** rig's own database: what it has learned about the library, and what users have made public. preamp's indexes the files themselves. */
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -50,6 +50,17 @@ const MIGRATIONS = [
   CREATE INDEX tie_artist ON tie (artist_mbid);
   CREATE INDEX tie_person ON tie (person);
   CREATE INDEX discography_artist ON discography (artist_mbid);
+  `,
+  // What a user has chosen to make public, as it was when they did. `user_id` is preamp's.
+  `
+  CREATE TABLE public_stats (
+    subject TEXT PRIMARY KEY, user_id TEXT NOT NULL, token TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL, as_of TEXT NOT NULL, snapshot TEXT NOT NULL
+  );
+  CREATE TABLE public_image (
+    token TEXT NOT NULL REFERENCES public_stats (token) ON DELETE CASCADE,
+    name TEXT NOT NULL, type TEXT NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY (token, name)
+  );
   `,
 ];
 

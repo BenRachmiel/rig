@@ -6,6 +6,7 @@ import { CredentialTable } from "@/components/credentials/credential-table";
 import { CreateCredentialDialog } from "@/components/credentials/create-dialog";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { PublicPages } from "@/components/users/public-pages";
 import { UserList } from "@/components/users/user-list";
 import { useMe } from "@/hooks/use-me";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -93,6 +94,7 @@ export default function CredentialsPage() {
           />
         </section>
       )}
+      {admin && <PublicPages users={users} />}
 
       <div ref={keysHeading} className="flex items-center justify-between mb-6">
         <div>

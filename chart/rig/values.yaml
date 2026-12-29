@@ -26,6 +26,10 @@ resources:
   limits:
     memory: 256Mi
 
+# Proxies that add to X-Forwarded-For before a request reaches rig: a gateway or ingress, then oauth2-proxy.
+# The public pages' limits go by the address the outermost saw; set too high, a client can forge it.
+proxyHops: 2
+
 gateway:
   enabled: false
   host: ""

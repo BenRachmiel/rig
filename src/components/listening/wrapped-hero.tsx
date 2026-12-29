@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import type { ListeningStats } from "@/lib/listening-api";
+import type { DashboardStats } from "@/lib/listening";
 import { formatHour, formatListenTime, peakHour } from "@/lib/listening-format";
 import { cn } from "@/lib/utils";
 import { CoverArt } from "./wrapped-art";
@@ -89,14 +89,14 @@ function MediaCard({
 }
 
 /** The summary at the top of /listening: a story-style scroller on a phone, a bento grid on a desktop. */
-export function WrappedHero({ stats }: { stats: ListeningStats }) {
+export function WrappedHero({ stats }: { stats: DashboardStats }) {
   const { totals, topArtists, topSongs, topAlbums, genres, byHour } = stats;
   const artist = topArtists[0];
   const song = topSongs[0];
   const album = topAlbums[0];
   const genreList = topGenres(genres);
-  const hour = peakHour(byHour);
-  const bars = hourBars(byHour);
+  const hour = byHour ? peakHour(byHour) : null;
+  const bars = hourBars(byHour ?? []);
   const minutes = Math.round(totals.seconds / 60);
   const plays = (n: number) => `${formatCount(n)} ${n === 1 ? "play" : "plays"}`;
 
@@ -187,7 +187,7 @@ export function WrappedHero({ stats }: { stats: ListeningStats }) {
       )}
 
       {genreList[0] && (
-        <Card index={i++} className="lg:col-span-3">
+        <Card index={i++} className={hour === null ? "lg:col-span-6" : "lg:col-span-3"}>
           <Label>Top genre</Label>
           <div>
             <h3 className="line-clamp-2 text-4xl font-black leading-none tracking-tight lg:text-3xl">{genreList[0].name}</h3>
@@ -210,7 +210,7 @@ export function WrappedHero({ stats }: { stats: ListeningStats }) {
           <Label>Peak hour</Label>
           <div>
             <div className="text-6xl font-black leading-none tracking-tighter lg:text-5xl">{formatHour(hour)}</div>
-            <p className="mt-2 text-sm text-white/85 lg:hidden">That is when you press play the most.</p>
+            <p className="mt-2 text-sm text-white/85 lg:hidden">That is when play gets pressed the most.</p>
           </div>
           <div aria-hidden className="flex h-16 items-end gap-[3px] lg:h-10">
             {bars.map((bar, h) => (

@@ -1,17 +1,20 @@
+import { createHash, randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { isCoverPath } from "@/lib/public-path";
 import { INGEST_DIR } from "@/lib/env";
 import { preampHeaders } from "@/lib/identity";
 import { isInside, resolveSafe } from "@/lib/safe-path";
+import { THEME_SCRIPT } from "@/lib/theme-script";
 import { whoami } from "@/lib/whoami";
 import type { Me } from "@/types/api";
 
-export const config = { matcher: ["/api/:path*", "/discover/:path*", "/ingest/:path*", "/library-maintenance/:path*"] };
+export const config = { matcher: ["/s/:path*", "/api/:path*", "/discover/:path*", "/ingest/:path*", "/library-maintenance/:path*"] };
 
 const READS = new Set(["GET", "HEAD", "OPTIONS"]);
 // Listeners get what is named here; anything else is for admins, so a new route starts out closed.
-/** What any active user may change: their own stars, plays and credentials. */
-const OWN = /^\/api\/(reverb|preamp\/credentials)(\/|$)/;
-const LISTENER_READS = /^\/api\/(reverb|library\/(about|browse|cover|tags|scan|search)|preamp\/(credentials|listening|playcounts|stats|scan|whoami))(\/|$)/;
+/** What any active user may change: their own stars, plays, credentials and public page. Everyone's pages are /api/shares. */
+const OWN = /^\/api\/(reverb|preamp\/credentials|share)(\/|$)/;
+const LISTENER_READS = /^\/api\/(reverb|share|library\/(about|browse|cover|tags|scan|search)|preamp\/(credentials|listening|playcounts|stats|scan|whoami))(\/|$)/;
 const ADMIN_PAGES = /^\/(discover|ingest|library-maintenance)(\/|$)/;
 
 const needsAdmin = (method: string, path: string) =>
@@ -43,7 +46,41 @@ function ask(headers: Record<string, string>): Promise<Me> {
   return me;
 }
 
+const THEME_HASH = createHash("sha256").update(THEME_SCRIPT).digest("base64");
+const DEV = process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+
+/** A public page: nothing in it may ask for anything but rig's own static files, and any site may frame it. */
+function publicPage(request: NextRequest) {
+  // Next reads the nonce from the request's policy and puts it on the scripts it writes
+  const nonce = randomBytes(16).toString("base64");
+  const policy = [
+    "default-src 'none'",
+    `script-src 'self' 'nonce-${nonce}' 'sha256-${THEME_HASH}'${DEV}`,
+    // Charts and animations style elements inline, which no nonce covers
+    "style-src 'self' 'unsafe-inline'",
+    // data: is the empty icon
+    "img-src 'self' data:",
+    "font-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors *",
+  ].join("; ");
+  const headers = new Headers(request.headers);
+  headers.set("content-security-policy", policy);
+  const response = NextResponse.next({ request: { headers } });
+  response.headers.set("content-security-policy", policy);
+  response.headers.set("cache-control", "no-store");
+  response.headers.set("x-robots-tag", "noindex");
+  response.headers.set("referrer-policy", "no-referrer");
+  return response;
+}
+
 export async function proxy(request: NextRequest) {
+  // Before anything that reads who is asking: there is nobody to ask about here
+  const path = request.nextUrl.pathname;
+  // A page's pictures set their own headers, and may be kept
+  if (path.startsWith("/s/")) return isCoverPath(path) ? NextResponse.next() : publicPage(request);
+
   // Other sites, sibling subdomains included, get nothing from the API with the user's cookie.
   // Absent on non-browser clients, which carry no ambient cookie to abuse
   const { pathname } = request.nextUrl;

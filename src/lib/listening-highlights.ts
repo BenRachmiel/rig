@@ -1,4 +1,4 @@
-import type { ListeningStats } from "./listening-api";
+import type { ListeningStats } from "./listening";
 
 export interface ListeningHighlights {
   unit: "day" | "month";

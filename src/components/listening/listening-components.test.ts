@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { demoListening } from "@/lib/listening-demo";
 import { genreSlices } from "./genre-chart";
 import { statTiles } from "./stat-cards";
-import { topRows } from "./top-lists";
 import { trackPlaces } from "@/lib/track-places";
+import { topRows } from "./top-lists";
 import type { SongID3 } from "@/types/api";
 
 describe("genreSlices", () => {
