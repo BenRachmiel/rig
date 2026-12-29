@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
-import { it, expect, vi, afterEach, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
+import { MotionGlobalConfig } from "motion/react";
 import { createRoot } from "react-dom/client";
+import { useLibraryStore } from "@/stores/library-store";
 import { useNavStore } from "@/stores/nav-store";
 import { Controls } from "./controls";
 
 const at = vi.hoisted(() => ({ path: "/library" }));
-const engine = { song: { id: "1", title: "One", artist: "AC/DC", album: "X", albumId: "a1", path: "/music/ACDC/X/01 - One.mp3", duration: 100 } as object | null, progress: 0, position: 0, buffered: 0, wantsPlay: false, pause: vi.fn(), resume: vi.fn() };
-const session = { state: { annotations: {}, queue: [{ key: 1, song: engine.song }], unshuffled: null, repeat: "off" }, end: vi.fn() };
-vi.mock("next/navigation", () => ({ usePathname: () => at.path, useRouter: () => ({ push: () => {}, prefetch: () => {} }) }));
+const engine = { song: { id: "1", title: "One", artist: "AC/DC", album: "X", albumId: "a1", path: "/music/ACDC/X/01 - One.mp3", duration: 100 } as object | null, progress: 0, position: 0, buffered: 0, wantsPlay: false, pause: vi.fn(), resume: vi.fn(), seek: vi.fn(), nextTrack: vi.fn(), previousTrack: vi.fn() };
+const queue = [{ key: 1, song: engine.song }, { key: 2, song: { ...engine.song, id: "2", title: "Two" } }];
+const session = { state: { annotations: {}, queue, albumTrackIndex: 0, unshuffled: null, repeat: "off" }, end: vi.fn() };
+const push = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ usePathname: () => at.path, useRouter: () => ({ push, prefetch: () => {} }) }));
 vi.mock("@/hooks/use-me", () => ({ useIsAdmin: () => false }));
 vi.mock("@/contexts/playback-context", () => ({ usePlayback: () => engine }));
 vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => session }));
@@ -45,53 +49,170 @@ it("leads to the full player, the album and the artist", async () => {
   act(() => root.unmount());
 });
 
-it("opens the player from the whole of the song on a phone, and steps down when the menu goes", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  await act(async () => root.render(<Controls />));
-  expect(container.querySelector('[aria-label="Open full player: One by AC/DC"]')?.textContent).toContain("OneAC/DC");
-  const down = () => container.firstElementChild!.className.includes("translate-y-14");
-  expect(down()).toBe(false);
-  act(() => useNavStore.getState().hideMenu(true));
-  expect(down()).toBe(true);
-  act(() => useNavStore.getState().hideMenu(false));
-  act(() => root.unmount());
-});
+describe("on a phone", () => {
+  let container: HTMLElement;
+  let root: ReturnType<typeof createRoot>;
+  const render = () => act(async () => root.render(<Controls />));
+  const find = (label: string) => container.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+  const console_ = () => find("Main")!.parentElement!;
+  const display = () => console_().querySelector<HTMLElement>('[aria-label^="Open full player"]');
+  const pill = () => [...container.querySelectorAll<HTMLElement>('[aria-label^="Open full player"]')].find((el) => el !== display());
+  const [COVER, WORDS] = [0, 1];
+  const touch = (el: Element, type: string, x = 0, y = 0) =>
+    act(async () => { el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: [{ clientX: x, clientY: y }] })); });
+  /** From 100, 100 by way of each point; a touch that is let go is a click too, if a browser thinks it short enough. */
+  const drag = async (zone: number, ...points: [number, number][]) => {
+    const el = display()!.children[zone];
+    await touch(el, "touchstart", 100, 100);
+    for (const [x, y] of points) await touch(el, "touchmove", x, y);
+    return async () => {
+      await touch(el, "touchend");
+      await act(async () => (el as HTMLElement).click());
+    };
+  };
 
-it("makes way for the full player at once, and forgets when back that it was open", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-  const container = document.createElement("div");
-  const root = createRoot(container);
-  await act(async () => root.render(<Controls />));
-  useNavStore.getState().playerOpen(true);
-  at.path = "/reverb";
-  await act(async () => root.render(<Controls />));
-  expect(container.querySelector('[aria-label="Player"]')).toBeNull();
-  expect(useNavStore.getState().playerOpened).toBe(true);
-  at.path = "/library";
-  await act(async () => root.render(<Controls />));
-  expect(useNavStore.getState().playerOpened).toBe(false);
-  act(() => root.unmount());
-});
+  beforeEach(async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, width: 200 } as DOMRect);
+    vi.clearAllMocks();
+    MotionGlobalConfig.skipAnimations = true;
+    at.path = "/library";
+    Object.assign(engine, { song: queue[0].song, position: 40, progress: 0.4 });
+    container = document.body.appendChild(document.createElement("div"));
+    root = createRoot(container);
+    await render();
+  });
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+      useNavStore.getState().hideMenu(false);
+    });
+    document.body.replaceChildren();
+    MotionGlobalConfig.skipAnimations = false;
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
 
-it("puts the queue away on a phone when a link in it leads elsewhere", async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
-  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-  const container = document.body.appendChild(document.createElement("div"));
-  const root = createRoot(container);
-  await act(async () => root.render(<Controls />));
-  const queue = () => container.querySelector<HTMLButtonElement>('[aria-label="Queue"]')!;
-  await act(async () => queue().click());
-  expect(queue().getAttribute("aria-expanded")).toBe("true");
-  at.path = "/library/ACDC";
-  await act(async () => root.render(<Controls />));
-  expect(queue().getAttribute("aria-expanded")).toBe("false");
-  act(() => root.unmount());
-  container.remove();
+  it("opens the player at a tap anywhere on the song", async () => {
+    await (await drag(WORDS))();
+    expect(push).toHaveBeenCalledExactlyOnceWith("/reverb");
+  });
+
+  it("opens the player when the song is dragged up, once", async () => {
+    await (await drag(COVER, [100, 85], [110, 40]))();
+    expect(push).toHaveBeenCalledExactlyOnceWith("/reverb");
+    push.mockClear();
+    await (await drag(WORDS, [100, 85]))();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("scrubs from where the song is, and only seeks when let go", async () => {
+    const release = await drag(WORDS, [112, 100], [162, 105]);
+    // 50 of 200 px, of 100 s
+    expect(container.textContent).toContain("1:05 +0:25");
+    expect(engine.seek).not.toHaveBeenCalled();
+    await release();
+    expect(engine.seek).toHaveBeenCalledExactlyOnceWith(65);
+    expect(container.textContent).not.toContain("+0:25");
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("gives a scrub up when slid up, and takes it on again", async () => {
+    const release = await drag(WORDS, [112, 100], [162, 20]);
+    expect(container.textContent).toContain("Let go to cancel");
+    await release();
+    expect(engine.seek).not.toHaveBeenCalled();
+    await (await drag(WORDS, [112, 100], [162, 20], [62, 90]))();
+    expect(engine.seek).toHaveBeenCalledExactlyOnceWith(15);
+  });
+
+  it("skips by the cover, back only when there is something to follow", async () => {
+    await (await drag(COVER, [80, 100], [60, 100]))();
+    await vi.waitFor(() => expect(engine.nextTrack).toHaveBeenCalledOnce());
+    await (await drag(COVER, [120, 100], [140, 100]))();
+    await vi.waitFor(() => expect(engine.previousTrack).toHaveBeenCalledOnce());
+    await (await drag(COVER, [85, 100]))();
+    expect(engine.nextTrack).toHaveBeenCalledOnce();
+    expect(push).not.toHaveBeenCalled();
+    expect(engine.seek).not.toHaveBeenCalled();
+  });
+
+  it("takes a touch that opened a menu for nothing else", async () => {
+    document.body.appendChild(document.createElement("div")).setAttribute("role", "menu");
+    await (await drag(WORDS, [150, 100]))();
+    await (await drag(COVER, [60, 100]))();
+    await (await drag(COVER, [100, 20]))();
+    expect(engine.seek).not.toHaveBeenCalled();
+    expect(engine.nextTrack).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("is a pill while the menu is away, which names a song that comes on", async () => {
+    const out = (el: HTMLElement) => el.closest("[inert]") !== null;
+    expect([out(display()!), out(pill()!)]).toEqual([false, true]);
+    act(() => useNavStore.getState().hideMenu(true));
+    expect([out(display()!), out(pill()!)]).toEqual([true, false]);
+    vi.useFakeTimers();
+    engine.song = queue[1].song;
+    await render();
+    const name = () => [...pill()!.querySelectorAll("span")].find((el) => el.textContent === "TwoAC/DC")!.className.split(" ").includes("hidden");
+    expect(name()).toBe(false);
+    await act(async () => { vi.advanceTimersByTime(3000); });
+    expect(name()).toBe(true);
+  });
+
+  it("brings the menu back for the keyboard", () => {
+    act(() => useNavStore.getState().hideMenu(true));
+    act(() => find("Main")!.querySelector("a")!.focus());
+    expect(useNavStore.getState().menuHidden).toBe(false);
+  });
+
+  it("is only the way around with nothing on", async () => {
+    engine.song = null;
+    await render();
+    expect(find("Player")).toBeNull();
+    expect(pill()).toBeUndefined();
+    expect([...find("Main")!.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Home", "Library", "Reverb", "Stats"]);
+  });
+
+  it("opens the index, and puts it away for another page, Escape or a choice", async () => {
+    const index = () => !find("Index")!.hasAttribute("inert");
+    const toggle = () => act(async () => { container.querySelector<HTMLElement>("[aria-controls=index]")!.click(); });
+    expect(index()).toBe(false);
+    await toggle();
+    expect(index()).toBe(true);
+    at.path = "/stats";
+    await render();
+    expect(index()).toBe(false);
+    await toggle();
+    act(() => { find("Index")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(index()).toBe(false);
+    await toggle();
+    act(() => [...find("Index")!.querySelectorAll("button")].find((b) => b.textContent!.startsWith("Settings"))!.click());
+    expect(index()).toBe(false);
+    expect(useNavStore.getState().settingsOpen).toBe(true);
+    act(() => useNavStore.getState().closeSettings());
+  });
+
+  it("leads from the index to the library's own search", async () => {
+    await act(async () => { [...find("Index")!.querySelectorAll("button")].find((b) => b.textContent!.startsWith("Search"))!.click(); });
+    expect(push).toHaveBeenCalledExactlyOnceWith("/library");
+    expect(useLibraryStore.getState().searchWanted).toBe(true);
+    useLibraryStore.getState().wantSearch(false);
+  });
+
+  it("makes way for the full player at once, and forgets when back that it was open", async () => {
+    useNavStore.getState().playerOpen(true);
+    at.path = "/reverb";
+    await render();
+    expect(find("Player")).toBeNull();
+    expect(useNavStore.getState().playerOpened).toBe(true);
+    at.path = "/library";
+    await render();
+    expect(useNavStore.getState().playerOpened).toBe(false);
+  });
 });
 
 it("is still there to animate away when playback ends", async () => {
@@ -130,7 +251,7 @@ it("has the places with nothing playing, and no player", async () => {
   expect(line.at("Play")).toBeNull();
   expect(line.at("Seek")).toBeNull();
   line.leave();
-  engine.song = session.state.queue[0].song;
+  engine.song = queue[0].song;
 });
 
 it("opens and closes the search with Ctrl K, but not from a field, and leaves it behind on another page", async () => {
@@ -178,7 +299,7 @@ it("raises the queue, which Escape puts away and Clear ends", async () => {
   const line = await desktop();
   const queue = () => line.container.querySelector("section");
   await act(async () => line.container.querySelector<HTMLElement>('[aria-label="Queue"]')!.click());
-  expect(queue()?.textContent).toContain("1 track · 1:40");
+  expect(queue()?.textContent).toContain("2 tracks · 3:20");
   act(() => [...queue()!.querySelectorAll("button")].find((b) => b.textContent === "Clear")!.click());
   expect(session.end).toHaveBeenCalledOnce();
   await line.press("Escape");

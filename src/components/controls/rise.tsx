@@ -1,8 +1,5 @@
-import { BorderLabel } from "@/components/ui/border-label";
+import { BorderLabel, LABEL } from "@/components/ui/border-label";
 import { cn } from "@/lib/utils";
-
-/** Small capitals, as in the labels of what rises from the line. */
-export const LABEL = "font-mono text-[10.5px] leading-4 font-medium uppercase tracking-[0.12em]";
 
 interface RiseProps extends React.ComponentProps<"section"> {
   label: string;
@@ -24,7 +21,7 @@ export function Rise({ label, detail, actions, className, children, ...props }: 
       )}
       {...props}
     >
-      <BorderLabel className={cn(LABEL, "left-4 max-w-[60%] px-2")}>
+      <BorderLabel className="max-w-[60%] px-2">
         {label}
         {detail && <span className="text-muted-foreground"> · {detail}</span>}
       </BorderLabel>

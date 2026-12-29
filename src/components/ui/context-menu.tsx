@@ -22,6 +22,8 @@ function ContextMenu({
         className="pointer-coarse:select-none"
         onPointerDownCapture={pressAgain}
         onKeyDownCapture={pressAgain}
+        // The menu has come up under the finger, and an item there would get the click
+        onTouchEnd={(e) => { if (pressed.current) e.preventDefault() }}
         onClickCapture={(e) => {
           if (!pressed.current) return
           pressed.current = false

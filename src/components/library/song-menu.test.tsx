@@ -76,6 +76,19 @@ describe("a song's menu", () => {
     expect(onRow).toHaveBeenCalledOnce();
   });
 
+  it("keeps the browser from clicking in the menu that came up under the finger", async () => {
+    await render();
+    const letGo = async () => {
+      const end = new Event("touchend", { bubbles: true, cancelable: true });
+      await act(async () => { row().dispatchEvent(end); });
+      return end.defaultPrevented;
+    };
+    expect(await letGo()).toBe(false);
+    await hold(row());
+    expect(await letGo()).toBe(true);
+    expect(menus()).toBe(1);
+  });
+
   it("plays only the song, or what its list says", async () => {
     await render();
     await rightClick();

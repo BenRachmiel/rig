@@ -31,7 +31,7 @@ const CROSSFADE_S = 2;
  */
 const HANDOVER_S = 0.35;
 /** Past this point "previous" restarts the track instead of leaving it. */
-const RESTART_AFTER_S = 3;
+export const RESTART_AFTER_S = 3;
 /** Time constant for easing into a gain measured after playback started. */
 const LATE_GAIN_TC_S = 0.5;
 

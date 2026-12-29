@@ -36,7 +36,7 @@ export function WeekLine() {
   if (error || data?.totals.plays === 0) return null;
   return (
     <div className="relative flex items-center rounded-lg border font-mono text-xs text-muted-foreground transition-colors hover:border-foreground/40">
-      <BorderLabel>Stats this week</BorderLabel>
+      <BorderLabel className="text-xs font-normal tracking-wider">Stats this week</BorderLabel>
       {/* Empty but as high until loaded, so that what is below stays where it is */}
       {data ? <Line week={data} /> : <span className="py-3.5">&nbsp;</span>}
     </div>

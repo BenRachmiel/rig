@@ -120,3 +120,15 @@ it("puts the library back to where it was scrolled", async () => {
   await go("/library");
   expect(main.scrollTop).toBe(300);
 });
+
+it("has the focus when the search was asked for elsewhere, at the top and ready to be typed over", async () => {
+  useLibraryStore.setState({ query: "ves", scrollTop: 900 });
+  useLibraryStore.getState().wantSearch(true);
+  await go("/");
+  expect(document.activeElement).toBe(field());
+  await go("/library");
+  expect(document.activeElement).toBe(field());
+  expect([field().selectionStart, field().selectionEnd]).toEqual([0, 3]);
+  expect(main.scrollTop).toBe(0);
+  expect(useLibraryStore.getState().searchWanted).toBe(false);
+});

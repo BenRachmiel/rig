@@ -54,6 +54,21 @@ export default function SearchLayout({ children }: { children: React.ReactNode }
     };
   }, [home]);
 
+  // At home at once, within the tap that asked: an iPhone brings up its keyboard for nothing later
+  const searchWanted = useLibraryStore((s) => s.searchWanted);
+  useEffect(() => {
+    if (!searchWanted) return;
+    const { setScrollTop, wantSearch } = useLibraryStore.getState();
+    const field = root.current!.querySelector("input")!;
+    setScrollTop(0);
+    root.current!.closest("main")!.scrollTop = 0;
+    field.focus({ preventScroll: true });
+    if (home) return;
+    // What was searched for last goes with the first letter typed
+    field.select();
+    wantSearch(false);
+  }, [searchWanted, home]);
+
   const type = (wanted: string) => {
     const { setQuery, setScrollTop } = useLibraryStore.getState();
     setQuery(wanted);

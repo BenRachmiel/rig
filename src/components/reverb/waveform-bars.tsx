@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 
 const COUNT = 96;
@@ -18,8 +18,15 @@ export function fewerBars(peaks: Uint8Array, count: number): Uint8Array {
   });
 }
 
-/** A track's outline as thin bars, the played part bright. Fills its parent; `bars` for one much wider or narrower than usual. */
-export function WaveformBars({ peaks, bars: count = COUNT, progress }: { peaks: Uint8Array | "pending"; bars?: number; progress: number }) {
+/** A track's outline as thin bars, the played part bright. Fills its parent, with a bar every `pitch` px where the usual number would be too few or too many. */
+export function WaveformBars({ peaks, pitch, progress }: { peaks: Uint8Array | "pending"; pitch?: number; progress: number }) {
+  const [count, setCount] = useState(COUNT);
+  const measure = useCallback((el: HTMLDivElement | null) => {
+    if (!el || !pitch) return;
+    const size = new ResizeObserver(() => { if (el.clientWidth) setCount(Math.ceil(el.clientWidth / pitch)); });
+    size.observe(el);
+    return () => size.disconnect();
+  }, [pitch]);
   const bars = useMemo(() => (peaks === "pending" ? placeholder(count) : fewerBars(peaks, count)), [peaks, count]);
   const d = useMemo(() => Array.from(bars, (v, i) => {
     const h = Math.max(MIN_BAR, v) / 2;
@@ -38,6 +45,7 @@ export function WaveformBars({ peaks, bars: count = COUNT, progress }: { peaks: 
 
   return (
     <div
+      ref={measure}
       aria-hidden
       data-waveform={peaks === "pending" ? "pending" : "ready"}
       className={cn("relative size-full", peaks === "pending" && "animate-[pulse_2.4s_ease-in-out_infinite] motion-reduce:animate-none")}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { motion } from "motion/react";
 import { BufferBar } from "./buffer-bar";
 import { WaveformBars } from "./waveform-bars";
@@ -15,7 +15,6 @@ interface SeekBarProps {
   buffered: number;
   loading: boolean;
   nextReady?: boolean;
-  /** The track's outline once it can be drawn; without one, or while loading, a plain line. */
   peaks?: Uint8Array | "pending";
   /** Times at the ends of the bar rather than under it. */
   inline?: boolean;
@@ -28,24 +27,18 @@ interface SeekBarProps {
 /** From one bar of an edge to the next. */
 const EDGE_PITCH_PX = 6;
 
+/** The track's outline once it can be drawn; without one, or while loading, a plain line. */
+export function SeekLine({ peaks, pitch, progress, buffered, loading }: Pick<SeekBarProps, "peaks" | "progress" | "buffered" | "loading"> & { pitch?: number }) {
+  if (peaks && !loading) return <WaveformBars peaks={peaks} pitch={pitch} progress={progress} />;
+  return <BufferBar progress={progress} buffered={buffered} loading={loading} />;
+}
+
 /** A waveform or line with an invisible slider over it. A drag moves the audio when let go. */
 export function SeekBar({ progress, duration, buffered, loading, nextReady, peaks, inline, edge, className, onSeek }: SeekBarProps) {
   /** Where a drag has got to, or null when none is under way. */
   const [dragged, setDragged] = useState<number | null>(null);
   /** Where a mouse is over the edge, 0–1. */
   const [over, setOver] = useState<number | null>(null);
-  /** As many as the width of an edge asks for. */
-  const [bars, setBars] = useState<number>();
-  const box = useCallback((el: HTMLDivElement | null) => {
-    const stopKeeping = keepTouches(el);
-    if (!edge || !el) return stopKeeping;
-    const size = new ResizeObserver(() => setBars(Math.round(el.clientWidth / EDGE_PITCH_PX) || undefined));
-    size.observe(el);
-    return () => {
-      stopKeeping();
-      size.disconnect();
-    };
-  }, [edge]);
   const holdRef = useRef<{ time: number | null } | null>(null);
   const time = dragged ?? progress * duration;
 
@@ -79,12 +72,8 @@ export function SeekBar({ progress, duration, buffered, loading, nextReady, peak
   return (
     <div className={cn("max-w-full", inline ? "flex items-center gap-3" : "flex flex-col gap-1", className)}>
       {inline && <span className={clock}>{formatTime(time)}</span>}
-      <div ref={box} className={cn("group relative flex items-center rounded ring-ring/50 has-focus-visible:ring-3", inline ? "flex-1 h-8" : edge ? "h-8 w-full" : "w-full h-10")}>
-        {peaks && !loading ? (
-          <WaveformBars peaks={peaks} progress={played} bars={edge ? bars : undefined} />
-        ) : (
-          <BufferBar progress={played} buffered={buffered} loading={loading} />
-        )}
+      <div ref={keepTouches} className={cn("group relative flex items-center rounded ring-ring/50 has-focus-visible:ring-3", inline ? "flex-1 h-8" : edge ? "h-8 w-full" : "w-full h-10")}>
+        <SeekLine peaks={peaks} pitch={edge ? EDGE_PITCH_PX : undefined} progress={played} buffered={buffered} loading={loading} />
         <input
           type="range"
           min={0}

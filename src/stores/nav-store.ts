@@ -1,11 +1,8 @@
 import { create } from "zustand";
 import type { SongID3 } from "@/types/api";
 
-/** How the phone's bottom menu and the player above it move, together. */
-export const MENU_SLIDE = "transition-transform duration-300 ease-out motion-reduce:transition-none";
-
 interface NavStore {
-  /** The phone's bottom menu is out of the way. */
+  /** The phone's console is a pill, or gone with nothing on. */
   menuHidden: boolean;
   hideMenu: (menuHidden: boolean) => void;
   /** The full player was opened from a page of ours, which is there to go back to. */

@@ -14,6 +14,8 @@ import { ReverbSessionProvider } from "@/contexts/reverb-session-context";
 import { AddToPlaylist } from "@/components/playlists/add-to-playlist";
 import { Controls } from "@/components/controls/controls";
 import { SettingsSheet } from "@/components/layout/settings-sheet";
+import { cn } from "@/lib/utils";
+import { usePlaybackStore } from "@/stores/playback-store";
 import { useSettingsStore } from "@/stores/settings-store";
 
 /** A public page is drawn bare: the shell asks the API who is there, plays, and installs a service worker. */
@@ -92,6 +94,7 @@ function SignedInShell({ children }: { children: React.ReactNode }) {
 
   const main = useMenuHiding<HTMLElement>();
   useScrollBack(main);
+  const song = usePlaybackStore((s) => s.song);
   const me = useMe();
   if (me && me.status !== "active") return <AccountNotice me={me} />;
 
@@ -99,9 +102,13 @@ function SignedInShell({ children }: { children: React.ReactNode }) {
     <PlaybackProvider>
       <ReverbSessionProvider>
         <NetBar />
-        {/* On a phone it reaches under the bottom menu, and is there to see when that slides away. On a desktop its end
-            can be scrolled clear of the fade into the line. */}
-        <main ref={main} className="min-h-0 flex-1 overflow-auto max-[861px]:-mb-14 max-[861px]:pb-14 min-[861px]:pb-8">{children}</main>
+        {/* It reaches under the phone's console, and up to the fade into the desktop's line: its end can be scrolled clear of both */}
+        <main
+          ref={main}
+          className={cn("min-h-0 flex-1 overflow-auto pb-(--room) min-[861px]:pb-8", song ? "max-[861px]:[--room:var(--console-room)]" : "max-[861px]:[--room:var(--console-room-idle)]")}
+        >
+          {children}
+        </main>
         <Controls />
         <SettingsSheet />
         <AddToPlaylist />

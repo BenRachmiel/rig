@@ -35,12 +35,12 @@ afterEach(() => {
 });
 
 it("hides on the way down and returns on the way up", () => {
-  expect(scroll(30, 100, 400, 395, 380, 370, 390)).toEqual([false, true, true, true, false, false, true]);
+  expect(scroll(20, 100, 400, 395, 380, 370, 400)).toEqual([false, true, true, true, true, false, true]);
 });
 
-it("is there at the top, and does not take an iPhone's bounce for scrolling", () => {
-  expect(scroll(300, 1500, 1560, 1500)).toEqual([true, true, true, true]);
-  expect(scroll(1480, 40, -30, 0)).toEqual([false, false, false, false]);
+it("is there at the top and at the end, and does not take an iPhone's bounce for scrolling", () => {
+  expect(scroll(300, 1490, 1500, 1560, 1500)).toEqual([true, true, false, false, false]);
+  expect(scroll(1480, 1490, 40, -30, 0)).toEqual([false, false, false, false, false]);
 });
 
 it("returns with another page, and is left alone by one that scrolls to where it was", async () => {

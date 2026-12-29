@@ -95,6 +95,14 @@
   --chart-5: oklch(0.36 0 0);
 }
 
+/* The phone's console floats this far above the edge, and covers so much of a page's end: with its display, and with only its keys */
+:root {
+  --room: 0px;
+  --console-bottom: calc(0.875rem + env(safe-area-inset-bottom));
+  --console-room: calc(var(--console-bottom) + 6.875rem);
+  --console-room-idle: calc(var(--console-bottom) + 3.375rem);
+}
+
 /* Reverb */
 :root {
   --rv-energy: 0;
@@ -120,10 +128,11 @@
 
 /* The one width every browsing page shares */
 @utility page {
-  @apply w-full max-w-6xl mx-auto px-4 py-4 md:px-6 md:py-6;
-  /* Its end can be scrolled clear of the phone's bottom menu, which covers the last 3.5rem */
-  @media not all and (min-width: 861px) {
-    padding-bottom: 4.5rem;
+  @apply w-full max-w-6xl mx-auto px-4 pt-4 md:px-6 md:pt-6;
+  /* Longer than the screen, it runs on past the padding of what scrolls it, so it needs its own */
+  padding-bottom: calc(1rem + var(--room));
+  @media (width >= 48rem) {
+    padding-bottom: calc(1.5rem + var(--room));
   }
 }
 

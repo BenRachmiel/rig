@@ -51,7 +51,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }}
         />
       </head>
-      <body className="h-full flex flex-col max-[861px]:pb-14">
+      <body className="h-full flex flex-col">
         <AppShell>{children}</AppShell>
       </body>
     </html>

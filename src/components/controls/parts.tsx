@@ -1,6 +1,6 @@
 "use client";
 
-import { ListMusic, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
+import { ListMusic, Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { SongList } from "@/components/playback/song-list";
 import { SeekBar } from "@/components/reverb/seek-bar";
 import { RepeatButton, ShuffleButton } from "@/components/reverb/queue-modes";
@@ -56,8 +56,8 @@ export function PlayButton({ bare }: { bare?: boolean }) {
       className="flex size-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
       aria-label={wantsPlay ? "Pause" : "Play"}
     >
-      <span className={cn("flex size-10 items-center justify-center rounded-lg", !bare && "bg-foreground text-background", loading && "animate-pulse")}>
-        {wantsPlay ? <Pause className="size-5 fill-current" /> : <Play className="size-5 ml-0.5 fill-current" />}
+      <span className={cn("flex size-10 items-center justify-center rounded-lg transition-opacity", !bare && "bg-foreground text-background", loading && "opacity-45")}>
+        {wantsPlay ? <Pause className="size-4.5 fill-current" /> : <Play className="size-4.5 ml-0.5 fill-current" />}
       </span>
     </button>
   );
@@ -68,7 +68,7 @@ export function SkipButton({ back }: { back?: boolean }) {
   const Icon = back ? SkipBack : SkipForward;
   return (
     <button onClick={back ? engine.previousTrack : engine.nextTrack} className={BUTTON} aria-label={back ? "Previous track" : "Next track"}>
-      <Icon className="size-4" />
+      <Icon className="size-5 stroke-[1.75]" />
     </button>
   );
 }
@@ -96,15 +96,6 @@ export function QueueButton({ open, onClick }: { open: boolean; onClick: () => v
   return (
     <button onClick={onClick} className={cn(BUTTON, "max-[861px]:size-9 pointer-coarse:size-11")} aria-label="Queue" aria-expanded={open}>
       <ListMusic className={cn("size-4", !open && "text-muted-foreground")} />
-    </button>
-  );
-}
-
-export function EndButton() {
-  const { end } = useReverbSession();
-  return (
-    <button onClick={end} className={cn(BUTTON, "text-muted-foreground max-[861px]:size-9")} aria-label="Stop and close player">
-      <X className="size-4" />
     </button>
   );
 }

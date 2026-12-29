@@ -19,7 +19,8 @@ import type { SongID3 } from "@/types/api";
 import { thumb } from "./parts";
 import { PlaceButton } from "./place-button";
 import { usePlaces } from "./places";
-import { LABEL, Rise, RiseAction } from "./rise";
+import { LABEL } from "@/components/ui/border-label";
+import { Rise, RiseAction } from "./rise";
 
 const RECENT = 2;
 /** Of each kind of result. The library shows the rest. */
