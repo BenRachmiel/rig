@@ -2,7 +2,7 @@
 
 import { Loader2, Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { sameAlbum, useReverbSession, type AlbumName } from "@/contexts/reverb-session-context";
+import { isAlbumOn, sameAlbum, useReverbSession, type AlbumName } from "@/contexts/reverb-session-context";
 import { cn } from "@/lib/utils";
 import { usePlaybackStore } from "@/stores/playback-store";
 
@@ -19,7 +19,7 @@ export function AlbumPlayButton({ album, title = album.name, text, className, ..
   const { state, pending, loadAlbum } = useReverbSession();
   const playing = usePlaybackStore((s) => s.wantsPlay);
   const loading = sameAlbum(pending, album);
-  const on = !loading && state.phase === "album" && sameAlbum(state.album, album) && playing;
+  const on = !loading && isAlbumOn(state, album) && playing;
   const Icon = loading ? Loader2 : on ? Pause : Play;
   const verb = on ? "Pause" : "Play";
 

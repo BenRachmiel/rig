@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { albumIdHref } from "@/lib/album-path";
 import { findAlbumId } from "@/lib/library-api";
 import { reportError } from "@/lib/report-error";
 
@@ -9,7 +10,7 @@ export function AlbumLink({ artist, album }: { artist: string; album: string }) 
   const router = useRouter();
   const open = () =>
     findAlbumId(artist, album).then(
-      (id) => router.push(`/library-album/${encodeURIComponent(id)}`),
+      (id) => router.push(albumIdHref(id)),
       reportError("Could not open the album"),
     );
 

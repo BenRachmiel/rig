@@ -1,5 +1,6 @@
 "use client";
 
+import { SongMenu } from "@/components/library/song-menu";
 import { RowMark } from "@/components/library/row-mark";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
 import { sameAlbum, useReverbSession } from "@/contexts/reverb-session-context";
@@ -46,11 +47,11 @@ export function YourListening({ tracks, total }: { tracks: Track[]; total?: Play
       )}
       <ol className="border-t">
         {top.map((t, i) => (
-          <li key={t.song.id} className="border-b">
+          <li key={t.song.id} className="flex items-center border-b">
             <button
               onClick={() => loadAlbum(t.album.artist, t.album.name, t.index)}
               aria-current={playing === t.song.id}
-              className="flex w-full items-center gap-3 px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent aria-[current=true]:bg-accent"
+              className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent aria-[current=true]:bg-accent"
             >
               <span className="w-5 font-mono text-muted-foreground">
                 <RowMark current={playing === t.song.id} pending={sameAlbum(pending, t.album) && pending?.startIndex === t.index}>{i + 1}</RowMark>
@@ -62,6 +63,7 @@ export function YourListening({ tracks, total }: { tracks: Track[]; total?: Play
               </span>
               <span className="font-mono text-xs tabular-nums text-muted-foreground">{t.plays}×</span>
             </button>
+            <SongMenu songs={async () => [t.song]} title={t.song.title} />
           </li>
         ))}
       </ol>

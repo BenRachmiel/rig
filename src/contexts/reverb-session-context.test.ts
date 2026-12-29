@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ReverbSessionProvider, useReverbSession } from "./reverb-session-context";
+import { isAlbumOn, ReverbSessionProvider, useReverbSession } from "./reverb-session-context";
 import type { AudioEngineCallbacks } from "@/hooks/use-audio-engine";
 import { reverbApi } from "@/lib/reverb-api";
 import type { SongID3 } from "@/types/api";
@@ -28,7 +28,7 @@ const toastError = vi.hoisted(() => vi.fn());
 vi.mock("sonner", () => ({ toast: { error: toastError } }));
 vi.mock("@/contexts/playback-context", () => ({ usePlayback: () => engine }));
 
-const songs = ["1", "2", "3"].map((id) => ({ id, albumId: "a", duration: 200 })) as SongID3[];
+const songs = ["1", "2", "3"].map((id) => ({ id, albumId: "a", artist: "A", album: "X", duration: 200 })) as SongID3[];
 let root: Root;
 let session: ReturnType<typeof useReverbSession>;
 
@@ -288,5 +288,42 @@ describe("ReverbSessionProvider", () => {
     act(() => session.move(2, 1));
     act(() => session.loadAlbum("A", "X", 1));
     expect(engine.playAlbumTrack).toHaveBeenCalledExactlyOnceWith(2);
+  });
+
+  it("plays what was queued when the album it waited for cannot be", async () => {
+    path = "/library";
+    render();
+    let fail!: (e: Error) => void;
+    vi.spyOn(reverbApi, "findAlbum").mockReturnValue(new Promise((_, no) => { fail = no; }));
+    act(() => session.loadAlbum("A", "X"));
+    act(() => { session.enqueue([songs[1]]); });
+    await act(async () => fail(new Error("down")));
+    expect(toastError).toHaveBeenCalledOnce();
+    expect(session.state).toMatchObject({ phase: "album", queue: [{ song: { id: "2" } }] });
+  });
+
+  it("queues behind the first song when a second follows it at once", () => {
+    const { enqueue } = session;
+    act(() => { expect(enqueue([songs[0]])).toBe(true); });
+    // The same function, as held by a menu that was opened before
+    act(() => { expect(enqueue([songs[1]])).toBe(false); });
+    expect(session.state.queue.map((i) => i.song.id)).toEqual(["1", "2"]);
+  });
+
+  it("knows the album of a track in any queue, by its folder when the artist differs", () => {
+    act(() => session.playSongs([{ ...songs[0], artist: "A feat. B", album: "X", path: "/music/ACDC/X/01.mp3" }]));
+    expect(isAlbumOn(session.state, { artist: "AC/DC", name: "X" })).toBe(true);
+    expect(isAlbumOn(session.state, { artist: "AC/DC", name: "Y" })).toBe(false);
+    act(() => session.loadAlbum("AC/DC", "X"));
+    expect(engine.pause).toHaveBeenCalledOnce();
+  });
+
+  it("follows the engine by place, even when the queue changed before it reported", () => {
+    act(() => session.playSongs(songs.slice(0, 2)));
+    act(() => {
+      session.enqueue([songs[2]], true);
+      callbacks.onAlbumTrackChange(1);
+    });
+    expect(session.state.queue[session.state.albumTrackIndex].song.id).toBe("2");
   });
 });

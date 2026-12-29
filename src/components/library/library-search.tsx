@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Search, X, Music, Disc3, User } from "lucide-react";
+import { albumIdHref } from "@/lib/album-path";
 import { SongMenu } from "@/components/library/song-menu";
 import { reverbApi } from "@/lib/reverb-api";
 import { Input } from "@/components/ui/input";
@@ -116,7 +117,7 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
               {results.albums.map((a) => (
                 <div key={a.id} className="flex items-center border-b">
                 <Link
-                  href={`/library-album/${encodeURIComponent(a.id)}`}
+                  href={albumIdHref(a.id)}
                   className="flex min-w-0 flex-1 items-center justify-between px-3 py-2 hover:bg-accent transition-colors"
                 >
                   <div className="flex flex-col min-w-0">
@@ -138,7 +139,7 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
               {results.songs.map((s) => (
                 <div key={s.id} className="flex items-center border-b">
                 <Link
-                  href={`/library-album/${encodeURIComponent(s.albumId)}`}
+                  href={albumIdHref(s.albumId)}
                   className="flex min-w-0 flex-1 items-center justify-between px-3 py-2 hover:bg-accent transition-colors"
                 >
                   <div className="flex flex-col min-w-0">

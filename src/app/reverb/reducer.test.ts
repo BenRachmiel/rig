@@ -181,15 +181,15 @@ describe("reverbReducer", () => {
       const state: ReverbState = {
         ...initialState,
         phase: "album",
-        album: fakeAlbum(),
+        queue: [5, 3].map((key) => ({ key, song: fakeSong() })),
       };
-      const next = reverbReducer(state, { type: "TRACK_CHANGE", index: 3 });
-      expect(next.albumTrackIndex).toBe(3);
+      const next = reverbReducer(state, { type: "TRACK_CHANGE", key: 3 });
+      expect(next.albumTrackIndex).toBe(1);
     });
 
     it("is no-op outside album phase", () => {
       const state = { ...initialState, phase: "clip" as const };
-      expect(reverbReducer(state, { type: "TRACK_CHANGE", index: 1 })).toBe(state);
+      expect(reverbReducer(state, { type: "TRACK_CHANGE", key: 1 })).toBe(state);
     });
   });
 

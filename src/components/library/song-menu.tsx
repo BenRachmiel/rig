@@ -38,8 +38,8 @@ export function SongMenuItems({ songs, album }: { songs: LoadSongs; album?: bool
   };
   const add = (next: boolean) =>
     songs().then((found) => {
-      enqueue(found, next);
-      toast.success(next ? "Playing next" : "Added to the queue", { id: "queue" });
+      const playing = enqueue(found, next);
+      toast.success(playing ? "Playing" : next ? "Playing next" : "Added to the queue", { id: "queue" });
     }, reportError("Could not add to the queue"));
   return (
     <>

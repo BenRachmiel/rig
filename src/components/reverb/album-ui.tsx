@@ -13,6 +13,7 @@ import { DESKTOP_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { SyncedLyrics, useLyricsView } from "./synced-lyrics";
 import { StarRating } from "./star-rating";
 import { songLinks } from "@/lib/album-path";
+import { useReverbSession } from "@/contexts/reverb-session-context";
 import { isPageShortcut } from "@/lib/shortcut";
 import { reverbApi } from "@/lib/reverb-api";
 import { reportError } from "@/lib/report-error";
@@ -115,6 +116,7 @@ export function AlbumUI({
     return () => window.removeEventListener("keydown", handler);
   }, [onNextTrack, onPrevTrack, onPauseToggle, flashSkip]);
 
+  const shuffled = useReverbSession().state.unshuffled !== null;
   const current = queue[currentTrackIndex];
   const currentSong = current?.song;
   const links = currentSong && songLinks(currentSong);
@@ -175,7 +177,7 @@ export function AlbumUI({
         ))}
       </div>
       {shownTab === "queue" ? (
-        <SongList queue name="the queue" items={queue} current={currentTrackIndex} onSelect={onSelectTrack} onRemove={onRemove} onMove={onMove} />
+        <SongList queue shuffled={shuffled} name="the queue" items={queue} current={currentTrackIndex} onSelect={onSelectTrack} onRemove={onRemove} onMove={onMove} />
       ) : (
         songId && <SyncedLyrics key={songId} songId={songId} position={position} onSeek={onSeek} />
       )}
@@ -229,7 +231,7 @@ export function AlbumUI({
           <>
             <div className="flex items-center gap-2 w-full">
               <div className="flex-1 min-w-0">
-                <p className="text-xl font-semibold tracking-tight truncate"><Link href={links.album} className="hover:underline">{currentSong.title}</Link></p>
+                <p className="text-xl font-semibold tracking-tight truncate"><Link href={links.album} className="hover:underline pointer-coarse:block pointer-coarse:py-1.5">{currentSong.title}</Link></p>
                 <p className="text-sm text-muted-foreground truncate">
                   <Link href={links.artist} className="hover:underline">{currentSong.artist}</Link>
                   {" · "}

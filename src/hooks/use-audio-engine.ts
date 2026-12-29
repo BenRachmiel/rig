@@ -791,6 +791,10 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
   const playAlbum = useCallback(
     async (songs: SongID3[], startIndex: number, paused = false, repeat: Repeat = "off") => {
+      // Before anything is waited for, so that an edit meanwhile is not undone
+      albumSongsRef.current = songs;
+      albumIndexRef.current = startIndex;
+      repeatRef.current = repeat;
       ensureAudioContext();
       if (audioCtxRef.current?.state === "suspended") {
         await audioCtxRef.current.resume();
@@ -804,11 +808,9 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       ++prebufferGenRef.current;
 
       modeRef.current = "album";
-      albumSongsRef.current = songs;
-      repeatRef.current = repeat;
       resetGains();
 
-      await playAlbumTrack(startIndex, paused);
+      await playAlbumTrack(albumIndexRef.current, paused);
     },
     [ensureAudioContext, getInactive, resetGains, playAlbumTrack],
   );

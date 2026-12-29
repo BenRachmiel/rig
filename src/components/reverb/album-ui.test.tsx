@@ -25,6 +25,7 @@ let root: Root;
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
 });

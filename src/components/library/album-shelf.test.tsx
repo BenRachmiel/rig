@@ -9,6 +9,7 @@ const getAlbum = vi.hoisted(() => vi.fn());
 vi.mock("@/contexts/reverb-session-context", () => ({
   useReverbSession: () => ({ loadAlbum, state: { phase: "idle" }, pending: null }),
   sameAlbum: () => false,
+  isAlbumOn: () => false,
 }));
 vi.mock("@/lib/reverb-api", () => ({ reverbApi: { getAlbum } }));
 

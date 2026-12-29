@@ -61,7 +61,7 @@ export type ReverbAction =
   | { type: "BACK" }
   | { type: "COMMIT" }
   | { type: "ALBUM_LOADED"; album: AlbumWithSongsID3 }
-  | { type: "TRACK_CHANGE"; index: number }
+  | { type: "TRACK_CHANGE"; key: number }
   | { type: "PLAY_SONGS"; songs: SongID3[]; startIndex?: number; shuffle?: boolean }
   | { type: "ENQUEUE"; songs: SongID3[]; next?: boolean }
   | { type: "UNQUEUE"; key: number }
@@ -220,8 +220,8 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
     }
 
     case "TRACK_CHANGE": {
-      if (state.phase !== "album") return state;
-      return { ...state, albumTrackIndex: action.index };
+      const at = state.queue.findIndex((i) => i.key === action.key);
+      return state.phase === "album" && at >= 0 ? { ...state, albumTrackIndex: at } : state;
     }
 
     case "PLAY_SONGS": {

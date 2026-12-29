@@ -109,7 +109,7 @@ export default function ReverbPage() {
           <div className="w-full flex-1 min-h-0 animate-in fade-in slide-in-from-bottom-2 duration-500">
             <AlbumUI
               queue={state.queue}
-              currentTrackIndex={engine.albumTrackIndex}
+              currentTrackIndex={state.albumTrackIndex}
               progress={engine.progress}
               position={engine.position}
               isPlaying={engine.wantsPlay}

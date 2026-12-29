@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { motion } from "motion/react";
+import { albumIdHref } from "@/lib/album-path";
 import { FadeImage } from "@/components/ui/fade-image";
 import { reverbApi } from "@/lib/reverb-api";
 import type { AlbumSummary } from "@/types/api";
@@ -11,7 +12,7 @@ export const ALBUM_GRID = "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:gri
 
 export function AlbumTile({ album }: { album: AlbumSummary }) {
   return (
-    <Link href={`/library-album/${encodeURIComponent(album.id)}`} className="group flex flex-col gap-1.5 min-w-0">
+    <Link href={albumIdHref(album.id)} className="group flex flex-col gap-1.5 min-w-0">
       <motion.div
         whileHover={{ y: -3 }}
         whileTap={{ scale: 0.97 }}
