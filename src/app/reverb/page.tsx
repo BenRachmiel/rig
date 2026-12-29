@@ -1,16 +1,54 @@
 "use client";
 
-import { useCallback } from "react";
+import { Suspense, useCallback, useEffect, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { usePlayback } from "@/contexts/playback-context";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useAudioReactivity } from "@/hooks/use-audio-reactivity";
 import { ClipUI } from "@/components/reverb/clip-ui";
 import { AlbumUI } from "@/components/reverb/album-ui";
 import { ViewToggle } from "@/components/reverb/stage";
+import { useNavStore } from "@/stores/nav-store";
+
+const IMMERSIVE_PARAM = "immersive";
+
+/** Immersive mode, kept in the address so that going back leaves it. */
+function useImmersive(possible: boolean) {
+  const wanted = useSearchParams().has(IMMERSIVE_PARAM);
+  // Going back takes a moment, in which the address is still the old one
+  const leaving = useRef(false);
+  useEffect(() => { leaving.current = false; }, [wanted]);
+  const setImmersive = useCallback((on: boolean) => {
+    if (leaving.current || on === new URLSearchParams(window.location.search).has(IMMERSIVE_PARAM)) return;
+    if (on) window.history.pushState({ immersive: true }, "", `?${IMMERSIVE_PARAM}`);
+    else if (window.history.state?.immersive) {
+      leaving.current = true;
+      window.history.back();
+    }
+    else window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+  // With nothing on, not left waiting for the next album
+  useEffect(() => {
+    if (wanted && !possible) window.history.replaceState(null, "", window.location.pathname);
+  }, [wanted, possible]);
+  return [wanted && possible, setImmersive] as const;
+}
 
 export default function ReverbPage() {
+  return <Suspense><Reverb /></Suspense>;
+}
+
+function Reverb() {
   const engine = usePlayback();
   const { state, dispatch, commit, retry, unqueue, move } = useReverbSession();
+  const [immersive, setImmersive] = useImmersive(state.phase === "album");
+  const router = useRouter();
+  const handlePutAway = useCallback(() => {
+    const { playerOpened, playerOpen } = useNavStore.getState();
+    if (!playerOpened) return;
+    playerOpen(false);
+    router.back();
+  }, [router]);
   const reactivityRef = useAudioReactivity(engine.analyserNode, engine.isPlaying);
 
   const handlePauseToggle = useCallback(() => {
@@ -124,6 +162,9 @@ export default function ReverbPage() {
               onMove={move}
               onSeek={engine.seek}
               onAbandon={handleAbandon}
+              immersive={immersive}
+              onImmersive={setImmersive}
+              onPutAway={handlePutAway}
               analyserNode={engine.analyserNode}
               normalizationEnabled={engine.normalizationEnabled}
               onNormalizationToggle={() => engine.setNormalizationEnabled(!engine.normalizationEnabled)}

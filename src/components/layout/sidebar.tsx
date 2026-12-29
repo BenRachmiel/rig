@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { Mark } from "@/components/layout/mark";
 import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useIsAdmin } from "@/hooks/use-me";
-import { useNavStore } from "@/stores/nav-store";
+import { MENU_SLIDE, useNavStore } from "@/stores/nav-store";
 import { useSettingsStore } from "@/stores/settings-store";
 
 const home = { href: "/", label: "Home", icon: Home };
@@ -25,6 +25,8 @@ export function Sidebar() {
   const admin = useIsAdmin();
   const isMobile = useMediaQuery(PHONE_QUERY);
   const openSettings = useNavStore((s) => s.openSettings);
+  const menuHidden = useNavStore((s) => s.menuHidden);
+  const hideMenu = useNavStore((s) => s.hideMenu);
   const collapsed = useSettingsStore((s) => s.sidebarCollapsed);
   const set = useSettingsStore((s) => s.set);
   // Admins have their keys on the admin page, with everyone's
@@ -35,7 +37,10 @@ export function Sidebar() {
   if (isMobile) {
     const more = [...(admin ? [discover] : []), accounts];
     return (
-      <nav className="fixed bottom-0 left-0 right-0 z-30 h-14 border-t border-border bg-background flex items-center justify-around px-2">
+      <nav
+        onFocus={() => hideMenu(false)}
+        className={cn("fixed bottom-0 left-0 right-0 z-30 h-14 border-t border-border bg-background flex items-center justify-around px-2", MENU_SLIDE, menuHidden && "translate-y-full")}
+      >
         {[home, library, reverb, stats].map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} className={cn(PHONE_ITEM, tone(active(href)))}>
             <Icon className="size-5" />

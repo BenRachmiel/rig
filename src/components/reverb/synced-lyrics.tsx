@@ -28,13 +28,14 @@ export function useLyricsView(): LyricsView {
   return view === "side" && !desktop ? "scroll" : view;
 }
 
-/** Mount with `key={songId}`, so one song's lyrics never render against another's position. */
-export function SyncedLyrics({ songId, position, onSeek, view: asked }: SyncedLyricsProps) {
-  // undefined while loading, null when there are none
-  const [lyrics, setLyrics] = useState<StructuredLyric | null | undefined>(undefined);
+/** A song's lyrics, synced ones first: undefined while loading, null when there are none. */
+export function useLyrics(songId: string) {
+  // With whose they are, so that one song's never show for the next
+  const [found, setFound] = useState<{ songId: string; lyrics: StructuredLyric | null }>();
 
   useEffect(() => {
     let stale = false;
+    const setLyrics = (lyrics: StructuredLyric | null) => setFound({ songId, lyrics });
     reverbApi
       .getLyrics(songId)
       .then((all) => {
@@ -44,6 +45,12 @@ export function SyncedLyrics({ songId, position, onSeek, view: asked }: SyncedLy
     return () => { stale = true; };
   }, [songId]);
 
+  return found?.songId === songId ? found.lyrics : undefined;
+}
+
+/** Mount with `key={songId}`, so one song's lyrics never render against another's position. */
+export function SyncedLyrics({ songId, position, onSeek, view: asked }: SyncedLyricsProps) {
+  const lyrics = useLyrics(songId);
   const chosen = useLyricsView();
   const view = asked ?? chosen;
   // Rounded: seeking to a line's start, in seconds, can come back a fraction of a millisecond short of it
@@ -132,13 +139,15 @@ interface ScrollLyricsProps {
   lines: StructuredLyric["line"];
   active: number;
   large?: boolean;
+  /** Of the lines, over their usual look. */
+  className?: string;
 }
 
 /**
  * Every line in view, the sung one lit and centred, the rest receding by distance.
  * Memoized: the position above it changes many times a second, the sung line every few.
  */
-export const ScrollLyrics = memo(function ScrollLyrics({ lines, active, large, onSeek }: ScrollLyricsProps) {
+export const ScrollLyrics = memo(function ScrollLyrics({ lines, active, large, className, onSeek }: ScrollLyricsProps) {
   const box = useRef<HTMLDivElement>(null);
   // Through an instrumental gap, stay on the line just sung rather than jumping away
   const followed = followIndex(lines, active);
@@ -172,7 +181,7 @@ export const ScrollLyrics = memo(function ScrollLyrics({ lines, active, large, o
               style={{ transformOrigin: large ? "left center" : "center" }}
               transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
               // Over the receding opacity that motion sets inline
-              className={cn("hover:opacity-100! has-focus-visible:opacity-100!", large ? "text-2xl font-semibold text-foreground" : "text-sm text-foreground")}
+              className={cn("hover:opacity-100! has-focus-visible:opacity-100!", large ? "text-2xl font-semibold text-foreground" : "text-sm text-foreground", className)}
             >
               <SeekLine line={line} onSeek={onSeek} />
             </motion.div>

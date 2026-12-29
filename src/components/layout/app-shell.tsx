@@ -7,6 +7,7 @@ import { NetBar } from "@/components/layout/net-bar";
 import { Sidebar } from "@/components/layout/sidebar";
 import { AccountNotice } from "@/components/layout/account-notice";
 import { useMe } from "@/hooks/use-me";
+import { useMenuHiding } from "@/hooks/use-menu-hiding";
 import { Toaster } from "@/components/ui/sonner";
 import { PlaybackProvider } from "@/contexts/playback-context";
 import { ReverbSessionProvider } from "@/contexts/reverb-session-context";
@@ -89,6 +90,7 @@ function SignedInShell({ children }: { children: React.ReactNode }) {
     }
   }, [theme]);
 
+  const main = useMenuHiding<HTMLElement>();
   const me = useMe();
   if (me && me.status !== "active") return <AccountNotice me={me} />;
 
@@ -96,9 +98,10 @@ function SignedInShell({ children }: { children: React.ReactNode }) {
     <PlaybackProvider>
       <ReverbSessionProvider>
         <NetBar />
-        <div className="flex flex-1 min-h-0">
+        {/* On a phone it reaches under the bottom menu, and is there to see when that slides away */}
+        <div className="isolate flex flex-1 min-h-0 max-[861px]:-mb-14">
           <Sidebar />
-          <main className="flex-1 min-w-0 overflow-auto">{children}</main>
+          <main ref={main} className="flex-1 min-w-0 overflow-auto max-[861px]:pb-14">{children}</main>
         </div>
         <PlayerBar />
         <SettingsSheet />

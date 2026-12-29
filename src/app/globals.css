@@ -145,6 +145,10 @@
 /* The one width every browsing page shares */
 @utility page {
   @apply w-full max-w-6xl mx-auto px-4 py-4 md:px-6 md:py-6;
+  /* Its end can be scrolled clear of the phone's bottom menu, which covers the last 3.5rem */
+  @media not all and (min-width: 861px) {
+    padding-bottom: 4.5rem;
+  }
 }
 
 @utility scrollbar-none {

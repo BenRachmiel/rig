@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRef, useEffect, useCallback, useState } from "react";
-import { ChevronsLeft, ChevronsRight, Heart, ChevronUp, ChevronDown, AudioLines, Captions } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, Heart, ChevronUp, ChevronDown, AudioLines, Captions, Maximize2 } from "lucide-react";
 import { useSwipeable } from "react-swipeable";
+import { Immersive } from "./immersive";
 import { ReverbStage } from "./stage";
 import { SeekBar } from "./seek-bar";
 import { SongContextMenu } from "@/components/library/song-menu";
@@ -43,6 +44,10 @@ interface AlbumUIProps {
   analyserNode: Scope | null;
   normalizationEnabled?: boolean;
   onNormalizationToggle?: () => void;
+  immersive?: boolean;
+  onImmersive?: (immersive: boolean) => void;
+  /** Back to the page the player was opened from. */
+  onPutAway?: () => void;
 }
 
 /** Base UI's own delay before a held touch opens a menu. */
@@ -70,6 +75,9 @@ export function AlbumUI({
   analyserNode,
   normalizationEnabled,
   onNormalizationToggle,
+  immersive,
+  onImmersive,
+  onPutAway,
 }: AlbumUIProps) {
   const [skipFlash, setSkipFlash] = useState<"prev" | "next" | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -95,7 +103,11 @@ export function AlbumUI({
     onSwipedLeft: () => { flashSkip("next"); onNextTrack(); },
     onSwipedRight: () => { flashSkip("prev"); onPrevTrack(); },
     onSwipedUp: () => setExpanded(true),
-    onSwipedDown: () => setExpanded(false),
+    onSwipedDown: () => {
+      if (immersive) onImmersive?.(false);
+      else if (expanded) setExpanded(false);
+      else onPutAway?.();
+    },
     preventScrollOnSwipe: true,
     // Anything slower is a long press, which opens a menu
     swipeDuration: LONG_PRESS_MS,
@@ -110,11 +122,12 @@ export function AlbumUI({
         case "ArrowUp": e.preventDefault(); setExpanded(true); break;
         case "ArrowDown": e.preventDefault(); setExpanded(false); break;
         case " ": e.preventDefault(); onPauseToggle(); break;
+        case "f": e.preventDefault(); onImmersive?.(!immersive); break;
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [onNextTrack, onPrevTrack, onPauseToggle, flashSkip]);
+  }, [onNextTrack, onPrevTrack, onPauseToggle, flashSkip, immersive, onImmersive]);
 
   const shuffled = useReverbSession().state.unshuffled !== null;
   const current = queue[currentTrackIndex];
@@ -173,6 +186,56 @@ export function AlbumUI({
     </>
   );
 
+  const stage = (
+    <ReverbStage
+      analyserNode={analyserNode}
+      isPlaying={isPlaying}
+      generation={current?.key}
+      quick
+      coverArt={currentSong?.coverArt}
+    />
+  );
+  const seek = currentSong && (
+    <SeekBar
+      className="w-full"
+      progress={progress}
+      duration={currentSong.duration}
+      buffered={seekLine.buffered}
+      loading={!!isLoading}
+      nextReady={nextReady}
+      peaks={seekLine.peaks}
+      onSeek={onSeek}
+    />
+  );
+  const transport = (
+    <Transport
+      unit="track"
+      isPlaying={isPlaying}
+      loading={isLoading}
+      onPauseToggle={onPauseToggle}
+      onPrevious={onPrevTrack}
+      onNext={onNextTrack}
+      before={<ShuffleButton />}
+      after={<RepeatButton />}
+    />
+  );
+
+  if (immersive && currentSong) {
+    return (
+      <Immersive
+        song={currentSong}
+        position={position}
+        isPlaying={isPlaying}
+        analyserNode={analyserNode}
+        stage={stage}
+        controls={<>{seek}{transport}</>}
+        swipe={swipeHandlers}
+        onSeek={onSeek}
+        onClose={() => onImmersive?.(false)}
+      />
+    );
+  }
+
   return (
     <div
       className="relative flex flex-col items-center justify-center w-full h-full animate-in fade-in slide-in-from-bottom-2 duration-500"
@@ -192,9 +255,19 @@ export function AlbumUI({
           {abandonConfirm ? "tap again to confirm" : "back to clips"}
         </button>
       )}
-      <span className="absolute top-1 right-0 z-20 min-h-11 flex items-center font-mono text-xs tabular-nums text-muted-foreground">
+      <div className="absolute top-1 right-0 z-20 min-h-11 flex items-center font-mono text-xs tabular-nums text-muted-foreground">
         {currentTrackIndex + 1} / {queue.length}
-      </span>
+        {onImmersive && (
+          <button
+            onClick={() => onImmersive(true)}
+            className="-mr-4 flex size-11 items-center justify-center transition-colors hover:text-foreground"
+            aria-label="Immersive mode"
+            title="Immersive mode (F)"
+          >
+            <Maximize2 className="size-4" />
+          </button>
+        )}
+      </div>
 
       <div className={side ? "flex items-center gap-10 w-full" : "contents"}>
       {/* Not the panel, which scrolls and has menus at a long press */}
@@ -205,13 +278,7 @@ export function AlbumUI({
           expanded && !side ? "h-[25dvh]" : "h-[38dvh] min-[861px]:h-[50dvh]"
         }`}
       >
-        <ReverbStage
-          analyserNode={analyserNode}
-          isPlaying={isPlaying}
-          generation={current?.key}
-          quick
-          coverArt={currentSong?.coverArt}
-        />
+        {stage}
       </div>
 
       {/* Controls */}
@@ -238,29 +305,11 @@ export function AlbumUI({
                 <Heart className={`size-5 ${isStarred ? "fill-foreground" : ""}`} />
               </button>
             </div>
-            <SeekBar
-              className="w-full"
-              progress={progress}
-              duration={currentSong.duration}
-              buffered={seekLine.buffered}
-              loading={!!isLoading}
-              nextReady={nextReady}
-              peaks={seekLine.peaks}
-              onSeek={onSeek}
-            />
+            {seek}
           </>
         )}
 
-        <Transport
-          unit="track"
-          isPlaying={isPlaying}
-          loading={isLoading}
-          onPauseToggle={onPauseToggle}
-          onPrevious={onPrevTrack}
-          onNext={onNextTrack}
-          before={<ShuffleButton />}
-          after={<RepeatButton />}
-        />
+        {transport}
 
         {/* Rating, lyrics and volume */}
         <div className="flex items-center gap-6">

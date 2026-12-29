@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useSwipeable } from "react-swipeable";
 import { AnimatePresence, motion } from "motion/react";
 import { Captions, Heart, ListMusic, Maximize2, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { usePlayback } from "@/contexts/playback-context";
@@ -20,6 +21,7 @@ import { FadeImage } from "@/components/ui/fade-image";
 import { songLinks } from "@/lib/album-path";
 import { reverbApi } from "@/lib/reverb-api";
 import { cn } from "@/lib/utils";
+import { MENU_SLIDE, useNavStore } from "@/stores/nav-store";
 import type { SongID3 } from "@/types/api";
 import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 
@@ -27,6 +29,7 @@ const ART_PX = 128;
 const POPOVER = "absolute bottom-full right-6 mb-2 z-40 w-96 h-96 flex flex-col rounded-lg border border-border bg-popover";
 const NAME_LINK = "hover:text-foreground hover:underline";
 type Panel = "lyrics" | "queue";
+const PLAYER = "/reverb";
 const BUTTON = "size-11 shrink-0 rounded-full flex items-center justify-center hover:bg-accent transition-colors";
 
 /** The album that is on, docked under every page but Reverb, which is the full player. */
@@ -41,11 +44,15 @@ export function PlayerBar() {
     setShownOn(pathname);
     if (isMobile) setPanel(null);
   }
-  // Outside the bar, so that it is still drawn, with the last song, while it leaves
+  const menuHidden = useNavStore((s) => s.menuHidden);
   return (
+    // Into the place of the phone's bottom menu when that is away
+    <div className={cn("relative shrink-0", MENU_SLIDE, menuHidden && "max-[861px]:translate-y-14")}>
+    {/* Outside the bar, so that it is still drawn, with the last song, while it leaves */}
     <AnimatePresence>
       {!pathname.startsWith("/reverb") && song && <Bar key="player" song={song} isMobile={isMobile} panel={panel} setPanel={setPanel} />}
     </AnimatePresence>
+    </div>
   );
 }
 
@@ -65,6 +72,9 @@ function Bar({ song, isMobile, panel, setPanel }: BarProps) {
   const [starred, toggleStar] = useFavorite(song);
 
   const links = songLinks(song);
+  const router = useRouter();
+  const opened = () => useNavStore.getState().playerOpen(true);
+  const swipeUp = useSwipeable({ onSwipedUp: () => { opened(); router.push(PLAYER); }, preventScrollOnSwipe: true });
   // Escape closes what hangs over the page
   useEffect(() => {
     if (!panel || isMobile) return;
@@ -78,20 +88,29 @@ function Bar({ song, isMobile, panel, setPanel }: BarProps) {
 
   const loading = engine.isBuffering || engine.isStalled;
 
+  const cover = (
+    <>
+      <CoverPlaceholder />
+      {song.coverArt && <FadeImage key={song.coverArt} src={reverbApi.coverArtUrl(song.coverArt, ART_PX)} alt="" />}
+    </>
+  );
+
   const art = (
     <SongContextMenu songs={async () => [song]} title={song.title} play={engine.resume}>
-      <div className={cn("flex items-center gap-3 min-w-0", isMobile ? "flex-1" : "w-44 lg:w-64 shrink-0")}>
-        <Link href="/reverb" aria-label="Open full player" title="Open full player" className="relative size-11 min-[861px]:size-14 rounded-md shrink-0 overflow-hidden bg-muted">
-          <CoverPlaceholder />
-          {song.coverArt && <FadeImage key={song.coverArt} src={reverbApi.coverArtUrl(song.coverArt, ART_PX)} alt="" />}
-        </Link>
-        {isMobile ? (
-          // Two rows as tall as a thumb needs, so the album is left to the title
-          <div className="flex min-w-0 flex-1 flex-col">
-            <Link href={links.album} className="truncate pt-2 pb-0.5 text-sm">{song.title}</Link>
-            <Link href={links.artist} className="truncate pt-0.5 pb-2 text-xs text-muted-foreground">{song.artist}</Link>
+      {isMobile ? (
+        // All of it opens the player: the album and the artist are a tap further there, or in the menu
+        <Link href={PLAYER} onClick={opened} aria-label={`Open full player: ${song.title} by ${song.artist}`} className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="relative size-11 shrink-0 overflow-hidden rounded-md bg-muted">{cover}</div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm">{song.title}</p>
+            <p className="truncate text-xs text-muted-foreground">{song.artist}</p>
           </div>
-        ) : (
+        </Link>
+      ) : (
+        <div className="flex w-44 min-w-0 shrink-0 items-center gap-3 lg:w-64">
+          <Link href={PLAYER} onClick={opened} aria-label="Open full player" title="Open full player" className="relative size-14 rounded-md shrink-0 overflow-hidden bg-muted">
+            {cover}
+          </Link>
           <div className="min-w-0">
             <p className="text-sm truncate"><Link href={links.album} className={NAME_LINK}>{song.title}</Link></p>
             <p className="text-xs text-muted-foreground truncate">
@@ -100,8 +119,8 @@ function Bar({ song, isMobile, panel, setPanel }: BarProps) {
               <Link href={links.album} className={NAME_LINK}>{song.album}</Link>
             </p>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </SongContextMenu>
   );
 
@@ -173,7 +192,7 @@ function Bar({ song, isMobile, panel, setPanel }: BarProps) {
           aria-label="Player"
         >
           {isMobile ? (
-            <div className="px-3 pt-2 pb-1">
+            <div {...swipeUp} className="touch-pan-x px-3 pt-2 pb-1">
               <div className="flex items-center gap-1">
                 {art}
                 {transport}
@@ -203,7 +222,7 @@ function Bar({ song, isMobile, panel, setPanel }: BarProps) {
                   <Captions className={cn("size-4", panel !== "lyrics" && "text-muted-foreground")} />
                 </button>
                 {queueButton}
-                <Link href="/reverb" className={BUTTON} aria-label="Open full player" title="Open full player">
+                <Link href={PLAYER} onClick={opened} className={BUTTON} aria-label="Open full player" title="Open full player">
                   <Maximize2 className="size-4 text-muted-foreground" />
                 </Link>
                 {close}
