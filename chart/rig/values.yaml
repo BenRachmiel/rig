@@ -1,6 +1,6 @@
 image:
   repository: ghcr.io/benrachmiel/rig/images/rig
-  tag: sha-0d911df
+  tag: sha-e66be89
   pullPolicy: IfNotPresent
 
 oauthProxy:
