@@ -28,6 +28,8 @@ const VIEWS: { value: LibraryView; label: string }[] = [
 export default function LibraryPage() {
   const view = useLibraryStore((s) => s.view);
   const setView = useLibraryStore((s) => s.setView);
+  const query = useLibraryStore((s) => s.query);
+  const setQuery = useLibraryStore((s) => s.setQuery);
   const [artistFilter, setArtistFilter] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
   const admin = useIsAdmin();
@@ -66,7 +68,7 @@ export default function LibraryPage() {
         )}
       </div>
 
-      <LibrarySearch>
+      <LibrarySearch query={query} onQuery={setQuery}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex gap-1" role="tablist">
             {VIEWS.map(({ value, label }) => (

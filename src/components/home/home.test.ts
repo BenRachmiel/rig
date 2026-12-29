@@ -74,17 +74,31 @@ describe("shelves that may be absent", () => {
 });
 
 describe("WeekLine", () => {
-  const week = (plays: number) =>
+  const week = (...days: number[]) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    const plays = days.reduce((sum, n) => sum + n, 0);
     vi.spyOn(listeningApi, "get").mockResolvedValue({
+      bucket: "day",
       totals: { plays, seconds: 7200 },
+      series: days.map((plays, i) => ({ bucket: `2026-12-2${i}`, plays, seconds: 0 })),
       topArtists: plays ? [{ name: "Ferrous" }] : [],
+      topSongs: plays ? [{ title: "Rust" }] : [],
     } as unknown as ListeningStats);
+  };
 
-  it("sums up the week and links to it", async () => {
-    week(3);
+  it("says what it is about, sums up the week and links to it", async () => {
+    week(0, 1, 3, 0);
     const { container } = await render(WeekLine);
-    expect(container.textContent).toContain("2h3 playsmostly Ferrous");
+    expect(container.textContent).toBe(
+      "Stats this week2h · 4 plays · most played: Ferrous · top song: Rust · busiest day: Tue, Dec 22 · 2 days in a row→",
+    );
     expect(container.querySelector("a")!.getAttribute("href")).toBe("/stats");
+  });
+
+  it("does not compare days when there is one", async () => {
+    week(0, 1);
+    expect((await render(WeekLine)).container.textContent).toBe("Stats this week2h · 1 play · most played: Ferrous · top song: Rust→");
   });
 
   it("is absent without plays", async () => {

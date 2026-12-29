@@ -9,14 +9,17 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { TextHits } from "@/components/library/text-hits";
 import * as libraryApi from "@/lib/library-api";
-import { useLibraryStore } from "@/stores/library-store";
 import { reportError } from "@/lib/report-error";
 import type { SearchResult } from "@/lib/library-api";
 
+interface LibrarySearchProps {
+  query: string;
+  onQuery: (query: string) => void;
+  children: React.ReactNode;
+}
+
 /** Shows `children` until something is typed. */
-export function LibrarySearch({ children }: { children: React.ReactNode }) {
-  const query = useLibraryStore((s) => s.query);
-  const setQuery = useLibraryStore((s) => s.setQuery);
+export function LibrarySearch({ query, onQuery, children }: LibrarySearchProps) {
   const [results, setResults] = useState<SearchResult | null>(null);
   const [searching, setSearching] = useState(false);
 
@@ -60,7 +63,7 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
         <Input
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => onQuery(e.target.value)}
           placeholder="Search names, lyrics, genres, years..."
           className="pl-8 pr-8"
           aria-label="Search library"
@@ -70,7 +73,7 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
             variant="ghost"
             size="icon-xs"
             className="absolute right-1.5 top-1/2 -translate-y-1/2"
-            onClick={() => setQuery("")}
+            onClick={() => onQuery("")}
             aria-label="Clear search"
           >
             <X className="h-3.5 w-3.5" />
