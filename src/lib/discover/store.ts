@@ -1,5 +1,6 @@
-import fs from "node:fs/promises";
-import path from "node:path";
+import fs from "node:fs";
+import type { DatabaseSync, SQLInputValue } from "node:sqlite";
+import { transaction } from "@/lib/db";
 import type { TopAlbum } from "./listenbrainz";
 import type { Graph } from "./rank";
 
@@ -36,6 +37,14 @@ export interface State {
   albums: Record<string, { at: number; items: TopAlbum[] }>;
   /** Library artist folder name -> its picture. */
   photos: Record<string, Photo>;
+  /** Artist or release group MBID -> where MusicBrainz says to read about it. */
+  links: Record<string, { at: number; relations: Relation[] }>;
+}
+
+/** A MusicBrainz link from an entry to another site. */
+export interface Relation {
+  type: string;
+  url?: { resource: string };
 }
 
 export const emptyState = (): State => ({
@@ -48,31 +57,134 @@ export const emptyState = (): State => ({
   fetched: {},
   albums: {},
   photos: {},
+  links: {},
 });
 
-/** Load the state file; a missing file is a fresh start, anything else (corrupt JSON, I/O) throws. */
-export async function loadState(file: string): Promise<State> {
-  let text: string;
-  try {
-    text = await fs.readFile(file, "utf8");
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return emptyState();
-    throw e;
-  }
-  return { ...emptyState(), ...JSON.parse(text) };
+type Row = SQLInputValue[];
+type Groups = Iterable<[string, Row[]]>;
+
+interface Table {
+  name: string;
+  /** The first names the group a row belongs to; a group is replaced as a whole. */
+  columns: string[];
+  rows: (state: State) => Groups;
 }
 
-/** Write via a temp file and rename, so a crash never leaves a half-written state. */
-export async function saveState(file: string, state: State): Promise<void> {
-  const tmp = `${file}.tmp`;
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  // Flushed before the rename, or a power cut can leave the new name on an empty file.
-  const handle = await fs.open(tmp, "w");
-  try {
-    await handle.writeFile(JSON.stringify(state));
-    await handle.sync();
-  } finally {
-    await handle.close();
+const each = <T>(record: Record<string, T>, rows: (value: T, key: string) => Row[]): Groups =>
+  Object.entries(record).map(([key, value]) => [key, rows(value, key)]);
+
+const TABLES: Table[] = [
+  { name: "library", columns: ["folder", "position"], rows: (s) => s.library.map((f, i) => [f, [[f, i]]]) },
+  { name: "artist", columns: ["folder", "mbid", "checked_at"], rows: (s) => each(s.artists, (a, f) => [[f, a.mbid, a.at]]) },
+  { name: "override", columns: ["folder", "mbid"], rows: (s) => each(s.overrides, (mbid, f) => [[f, mbid]]) },
+  { name: "cluster", columns: ["name", "position"], rows: (s) => Object.keys(s.clusters).map((n, i) => [n, [[n, i]]]) },
+  { name: "cluster_member", columns: ["cluster", "folder", "position"], rows: (s) => each(s.clusters, (m, n) => m.map((f, i) => [n, f, i])) },
+  { name: "dismissed", columns: ["mbid", "position"], rows: (s) => s.dismissed.map((m, i) => [m, [[m, i]]]) },
+  { name: "similar_list", columns: ["mbid"], rows: (s) => each(s.graph, (_, m) => [[m]]) },
+  {
+    name: "similar",
+    columns: ["mbid", "position", "other", "name", "score"],
+    rows: (s) => each(s.graph, (list, m) => list.map((r, i) => [m, i, r.artist_mbid, r.name, r.score])),
+  },
+  { name: "similar_fetch", columns: ["mbid", "at"], rows: (s) => each(s.fetched, (at, m) => [[m, at]]) },
+  { name: "top_album_fetch", columns: ["artist_mbid", "at"], rows: (s) => each(s.albums, (a, m) => [[m, a.at]]) },
+  {
+    name: "top_album",
+    columns: ["artist_mbid", "position", "mbid", "name", "year", "listens"],
+    rows: (s) => each(s.albums, (a, m) => a.items.map((r, i) => [m, i, r.mbid, r.name, r.year, r.listens])),
+  },
+  { name: "photo", columns: ["folder", "mbid", "at", "hash"], rows: (s) => each(s.photos, (p, f) => [[f, p.mbid, p.at, p.hash]]) },
+  { name: "link_fetch", columns: ["mbid", "at"], rows: (s) => each(s.links, (l, m) => [[m, l.at]]) },
+  {
+    name: "link",
+    columns: ["mbid", "position", "type", "url"],
+    rows: (s) => each(s.links, (l, m) => l.relations.map((r, i) => [m, i, r.type, r.url?.resource ?? null])),
+  },
+];
+
+/** What each connection holds, group by group, so that a save writes only what changed. */
+const saved = new WeakMap<DatabaseSync, Map<string, string>[]>();
+
+const snapshot = (state: State) =>
+  TABLES.map((t) => new Map([...t.rows(state)].map(([key, rows]) => [key, JSON.stringify(rows)])));
+
+export function loadState(database: DatabaseSync): State {
+  const state = emptyState();
+  // Stored in the order the rows were meant to be read back
+  const all = <T>(sql: string) => database.prepare(sql).all() as T[];
+
+  state.library = all<{ folder: string }>("SELECT folder FROM library ORDER BY position").map((r) => r.folder);
+  for (const r of all<{ folder: string; mbid: string | null; checked_at: number }>("SELECT * FROM artist")) {
+    state.artists[r.folder] = { mbid: r.mbid, at: r.checked_at };
   }
-  await fs.rename(tmp, file);
+  for (const r of all<{ folder: string; mbid: string }>("SELECT * FROM override")) state.overrides[r.folder] = r.mbid;
+  for (const r of all<{ name: string }>("SELECT name FROM cluster ORDER BY position")) state.clusters[r.name] = [];
+  for (const r of all<{ cluster: string; folder: string }>("SELECT * FROM cluster_member ORDER BY position")) {
+    state.clusters[r.cluster].push(r.folder);
+  }
+  state.dismissed = all<{ mbid: string }>("SELECT mbid FROM dismissed ORDER BY position").map((r) => r.mbid);
+  for (const r of all<{ mbid: string }>("SELECT mbid FROM similar_list")) state.graph[r.mbid] = [];
+  for (const r of all<{ mbid: string; other: string; name: string | null; score: number }>(
+    "SELECT * FROM similar ORDER BY mbid, position",
+  )) {
+    state.graph[r.mbid].push({ artist_mbid: r.other, name: r.name, score: r.score });
+  }
+  for (const r of all<{ mbid: string; at: number }>("SELECT * FROM similar_fetch")) state.fetched[r.mbid] = r.at;
+  for (const r of all<{ artist_mbid: string; at: number }>("SELECT * FROM top_album_fetch")) {
+    state.albums[r.artist_mbid] = { at: r.at, items: [] };
+  }
+  for (const r of all<TopAlbum & { artist_mbid: string }>("SELECT * FROM top_album ORDER BY artist_mbid, position")) {
+    state.albums[r.artist_mbid].items.push({ mbid: r.mbid, name: r.name, year: r.year, listens: r.listens });
+  }
+  for (const r of all<{ folder: string; mbid: string; at: number; hash: string | null }>("SELECT * FROM photo")) {
+    state.photos[r.folder] = { mbid: r.mbid, at: r.at, hash: r.hash };
+  }
+  for (const r of all<{ mbid: string; at: number }>("SELECT * FROM link_fetch")) {
+    state.links[r.mbid] = { at: r.at, relations: [] };
+  }
+  for (const r of all<{ mbid: string; type: string; url: string }>("SELECT * FROM link ORDER BY mbid, position")) {
+    state.links[r.mbid].relations.push({ type: r.type, url: { resource: r.url } });
+  }
+
+  saved.set(database, snapshot(state));
+  return state;
+}
+
+export function saveState(database: DatabaseSync, state: State): void {
+  const before = saved.get(database);
+  if (!before) throw new Error("load the state before saving it");
+  const after = snapshot(state);
+  transaction(database, () => {
+    TABLES.forEach(({ name, columns }, i) => {
+      const remove = database.prepare(`DELETE FROM ${name} WHERE ${columns[0]} = ?`);
+      const insert = database.prepare(
+        `INSERT INTO ${name} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+      );
+      for (const key of before[i].keys()) if (!after[i].has(key)) remove.run(key);
+      for (const [key, rows] of after[i]) {
+        if (before[i].get(key) === rows) continue;
+        remove.run(key);
+        for (const row of JSON.parse(rows) as Row[]) insert.run(...row);
+      }
+    });
+  });
+  saved.set(database, after);
+}
+
+/** Take over the state file rig used before the database, once. The file is left where it is. */
+export function importStateFile(database: DatabaseSync, file: string): void {
+  if (database.prepare("SELECT 1 FROM meta WHERE key = 'imported'").get()) return;
+  let text: string | null = null;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+  }
+  transaction(database, () => {
+    if (text !== null) {
+      loadState(database);
+      saveState(database, { ...emptyState(), ...JSON.parse(text) });
+    }
+    database.prepare("INSERT INTO meta VALUES ('imported', ?)").run(new Date().toISOString());
+  });
 }

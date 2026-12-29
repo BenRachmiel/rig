@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { badRequest, failAs, route } from "@/lib/api-error";
-import { buildReleaseSearchUrl, fetchMusicBrainz } from "@/lib/musicbrainz";
+import { buildReleaseSearchUrl, fetchMusicBrainzInTurn } from "@/lib/musicbrainz";
 
 export const GET = route(async (req: NextRequest) => {
   const artist = req.nextUrl.searchParams.get("artist");
@@ -10,7 +10,7 @@ export const GET = route(async (req: NextRequest) => {
 
   const url = buildReleaseSearchUrl(artist, album, 5);
 
-  const data = (await failAs(502, () => fetchMusicBrainz(url))) as Record<string, unknown>;
+  const data = (await failAs(502, () => fetchMusicBrainzInTurn(url))) as Record<string, unknown>;
   const releases = (data.releases ?? []) as unknown[];
 
   const results = releases.map((r: unknown) => {

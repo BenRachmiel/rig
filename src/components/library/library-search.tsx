@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Search, X, Music, Disc3, User } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { TextHits } from "@/components/library/text-hits";
 import * as libraryApi from "@/lib/library-api";
 import { useLibraryStore } from "@/stores/library-store";
 import { reportError } from "@/lib/report-error";
@@ -58,7 +59,7 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
         <Input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search library..."
+          placeholder="Search names, lyrics, genres, years..."
           className="pl-8 pr-8"
           aria-label="Search library"
         />
@@ -85,7 +86,7 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
 
       {query.trim() && !searching && results && !hasResults && (
         <p className="text-xs text-muted-foreground text-center py-4">
-          No results
+          No matching names
         </p>
       )}
 
@@ -148,6 +149,8 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
           )}
         </div>
       )}
+
+      {query.trim() && <TextHits query={query.trim()} shown={results?.songs ?? []} />}
     </div>
   );
 }

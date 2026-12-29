@@ -21,7 +21,8 @@ import { fetchPhotos } from "@/lib/discover/photos";
 import { triggerRescan } from "@/lib/server-helpers";
 import { searchArtists } from "@/lib/discover/artist-search";
 import { addTrack, resetService, stateFile } from "@/lib/discover/test-env";
-import { emptyState, saveState, type State } from "@/lib/discover/store";
+import { emptyState, loadState, saveState, type State } from "@/lib/discover/store";
+import { db } from "@/lib/db";
 import * as refresh from "./refresh/route";
 import * as recommendations from "./recommendations/route";
 import * as clusters from "./clusters/route";
@@ -39,10 +40,11 @@ const photos = vi.mocked(fetchPhotos);
 const row = (id: string, score = 100) => ({ artist_mbid: id, name: id, score });
 const json = (method: string, body: unknown) =>
   new Request("http://localhost/api", { method, body: JSON.stringify(body) });
-const saved = (): State => JSON.parse(fs.readFileSync(stateFile, "utf8"));
+const saved = (): State => loadState(db());
 
 async function seed(state: Partial<State>) {
-  await saveState(stateFile, { ...emptyState(), ...state });
+  loadState(db());
+  saveState(db(), { ...emptyState(), ...state });
 }
 
 beforeEach(() => {
@@ -528,7 +530,7 @@ describe("a corrupt state file", () => {
 
     for (const res of [await refresh.GET(), await clusters.GET(), await recommendations.GET(request)]) {
       expect(res.status).toBe(500);
-      expect((await res.json()).error).toContain(`Cannot read ${stateFile}`);
+      expect((await res.json()).error).toContain("Cannot read rig's database");
     }
   });
 });

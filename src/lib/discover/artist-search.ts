@@ -1,4 +1,4 @@
-import { buildArtistSearchUrl, fetchMusicBrainz, MusicBrainzError } from "@/lib/musicbrainz";
+import { buildArtistSearchUrl, fetchMusicBrainzInTurn } from "@/lib/musicbrainz";
 
 export interface ArtistCandidate {
   mbid: string;
@@ -21,27 +21,12 @@ interface RawArtist {
 }
 
 const LIMIT = 6;
-/** The search pool is shared with other clients, so MusicBrainz sometimes answers "busy"; ask again shortly. */
-const BUSY = new Set([429, 503, 504]);
-const ATTEMPTS = 3;
-const RETRY_MS = 1000;
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function fetchPatiently(url: string): Promise<unknown> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await fetchMusicBrainz(url);
-    } catch (e) {
-      if (!(e instanceof MusicBrainzError) || !BUSY.has(e.status) || attempt >= ATTEMPTS) throw e;
-      await sleep(RETRY_MS * attempt);
-    }
-  }
-}
+/** Someone is picking a match, so a busy MusicBrainz is not waited out for long. */
+const RETRIES = 2;
 
 /** Possible MusicBrainz matches for an artist name, best first. Retries briefly while MusicBrainz is busy. */
 export async function searchArtists(name: string): Promise<ArtistCandidate[]> {
-  const body = (await fetchPatiently(buildArtistSearchUrl(name, LIMIT))) as { artists?: RawArtist[] };
+  const body = (await fetchMusicBrainzInTurn(buildArtistSearchUrl(name, LIMIT), { retries: RETRIES })) as { artists?: RawArtist[] };
   return (body.artists ?? []).map((a) => ({
     mbid: a.id,
     name: a.name,

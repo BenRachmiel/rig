@@ -1,12 +1,15 @@
 "use client";
 
 import { albumArtistOf } from "@/lib/album-order";
-import { AudioLines, Save } from "lucide-react";
+import { Save } from "lucide-react";
+import { PlayBar } from "@/components/library/play-bar";
+import { placeOf } from "@/lib/my-plays";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isValidEdit } from "@/lib/track-edits";
 import { formatTime } from "@/lib/utils";
-import { useReverbSession } from "@/contexts/reverb-session-context";
+import { sameAlbum, useReverbSession } from "@/contexts/reverb-session-context";
+import { RowMark } from "@/components/library/row-mark";
 import { usePlaybackStore } from "@/stores/playback-store";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
 
@@ -16,6 +19,8 @@ interface TrackListProps {
   albumName: string;
   editing?: boolean;
   saving?: Set<string>;
+  /** Your plays, by `placeOf`. */
+  plays?: Map<string, number>;
   onUpdateField?: (idx: number, field: string, value: string | number | null) => void;
   onSaveTrack?: (idx: number) => void;
 }
@@ -32,11 +37,12 @@ export function TrackList({
   albumName,
   editing,
   saving,
+  plays,
   onUpdateField,
   onSaveTrack,
 }: TrackListProps) {
-  const { loadAlbum } = useReverbSession();
-  const { song, isPlaying } = usePlaybackStore();
+  const { loadAlbum, pending } = useReverbSession();
+  const { song } = usePlaybackStore();
 
   if (editing) {
     return (
@@ -108,6 +114,8 @@ export function TrackList({
     );
   }
 
+  const most = Math.max(0, ...(plays?.values() ?? []));
+
   return (
     <div className="border-y divide-y">
       {tracks.map((track, idx) => {
@@ -125,7 +133,9 @@ export function TrackList({
             className={`flex w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent ${current ? "bg-accent" : ""}`}
           >
             <span className="w-8 text-sm text-muted-foreground font-mono shrink-0">
-              {current ? <AudioLines className={`size-4 ${isPlaying ? "text-foreground" : ""}`} aria-label="Now playing" /> : number.padStart(2, "0")}
+              <RowMark current={current} pending={sameAlbum(pending, { artist: albumArtistOf(track.tags) ?? artistName, name: album }) && pending?.startIndex === idx}>
+                {number.padStart(2, "0")}
+              </RowMark>
             </span>
             <span className="flex-1 min-w-0 break-words text-sm">{title}</span>
             {showArtist && (
@@ -133,6 +143,7 @@ export function TrackList({
                 {trackArtist}
               </span>
             )}
+            {most > 0 && <PlayBar plays={plays?.get(placeOf(track.tags?.disc, track.tags?.track, title)) ?? 0} max={most} />}
             {track.tags?.duration != null && (
               <span className="font-mono text-xs text-muted-foreground tabular-nums shrink-0">
                 {formatTime(track.tags.duration)}

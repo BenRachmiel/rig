@@ -3,7 +3,7 @@
 import { albumArtistOf } from "@/lib/album-order";
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
-import { ExternalLink, MoreHorizontal, Pencil, Play, Save, Upload } from "lucide-react";
+import { ExternalLink, MoreHorizontal, Pencil, Save, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,12 +16,13 @@ import * as libraryApi from "@/lib/library-api";
 import { rymSearchUrl } from "@/lib/links";
 import { reportError } from "@/lib/report-error";
 import { cn, formatTime } from "@/lib/utils";
-import { useReverbSession } from "@/contexts/reverb-session-context";
+import { AlbumPlayButton } from "@/components/library/album-play-button";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
 import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
+import { CoverWash } from "@/components/library/cover-wash";
 
 const COVER = "w-24 h-24 md:w-32 md:h-32 rounded-md border shrink-0";
-const COVER_LARGE = "lg:w-full lg:h-auto lg:aspect-square";
+const COVER_LARGE = "w-28 h-28 md:w-56 md:h-56 shadow-2xl";
 
 interface AlbumHeroProps {
   basePath: string;
@@ -38,6 +39,8 @@ interface AlbumHeroProps {
   onStartRename: () => void;
   /** Cover upload, renaming and tag editing are for admins. */
   canEdit: boolean;
+  /** Shown across from the title. */
+  nav?: React.ReactNode;
 }
 
 export function AlbumHero({
@@ -54,12 +57,12 @@ export function AlbumHero({
   initialYear,
   onStartRename,
   canEdit,
+  nav,
 }: AlbumHeroProps) {
   const [coverSrc, setCoverSrc] = useState<string | null>(null);
   const [coverKey, setCoverKey] = useState(0);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { loadAlbum } = useReverbSession();
 
   // A string, so that typing in a tag field does not check the cover again
   const embeddedPath = tracks[0]?.tags?.hasCover ? tracks[0].entry.path : null;
@@ -100,12 +103,13 @@ export function AlbumHero({
   );
 
   const seconds = tracks.reduce((sum, t) => sum + (t.tags?.duration ?? 0), 0);
-  const meta = [initialYear, initialGenre, `${tracks.length} track${tracks.length !== 1 ? "s" : ""}`, seconds > 0 && formatTime(seconds)]
+  const meta = [initialYear, initialGenre, tracks.length > 0 && `${tracks.length} track${tracks.length !== 1 ? "s" : ""}`, seconds > 0 && formatTime(seconds)]
     .filter(Boolean)
     .join(" · ");
 
   return (
-    <div className={cn("flex items-start gap-4", !editing && "lg:w-72 lg:shrink-0 lg:flex-col")}>
+    <div className={cn("flex flex-wrap items-start gap-4", !editing && "md:items-end md:gap-6")}>
+      <CoverWash src={coverSrc} />
       {coverSrc ? (
         <img
           key={coverKey}
@@ -119,8 +123,8 @@ export function AlbumHero({
         </div>
       )}
 
-      <div className="flex flex-col gap-1.5 min-w-0 py-0.5">
-        <h1 className="text-xl md:text-3xl font-bold tracking-tight break-words">{albumName}</h1>
+      <div className="flex flex-1 flex-col gap-1.5 min-w-0 py-0.5">
+        <h1 className={cn("font-bold tracking-tight break-words", editing ? "text-xl md:text-3xl" : "text-2xl md:text-5xl")}>{albumName}</h1>
         <Link
           href={`/library/${encodeURIComponent(artistName)}`}
           className="text-sm text-muted-foreground hover:text-foreground transition-colors break-words"
@@ -133,15 +137,13 @@ export function AlbumHero({
 
         <div className="flex flex-wrap items-center gap-2 mt-1.5">
           {/* By tag, which is what preamp indexes; folder names can differ */}
-          <Button
+          <AlbumPlayButton
+            album={{ artist: albumArtistOf(tags) ?? artistName, name: tags?.album ?? albumName }}
             size="sm"
             className="rounded-full px-4 pointer-coarse:min-h-11"
             disabled={tracks.length === 0}
-            onClick={() => loadAlbum(albumArtistOf(tags) ?? artistName, tags?.album ?? albumName, 0)}
-          >
-            <Play className="h-3.5 w-3.5 mr-1.5 fill-current" />
-            Play
-          </Button>
+            text
+          />
 
           {canEdit && (
             <Button
@@ -204,6 +206,7 @@ export function AlbumHero({
           </DropdownMenu>
         </div>
       </div>
+      {nav && <div className="w-full lg:w-auto lg:self-start">{nav}</div>}
     </div>
   );
 }

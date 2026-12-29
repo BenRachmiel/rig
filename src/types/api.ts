@@ -93,7 +93,7 @@ export interface SongID3 {
   albumId: string;
   artistId: string;
   track: number;
-  disc: number;
+  discNumber?: number;
   year: number;
   genre: string;
   duration: number;

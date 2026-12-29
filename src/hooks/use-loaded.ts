@@ -8,8 +8,9 @@ export function useLoaded<T>(load: () => Promise<T>) {
     load()
       .then((data) => current && setState({ data }))
       .catch((e: Error) => {
-        console.warn("home page section not loaded", e);
-        if (current) setState({ error: e.message });
+        console.warn("not loaded", e);
+        // What was loaded before is still better than nothing
+        if (current) setState((was) => ({ data: was.data, error: e.message }));
       });
     return () => {
       current = false;

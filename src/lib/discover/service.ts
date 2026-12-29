@@ -5,9 +5,11 @@ import { crawl, REFRESH_MS, type CrawlResult } from "./crawl";
 import { topAlbums, type TopAlbum } from "./listenbrainz";
 import { sampleLibrary } from "./library";
 import { fetchPhotos, type PhotoResult } from "./photos";
-import { loadState, saveState, type State } from "./store";
+import { importStateFile, loadState, saveState, type State } from "./store";
+import { db } from "@/lib/db";
 import { ApiError } from "@/lib/api-error";
 
+/** Where the state was kept before the database. */
 const STATE_FILE = path.join(DATA_DIR, "discover.json");
 
 interface JobStatus<T> {
@@ -25,8 +27,6 @@ export interface RefreshStatus extends JobStatus<CrawlResult> {
 interface Service {
   /** The one in-memory copy of the state; every route and the crawl share it. */
   state?: Promise<State>;
-  /** Saves run one at a time: they share a temp file. */
-  writes: Promise<unknown>;
   status: JobStatus<CrawlResult>;
   photos: JobStatus<PhotoResult>;
   /** Photo runs, one at a time. */
@@ -37,24 +37,24 @@ interface Service {
 const g = globalThis as typeof globalThis & { __discover?: Service };
 const idle = { running: false, result: null, error: null };
 const service = (): Service =>
-  (g.__discover ??= { writes: Promise.resolve(), status: idle, photos: idle, photoRuns: Promise.resolve() });
+  (g.__discover ??= { status: idle, photos: idle, photoRuns: Promise.resolve() });
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function getState(): Promise<State> {
   const s = service();
-  s.state ??= loadState(STATE_FILE).catch((e) => {
+  s.state ??= (async () => {
+    importStateFile(db(), STATE_FILE);
+    return loadState(db());
+  })().catch((e) => {
     s.state = undefined;
-    throw new ApiError(`Cannot read ${STATE_FILE}: ${messageOf(e)}`, 500, { cause: e });
+    throw new ApiError(`Cannot read rig's database: ${messageOf(e)}`, 500, { cause: e });
   });
   return s.state;
 }
 
-export function persist(): Promise<void> {
-  const s = service();
-  const write = s.writes.then(async () => saveState(STATE_FILE, await getState()));
-  s.writes = write.catch(() => {});
-  return write;
+export async function persist(): Promise<void> {
+  saveState(db(), await getState());
 }
 
 export const refreshStatus = (): RefreshStatus => ({ ...service().status, photos: service().photos });

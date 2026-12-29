@@ -10,7 +10,10 @@ const { writeTags, retagAndMove, stored } = vi.hoisted(() => ({
   stored: { title: "One", artist: "A", genre: "Rock", year: 1979, track: 1 } as Record<string, unknown>,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
-vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ loadAlbum: vi.fn() }) }));
+vi.mock("@/contexts/reverb-session-context", () => ({
+  useReverbSession: () => ({ loadAlbum: vi.fn(), pending: null }),
+  sameAlbum: () => false,
+}));
 vi.mock("@/components/library/album-hero", () => ({
   AlbumHero: (p: { onToggleEdit: () => void; onStartRename: () => void }) => (
     <><button onClick={p.onToggleEdit}>Edit</button><button onClick={p.onStartRename}>Rename artist</button></>

@@ -1,5 +1,6 @@
 "use client";
 
+import { musicBrainzArtistUrl } from "@/lib/links";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -118,7 +119,7 @@ export function ReviewDialog({ unmatched, overrides, onRestored, onMatchChanged 
                   <div className="min-w-0 flex-1">
                     <div className="text-sm truncate">{artist}</div>
                     <a
-                      href={`https://musicbrainz.org/artist/${mbid}`}
+                      href={musicBrainzArtistUrl(mbid)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-xs text-primary hover:underline"

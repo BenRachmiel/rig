@@ -38,7 +38,8 @@ function Bar({ song, lyrics, setLyrics }: { song: SongID3; lyrics: boolean; setL
   const engine = usePlayback();
   const { state, dispatch, end } = useReverbSession();
   const isMobile = useMediaQuery(PHONE_QUERY);
-  const { isPlaying } = engine;
+  // Not `isPlaying`: a track on its way can already be paused, with the old one still sounding
+  const { wantsPlay } = engine;
   const seekLine = useWaveform(song, engine.buffered);
   const [starred, toggleStar] = useFavorite(song, state.annotations, (songId, change) =>
     dispatch({ type: "ANNOTATE", songId, change }),
@@ -65,11 +66,11 @@ function Bar({ song, lyrics, setLyrics }: { song: SongID3; lyrics: boolean; setL
         <SkipBack className="size-4" />
       </button>
       <button
-        onClick={isPlaying ? engine.pause : engine.resume}
+        onClick={wantsPlay ? engine.pause : engine.resume}
         className={cn(BUTTON, "focus-visible:outline-2 focus-visible:outline-ring", loading && "animate-pulse")}
-        aria-label={isPlaying ? "Pause" : "Play"}
+        aria-label={wantsPlay ? "Pause" : "Play"}
       >
-        {isPlaying ? <Pause className="size-5 fill-current" /> : <Play className="size-5 ml-0.5 fill-current" />}
+        {wantsPlay ? <Pause className="size-5 fill-current" /> : <Play className="size-5 ml-0.5 fill-current" />}
       </button>
       <button onClick={engine.nextTrack} className={BUTTON} aria-label="Next track">
         <SkipForward className="size-4" />

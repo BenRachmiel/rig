@@ -28,7 +28,7 @@ function rank(id: string): number {
 }
 
 const readSyncsafe = (b: Buffer) => b.reduce((n, byte) => (n << 7) | (byte & 0x7f), 0);
-const syncsafe = (n: number) => Buffer.from([21, 14, 7, 0].map((s) => (n >> s) & 0x7f));
+export const syncsafe = (n: number) => Buffer.from([21, 14, 7, 0].map((s) => (n >> s) & 0x7f));
 
 /** Total length of the tag starting with this header, or 0 if there is none. */
 export function tagLength(header: Buffer): number {

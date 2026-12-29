@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { use } from "react";
+import { use, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -18,6 +18,18 @@ import { editTags, isValidEdit } from "@/lib/track-edits";
 import { AlbumHero } from "@/components/library/album-hero";
 import { AlbumBulkEditPanel } from "@/components/library/album-bulk-edit";
 import { TrackList } from "@/components/library/track-list";
+import { libraryHref } from "@/lib/album-path";
+import { About } from "@/components/library/about";
+import { AlbumNeighbours } from "@/components/library/album-neighbours";
+import { AlbumShelf } from "@/components/library/album-shelf";
+import { LoadFailed } from "@/components/library/load-failed";
+import { Credits } from "@/components/library/credits";
+import { useReverbSession } from "@/contexts/reverb-session-context";
+import { useLoaded } from "@/hooks/use-loaded";
+import { useArtistAlbums, useTracks } from "@/hooks/use-tracks";
+import { formatListenTime } from "@/lib/listening-format";
+import { mentionsOf } from "@/lib/mentions";
+import { loadPlays, playsByPlace, summarise } from "@/lib/my-plays";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryEntry, TagData } from "@/types/api";
@@ -51,6 +63,18 @@ export default function AlbumPage({
   const albumName = decodeURIComponent(album);
   const basePath = `${artistName}/${albumName}`;
 
+  // The artist's albums, for what is around this one. Extras: without them the album still shows
+  const artistAlbums = useArtistAlbums(artistName);
+  const others = artistAlbums.filter((a) => a.name !== albumName);
+  const songs = useTracks(useMemo(() => artistAlbums.filter((a) => a.name === albumName), [artistAlbums, albumName]));
+  const counts = useLoaded(loadPlays).data;
+  const session = useReverbSession();
+  const listened = counts && summarise(songs, counts);
+  const plays = playsByPlace(songs, counts);
+  const [renewed, setRenewed] = useState(0);
+  const onRenewed = useCallback(() => setRenewed((n) => n + 1), []);
+  const mentions = mentionsOf(others.flatMap((a) => a.indexed ?? []), songs, session);
+
   const [tracks, setTracks] = useState<TrackWithTags[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<Set<string>>(new Set());
@@ -72,8 +96,10 @@ export default function AlbumPage({
     changes: ReturnType<typeof artistChanges>;
   } | null>(null);
 
+  const [failed, setFailed] = useState(false);
   const loadTracks = useCallback(async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const { entries } = await libraryApi.browse(basePath);
       const files = entries.filter((e) => e.type === "file");
@@ -100,6 +126,7 @@ export default function AlbumPage({
         setInitialYear(firstTags.year != null ? String(firstTags.year) : "");
       }
     } catch (e) {
+      setFailed(true);
       reportError("Could not load the album")(e);
     } finally {
       setLoading(false);
@@ -243,9 +270,7 @@ export default function AlbumPage({
         return;
       }
       toast.success(`Moved album to "${trimmed}"`);
-      router.replace(
-        `/library/${encodeURIComponent(folder)}/${encodeURIComponent(albumName)}`
-      );
+      router.replace(libraryHref(folder, albumName));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to change artist");
       setChangingArtist(false);
@@ -253,8 +278,9 @@ export default function AlbumPage({
   };
 
   return (
-    // Cover beside the tracks on a wide screen; editing needs the whole width
-    <div className={`page flex flex-col gap-4 ${editing ? "" : "lg:flex-row lg:items-start lg:gap-10"}`}>
+    // The outer box lets the cover's wash span the window, which is wider than the page column
+    <div className="relative isolate">
+    <div className="page flex flex-col gap-8">
       <AlbumHero
         basePath={basePath}
         tracks={tracks}
@@ -269,8 +295,10 @@ export default function AlbumPage({
         initialYear={initialYear}
         onStartRename={startRename}
         canEdit={admin}
+        nav={!editing && <AlbumNeighbours albums={artistAlbums} current={albumName} />}
       />
 
+      <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-10">
       <div className="flex flex-1 min-w-0 flex-col gap-4">
 
       {renamingArtist && (
@@ -333,6 +361,8 @@ export default function AlbumPage({
             </div>
           ))}
         </div>
+      ) : failed && tracks.length === 0 ? (
+        <LoadFailed what="the tracks" onRetry={loadTracks} />
       ) : tracks.length === 0 ? (
         <div className="rounded-lg border p-8 text-center text-muted-foreground">
           No audio files found
@@ -344,12 +374,28 @@ export default function AlbumPage({
           albumName={albumName}
           editing={editing}
           saving={saving}
+          plays={plays}
           onUpdateField={updateField}
           onSaveTrack={saveTrack}
         />
       )}
 
+      {!editing && <About key={basePath} artist={artistName} album={albumName} mentions={mentions} onRenewed={onRenewed} />}
       </div>
+      {!editing && (
+        <aside className="flex flex-col gap-6 empty:hidden lg:w-72 lg:shrink-0">
+          {!!listened?.plays && (
+            <section className="flex gap-6 rounded-xl border p-5" aria-label="Your plays">
+              <p className="text-xs text-muted-foreground"><span className="block text-2xl font-bold text-foreground">{listened.plays}</span>track plays</p>
+              <p className="text-xs text-muted-foreground"><span className="block text-2xl font-bold text-foreground">{formatListenTime(listened.seconds)}</span>listened</p>
+            </section>
+          )}
+          <Credits key={basePath} artist={artistName} album={albumName} renewed={renewed} />
+        </aside>
+      )}
+      </div>
+
+      {!editing && others.length > 0 && <AlbumShelf title={`More by ${artistName}`} albums={others} />}
 
       <ConfirmDialog
         open={renamePlan !== null}
@@ -370,6 +416,7 @@ export default function AlbumPage({
         variant="destructive"
         onConfirm={discardAndExitEdit}
       />
+    </div>
     </div>
   );
 }

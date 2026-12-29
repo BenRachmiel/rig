@@ -1,5 +1,6 @@
 "use client";
 
+import { musicBrainzArtistUrl } from "@/lib/links";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -7,8 +8,6 @@ import { Input } from "@/components/ui/input";
 import { parseMbid } from "@/components/discover/helpers";
 import { discoverApi } from "@/lib/discover-api";
 import type { ArtistCandidate } from "@/lib/discover/artist-search";
-
-const mbUrl = (mbid: string) => `https://musicbrainz.org/artist/${mbid}`;
 
 /** Pick the MusicBrainz artist a library folder really is: search by name, or paste an ID or URL. */
 export function MatchPanel({ artist, onMatched }: { artist: string; onMatched: () => void }) {
@@ -58,7 +57,7 @@ export function MatchPanel({ artist, onMatched }: { artist: string; onMatched: (
                 </div>
                 <div className="text-muted-foreground truncate">
                   {[c.type, c.country, c.begin && `since ${c.begin}`].filter(Boolean).join(" · ")}{" "}
-                  <a href={mbUrl(c.mbid)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
+                  <a href={musicBrainzArtistUrl(c.mbid)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
                     MusicBrainz
                   </a>
                 </div>

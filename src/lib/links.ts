@@ -10,4 +10,6 @@ export const rymSearchUrl = (artist: string, album?: string) =>
 export const bandcampSearchUrl = (artist: string, album?: string) =>
   `https://bandcamp.com/search?q=${enc(query(artist, album))}`;
 
+export const musicBrainzArtistUrl = (mbid: string) => `https://musicbrainz.org/artist/${enc(mbid)}`;
+
 export const musicBrainzReleaseGroupUrl = (mbid: string) => `https://musicbrainz.org/release-group/${enc(mbid)}`;

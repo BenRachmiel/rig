@@ -49,7 +49,7 @@ describe("searchArtists", () => {
     reply({}, 504);
     reply({ artists: [{ id: "m1", name: "Anri" }] });
     const pending = searchArtists("Anri");
-    await vi.advanceTimersByTimeAsync(1000 + 2000);
+    await vi.runAllTimersAsync();
     expect((await pending).map((c) => c.mbid)).toEqual(["m1"]);
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
@@ -60,7 +60,7 @@ describe("searchArtists", () => {
     reply({}, 503);
     reply({}, 503);
     const outcome = expect(searchArtists("Anri")).rejects.toThrow("MusicBrainz returned 503");
-    await vi.advanceTimersByTimeAsync(1000 + 2000);
+    await vi.runAllTimersAsync();
     await outcome;
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });

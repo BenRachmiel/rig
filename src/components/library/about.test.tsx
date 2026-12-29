@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { About } from "./about";
+
+const article = { title: "Band", url: "https://en.wikipedia.org/wiki/Band", text: "A band." };
+const answer = { about: { article, links: [{ label: "MusicBrainz", url: "https://musicbrainz.org/artist/1" }] }, at: 0, due: 0 };
+const asked: string[] = [];
+let replies: Response[];
+let root: Root;
+const text = () => document.body.textContent!;
+const press = (name: string) =>
+  act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === name)!.click());
+const render = () => act(async () => root.render(<About artist="Band" />));
+
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.stubGlobal("fetch", async (url: string) => (asked.push(url), replies.shift()!));
+  asked.length = 0;
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+});
+afterEach(() => {
+  act(() => root.unmount());
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe("About", () => {
+  it("shows the article and links, and says when it updates", async () => {
+    replies = [Response.json({ ...answer, due: Date.now() + 3 * 24 * 60 * 60 * 1000 - 1000 })];
+    await render();
+    expect(text()).toContain("A band.");
+    expect(document.querySelector('a[href="https://musicbrainz.org/artist/1"]')).not.toBeNull();
+    expect(document.querySelector("button[title]")!.getAttribute("title")).toBe("Updates in 3 days");
+  });
+
+  it("plays what the text names", async () => {
+    replies = [Response.json({ ...answer, about: { ...answer.about, article: { ...article, text: 'It opens with "Airbag".' } } })];
+    const play = vi.fn();
+    await act(async () => root.render(<About artist="Band" mentions={[{ name: "Airbag", kind: "track", play }]} />));
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Play Airbag"]')!.click());
+    expect(play).toHaveBeenCalled();
+  });
+
+  it("is only the ways elsewhere when there is no article", async () => {
+    replies = [Response.json({ ...answer, about: { article: null, links: answer.about.links } })];
+    await render();
+    expect(document.querySelector("h2")).toBeNull();
+    expect(text()).toBe("MusicBrainzUpdate");
+  });
+
+  it("updates on request", async () => {
+    replies = [Response.json(answer), Response.json({ ...answer, failed: true })];
+    await render();
+    await press("Update");
+    expect(asked[1]).toContain("refresh=1");
+    expect(text()).toContain("Update failed");
+    expect(text()).toContain("A band.");
+  });
+
+  it("offers a retry when nothing could be fetched", async () => {
+    replies = [Response.json({ error: "busy" }, { status: 502 }), Response.json({ ...answer, about: null })];
+    await render();
+    await press("Retry");
+    expect(text()).toBe("Update");
+  });
+});

@@ -676,7 +676,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   }, [getInactive, knownGain]);
 
   const playAlbumTrack = useCallback(
-    async (index: number) => {
+    async (index: number, paused = false) => {
       if (modeRef.current !== "album") return;
       if (index >= albumSongsRef.current.length) {
         // "Next" on the last track gets here with it still playing
@@ -702,7 +702,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
       const song = albumSongsRef.current[index];
       setNowPlaying({ kind: "track", song });
-      requestPause(false);
+      requestPause(paused);
       clearPositionState();
       const prebuffered = prebufferRef.current;
       prebufferRef.current = null;
@@ -783,7 +783,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   useEffect(() => { playTrackRef.current = playAlbumTrack; }, [playAlbumTrack]);
 
   const playAlbum = useCallback(
-    async (songs: SongID3[], startIndex: number) => {
+    async (songs: SongID3[], startIndex: number, paused = false) => {
       ensureAudioContext();
       if (audioCtxRef.current?.state === "suspended") {
         await audioCtxRef.current.resume();
@@ -800,7 +800,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       albumSongsRef.current = songs;
       resetGains();
 
-      await playAlbumTrack(startIndex);
+      await playAlbumTrack(startIndex, paused);
     },
     [ensureAudioContext, getInactive, resetGains, playAlbumTrack],
   );
@@ -876,7 +876,10 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     else await playAlbumTrack(Math.max(0, albumIndexRef.current - 1));
   }, [getActive, playAlbumTrack, seek]);
 
-  useMediaSession(nowPlaying, isPlaying || ((isBuffering || isNormalizing) && !pauseRequested), {
+  /** Sounding, or about to: what a play button should answer to. */
+  const wantsPlay = isPlaying || ((isBuffering || isNormalizing) && !pauseRequested);
+
+  useMediaSession(nowPlaying, wantsPlay, {
     play: resume,
     pause,
     next: () => {
@@ -900,6 +903,8 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     resume,
     stop,
     isPlaying,
+    wantsPlay,
+    pauseRequested,
     isBuffering,
     isNormalizing,
     isStalled,

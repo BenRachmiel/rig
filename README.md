@@ -37,7 +37,19 @@ Downloading a track ahead to draw its waveform works in Chromium-based browsers 
 
 ![The library as a grid of album covers](docs/images/library.webp)
 
-Browse by date added, name or artist, and edit tags, covers and folders in place. **Maintenance** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album. The count beside its button leaves out lyrics.
+An artist's page has their albums in a row that plays from the cover, your own history with them, what Wikipedia says, who they are connected to and which releases you don't have.
+
+![An artist page: the albums in a row, a year of plays and the most played songs, and a biography whose album names play when tapped](docs/images/artist.webp)
+
+An album's page shows what you play on it, its credits from MusicBrainz and more by the same artist.
+
+![An album page: the track list with a bar for how often each is played, play totals, credits and the story of the album](docs/images/album.webp)
+
+<p align="center">
+  <img src="docs/images/artist-mobile.webp" width="280" alt="An artist page on a phone">
+</p>
+
+Browse by date added, name or artist, open an artist's albums in place and play them from the cover, search by lyrics, genre and year, and edit tags, covers and folders in place. **Maintenance** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album. The count beside its button leaves out lyrics.
 
 Lyrics come from [LRCLIB](https://lrclib.net). You read what was found and untick what you don't want before anything is written. A track known to have no words is marked `[Instrumental]`, so it stops counting as a gap.
 
@@ -137,7 +149,7 @@ Rig has no sign-in of its own, so never expose it without a proxy in front. If y
 | `PREAMP_ADMIN_URL` | `http://localhost:4534` | Preamp admin API |
 | `PREAMP_URL` | `http://localhost:4533` | Preamp Subsonic API |
 | `MUSIC_DIR` | `/music` | Path to music library, writable |
-| `DATA_DIR` | `/data` | Writable state for recommendations and artist photos (`discover.json`) |
+| `DATA_DIR` | `/data` | rig's database (`rig.db`): recommendations, artist matches and photos, About text, and the index of tags and lyrics that search uses. A `discover.json` from an older version is imported once |
 | `LISTENBRAINZ_TOKEN` | unset | ListenBrainz user token; required to refresh recommendations |
 | `INGEST_DIR` | `_slskd` | Folder in `MUSIC_DIR` where rips wait to be imported |
 | `LLM_URL` | unset | OpenAI-compatible API, including `/v1`, that plans imports |
@@ -154,6 +166,7 @@ These come from the server. The one exception is Cover Art Archive: the browser 
 | LRCLIB | Lyrics |
 | ListenBrainz | Recommendations |
 | Wikidata, Wikimedia Commons | Artist photos |
+| MusicBrainz, Wikidata, Wikipedia | The text about an artist or album, when its page is opened: the folder names are sent, and the answer is kept in `DATA_DIR`, renewed after 30 days or with **Update now** |
 | `LLM_URL`, if set | Imports: the inbox's folder names, file names and tags, plus your chat messages |
 
 Every request except those to `LLM_URL` sends
