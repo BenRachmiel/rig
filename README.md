@@ -37,6 +37,18 @@ Downloading a track ahead to draw its waveform works in Chromium-based browsers 
 
 ![The library as a grid of album covers](docs/images/library.webp)
 
+An artist's page has their albums in a row that plays from the cover, your own history with them, what Wikipedia says, who they are connected to and which releases you don't have.
+
+![An artist page: the albums in a row, a year of plays and the most played songs, and a biography whose album names play when tapped](docs/images/artist.webp)
+
+An album's page shows what you play on it, its credits from MusicBrainz and more by the same artist.
+
+![An album page: the track list with a bar for how often each is played, play totals, credits and the story of the album](docs/images/album.webp)
+
+<p align="center">
+  <img src="docs/images/artist-mobile.webp" width="280" alt="An artist page on a phone">
+</p>
+
 Browse by date added, name or artist, open an artist's albums in place and play them from the cover, search by lyrics, genre and year, and edit tags, covers and folders in place. **Maintenance** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album. The count beside its button leaves out lyrics.
 
 Lyrics come from [LRCLIB](https://lrclib.net). You read what was found and untick what you don't want before anything is written. A track known to have no words is marked `[Instrumental]`, so it stops counting as a gap.
