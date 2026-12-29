@@ -17,7 +17,7 @@ function fakeSong(overrides: Partial<SongID3> = {}): SongID3 {
     albumId: "a1",
     artistId: "ar1",
     track: 1,
-    disc: 1,
+    discNumber: 1,
     year: 2020,
     genre: "Rock",
     duration: 240,

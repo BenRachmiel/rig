@@ -37,6 +37,10 @@ export function lastMonths(now: Date, count = HISTORY_MONTHS): Month[] {
 export const placeOf = (disc: number | null | undefined, track: number | null | undefined, title: string) =>
   `${disc || 1}/${track || 0}/${title}`;
 
+/** Plays of an album's songs, by `placeOf`. */
+export const playsByPlace = (tracks: Track[], counts?: PlayCounts) =>
+  new Map(tracks.map(({ song }) => [placeOf(song.discNumber, song.track, song.title), counts?.get(song.id) ?? 0]));
+
 export const loadPlays = () => loadPlayCounts("", "");
 
 export const loadMonthlyPlays = () =>

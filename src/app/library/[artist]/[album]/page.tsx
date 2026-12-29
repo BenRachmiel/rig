@@ -29,7 +29,7 @@ import { useLoaded } from "@/hooks/use-loaded";
 import { useArtistAlbums, useTracks } from "@/hooks/use-tracks";
 import { formatListenTime } from "@/lib/listening-format";
 import { mentionsOf } from "@/lib/mentions";
-import { loadPlays, placeOf, summarise } from "@/lib/my-plays";
+import { loadPlays, playsByPlace, summarise } from "@/lib/my-plays";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { LibraryEntry, TagData } from "@/types/api";
@@ -70,7 +70,7 @@ export default function AlbumPage({
   const counts = useLoaded(loadPlays).data;
   const session = useReverbSession();
   const listened = counts && summarise(songs, counts);
-  const plays = new Map(songs.map((t) => [placeOf(t.song.disc, t.song.track, t.song.title), counts?.get(t.song.id) ?? 0]));
+  const plays = playsByPlace(songs, counts);
   const [renewed, setRenewed] = useState(0);
   const onRenewed = useCallback(() => setRenewed((n) => n + 1), []);
   const mentions = mentionsOf(others.flatMap((a) => a.indexed ?? []), songs, session);

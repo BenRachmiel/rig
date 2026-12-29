@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AlbumSummary, SongID3 } from "@/types/api";
-import { lastMonths, summarise, type Track } from "./my-plays";
+import { lastMonths, placeOf, playsByPlace, summarise, type Track } from "./my-plays";
 
 const track = (id: string, duration = 60): Track => ({ song: { id, duration } as SongID3, album: {} as AlbumSummary, index: 0 });
 
@@ -12,6 +12,16 @@ describe("lastMonths", () => {
       { key: "2028-02", from: "2028-02-01", to: "2028-02-29" },
       { key: "2028-03", from: "2028-03-01", to: "2028-03-31" },
     ]);
+  });
+});
+
+describe("playsByPlace", () => {
+  it("keeps the discs of an album apart, by preamp's name for them", () => {
+    const song = (id: string, discNumber: number) =>
+      ({ song: { id, discNumber, track: 1, title: "Intro" } as SongID3, album: {} as AlbumSummary, index: 0 });
+    const plays = playsByPlace([song("a", 1), song("b", 2)], new Map([["a", 5], ["b", 2]]));
+    expect(plays.get(placeOf(1, 1, "Intro"))).toBe(5);
+    expect(plays.get(placeOf(2, 1, "Intro"))).toBe(2);
   });
 });
 
