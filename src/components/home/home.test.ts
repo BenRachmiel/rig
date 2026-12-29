@@ -80,6 +80,7 @@ describe("WeekLine", () => {
   const week = (...days: number[]) => {
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
     const plays = days.reduce((sum, n) => sum + n, 0);
     vi.spyOn(listeningApi, "get").mockResolvedValue({
       bucket: "day",
@@ -112,6 +113,16 @@ describe("WeekLine", () => {
   it("does not compare days when there is one", async () => {
     week(0, 1);
     expect((await render(WeekLine)).container.textContent).toBe("Stats this week2h · 1 play · most played: Ferrous · top song: Rust→");
+  });
+
+  it("keeps its place while loading, and gives it up when that fails", async () => {
+    let fail: (reason: Error) => void = () => {};
+    vi.spyOn(listeningApi, "get").mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { container } = await render(WeekLine);
+    expect(container.textContent!.trim()).toBe("Stats this week");
+    await act(async () => fail(new Error("down")));
+    expect(container.innerHTML).toBe("");
   });
 
   it("is absent without plays", async () => {

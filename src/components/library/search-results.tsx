@@ -13,7 +13,7 @@ import type { SearchResult } from "@/lib/library-api";
 /** What the library has for a query, which is not empty. */
 export function SearchResults({ query }: { query: string }) {
   const [results, setResults] = useState<SearchResult | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [searching, setSearching] = useState(true);
 
   useEffect(() => {
     let current = true;

@@ -83,7 +83,7 @@ export function Sidebar() {
           {active(href) && (
             <motion.span
               layoutId="nav-pill"
-              className="absolute inset-0 rounded-md bg-accent"
+              className="pointer-events-none absolute inset-0 rounded-md bg-accent"
               transition={{ type: "spring", stiffness: 500, damping: 38 }}
             />
           )}

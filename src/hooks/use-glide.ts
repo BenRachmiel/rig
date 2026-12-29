@@ -4,12 +4,16 @@ import { animate } from "motion/react";
 const PX_PER_S = 30;
 /** At either end, and after being let go. */
 const WAIT_MS = 2500;
-const HOLD = ["mouseenter", "focusin", "touchstart"];
-const LET_GO = ["mouseleave", "focusout", "touchend", "touchcancel"];
+/** What it stands still for: the events that begin it and end it. A finger that scrolls leaves as a pointer, not as a touch. */
+const HOLDS = [
+  ["pointerenter", "pointerleave"],
+  ["focusin", "focusout"],
+  ["touchstart", "touchend", "touchcancel"],
+];
 
 /**
  * Scrolls a line that is wider than its box slowly to its end and back, for as long as nobody points
- * at it, touches it or has it focused. It can be scrolled by hand too, and goes on from there. Still when
+ * at it, touches it or has it focused, and it is on screen. It can be scrolled by hand too, and goes on from there. Still when
  * the system asks for less motion.
  */
 export function useGlide<T extends HTMLElement>() {
@@ -20,12 +24,14 @@ export function useGlide<T extends HTMLElement>() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let glide: ReturnType<typeof animate> | undefined;
     let forth = true;
+    const holds = new Set<string>();
     const stop = () => {
       clearTimeout(timer);
       glide?.stop();
     };
     const go = () => {
       stop();
+      if (holds.size) return;
       const end = el.scrollWidth - el.clientWidth;
       if (end <= 0) return;
       timer = setTimeout(() => {
@@ -46,13 +52,27 @@ export function useGlide<T extends HTMLElement>() {
     size.observe(el);
     // What is in it can grow too
     if (el.firstElementChild) size.observe(el.firstElementChild);
-    HOLD.forEach((type) => el.addEventListener(type, stop, { passive: true }));
-    LET_GO.forEach((type) => el.addEventListener(type, go, { passive: true }));
+    const hold = (why: string) => {
+      holds.add(why);
+      stop();
+    };
+    const release = (why: string) => {
+      holds.delete(why);
+      go();
+    };
+    const sight = new IntersectionObserver(([entry]) => (entry.isIntersecting ? release : hold)("unseen"));
+    sight.observe(el);
+    const listeners = new AbortController();
+    const options = { passive: true, signal: listeners.signal };
+    for (const [begin, ...ends] of HOLDS) {
+      el.addEventListener(begin, () => hold(begin), options);
+      for (const end of ends) el.addEventListener(end, () => release(begin), options);
+    }
     return () => {
       stop();
       size.disconnect();
-      HOLD.forEach((type) => el.removeEventListener(type, stop));
-      LET_GO.forEach((type) => el.removeEventListener(type, go));
+      sight.disconnect();
+      listeners.abort();
     };
   }, []);
   return ref;

@@ -15,6 +15,8 @@ vi.mock("motion/react", () => ({
 
 const Line = () => <div ref={useGlide<HTMLDivElement>()} />;
 let root: Root;
+let see: (isIntersecting: boolean) => void;
+let resize: () => void;
 const box = () => document.querySelector<HTMLElement>("div > div")!;
 
 async function render({ width = 500, reduced = false } = {}) {
@@ -29,8 +31,13 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class {
-    constructor(private changed: () => void) {}
+    constructor(private changed: () => void) { resize = changed; }
     observe() { this.changed(); }
+    disconnect() {}
+  });
+  vi.stubGlobal("IntersectionObserver", class {
+    constructor(changed: (entries: { isIntersecting: boolean }[]) => void) { see = (isIntersecting) => changed([{ isIntersecting }]); }
+    observe() {}
     disconnect() {}
   });
   glides.length = 0;
@@ -55,14 +62,39 @@ it("goes to the end and back", async () => {
 
 it("waits while pointed at, and goes on from where it was scrolled to", async () => {
   await render();
-  box().dispatchEvent(new Event("mouseenter"));
+  box().dispatchEvent(new Event("pointerenter"));
   expect(glides[0].stop).toHaveBeenCalled();
   vi.advanceTimersByTime(60_000);
   expect(glides).toHaveLength(1);
   box().scrollLeft = 120;
-  box().dispatchEvent(new Event("mouseleave"));
+  box().dispatchEvent(new Event("pointerleave"));
   vi.advanceTimersByTime(3000);
   expect(glides[1]).toMatchObject({ from: 120, to: 200 });
+});
+
+it("waits until nothing holds it any more, whatever else happens", async () => {
+  await render();
+  box().dispatchEvent(new Event("focusin"));
+  box().dispatchEvent(new Event("pointerenter"));
+  box().dispatchEvent(new Event("pointerleave"));
+  resize();
+  vi.advanceTimersByTime(60_000);
+  expect(glides).toHaveLength(1);
+  box().dispatchEvent(new Event("focusout"));
+  vi.advanceTimersByTime(3000);
+  expect(glides).toHaveLength(2);
+});
+
+it("rests while off screen", async () => {
+  await render();
+  see(false);
+  expect(glides[0].stop).toHaveBeenCalled();
+  resize();
+  vi.advanceTimersByTime(60_000);
+  expect(glides).toHaveLength(1);
+  see(true);
+  vi.advanceTimersByTime(3000);
+  expect(glides).toHaveLength(2);
 });
 
 it.each([["everything fits", { width: 300 }], ["less motion is asked for", { reduced: true }]])("stays still when %s", async (_, options) => {

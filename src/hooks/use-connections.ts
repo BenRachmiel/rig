@@ -3,10 +3,7 @@ import { toast } from "sonner";
 import { useLoaded } from "@/hooks/use-loaded";
 import type { Release } from "@/lib/about/connections";
 import { readJson } from "@/lib/read-json";
-import { similarTo } from "@/lib/try-out";
-
-/** Another artist, with their folder when the library has them. */
-export type Located = { mbid: string; name: string; why?: string; folder?: string };
+import { similarTo, type Located } from "@/lib/similar";
 
 export function useSimilar(artist: string) {
   const load = useCallback(() => similarTo(artist), [artist]);

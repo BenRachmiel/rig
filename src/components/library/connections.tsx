@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ArtistPhoto } from "@/components/library/artist-photo";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
-import type { Located } from "@/hooks/use-connections";
+import type { Located } from "@/lib/similar";
 import { useArtistAlbums } from "@/hooks/use-tracks";
 import { libraryHref } from "@/lib/album-path";
 import { musicBrainzArtistUrl } from "@/lib/links";

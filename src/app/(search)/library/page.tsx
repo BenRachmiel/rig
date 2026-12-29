@@ -22,7 +22,8 @@ const VIEWS: { value: LibraryView; label: string }[] = [
 export default function LibraryPage() {
   const view = useLibraryStore((s) => s.view);
   const setView = useLibraryStore((s) => s.setView);
-  const [artistFilter, setArtistFilter] = useState("");
+  const artistFilter = useLibraryStore((s) => s.artistFilter);
+  const setArtistFilter = useLibraryStore((s) => s.setArtistFilter);
 
   return (
     <>

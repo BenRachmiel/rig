@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { useLibraryStore } from "@/stores/library-store";
 import SearchLayout from "./layout";
 
@@ -14,6 +15,7 @@ vi.mock("@/components/library/library-header", () => ({ LibraryHeader: () => <h1
 vi.mock("@/components/library/search-results", () => ({ SearchResults: ({ query }: { query: string }) => <p>found for {query}</p> }));
 
 let root: Root;
+let grow: () => void;
 const main = document.createElement("main");
 const go = (path: string) => {
   at.path = path;
@@ -29,6 +31,11 @@ const type = (text: string) =>
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(changed: () => void) { grow = changed; }
+    observe() {}
+    disconnect() {}
+  });
   vi.clearAllMocks();
   useLibraryStore.setState({ query: "", scrollTop: 0 });
   root = createRoot(document.body.appendChild(main));
@@ -69,6 +76,39 @@ it("shows the library again when the search is cleared, without leaving it", asy
   await act(async () => document.querySelector<HTMLElement>('[aria-label="Clear search"]')!.click());
   expect(main.textContent).toContain("page of /library");
   expect(push).not.toHaveBeenCalled();
+});
+
+it("searches for what was typed before the page was ready", async () => {
+  at.path = "/";
+  act(() => root.unmount());
+  main.innerHTML = renderToString(<SearchLayout><p>page of /</p></SearchLayout>);
+  field().value = "ves";
+  await act(async () => {
+    root = hydrateRoot(main, <SearchLayout><p>page of /</p></SearchLayout>);
+  });
+  expect(push).toHaveBeenCalledExactlyOnceWith("/library");
+  expect(useLibraryStore.getState().query).toBe("ves");
+});
+
+it("goes back to where the library was once it has loaded, unless scrolled since", async () => {
+  let height = 0;
+  let top = 0;
+  Object.defineProperty(main, "scrollTop", { configurable: true, get: () => top, set: (v: number) => { top = Math.min(v, height); } });
+  useLibraryStore.setState({ scrollTop: 700 });
+  await go("/library");
+  main.dispatchEvent(new Event("scroll"));
+  expect(useLibraryStore.getState().scrollTop).toBe(700);
+  height = 2000;
+  grow();
+  expect(top).toBe(700);
+  await go("/");
+  height = 0;
+  await go("/library");
+  main.dispatchEvent(new Event("wheel"));
+  height = 2000;
+  grow();
+  expect(top).toBe(0);
+  Reflect.deleteProperty(main, "scrollTop");
 });
 
 it("puts the library back to where it was scrolled", async () => {

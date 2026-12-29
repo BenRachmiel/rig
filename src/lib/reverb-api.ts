@@ -5,6 +5,9 @@ import { byName } from "@/lib/folder-name";
 import { readJson } from "@/lib/read-json";
 import { trackRequest } from "@/stores/net-store";
 
+/** The most albums getAlbumList2 gives at once. */
+export const ALBUM_PAGE = 500;
+
 const API = "/api/reverb";
 
 const json = async <T>(path: string): Promise<T> => readJson<T>(await trackRequest(fetch(`${API}${path}`)));
@@ -126,14 +129,17 @@ export const reverbApi = {
   /** Artist name, and the folder named after it -> the id of their photo. */
   artistPhotos: async (): Promise<Map<string, string>> => photosByName(await reverbApi.getArtists()),
 
+  getArtist: async (id: string): Promise<ArtistSummary & { album?: AlbumSummary[] }> => {
+    const data = await json<SubsonicResponse<{ artist: ArtistSummary & { album?: AlbumSummary[] } }>>(
+      `/getArtist?id=${encodeURIComponent(id)}`,
+    );
+    return data["subsonic-response"].artist;
+  },
+
   /** An artist and their albums, by name or folder name; null when preamp has no such artist. */
   findArtist: async (name: string): Promise<(ArtistSummary & { album?: AlbumSummary[] }) | null> => {
     const found = byName(await reverbApi.getArtists(), name);
-    if (!found) return null;
-    const data = await json<SubsonicResponse<{ artist: ArtistSummary & { album?: AlbumSummary[] } }>>(
-      `/getArtist?id=${encodeURIComponent(found.id)}`,
-    );
-    return data["subsonic-response"].artist;
+    return found ? reverbApi.getArtist(found.id) : null;
   },
 
   findAlbum: async (artist: string, album: string): Promise<AlbumWithSongsID3 | null> => {

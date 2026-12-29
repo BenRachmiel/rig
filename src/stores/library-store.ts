@@ -1,9 +1,8 @@
 import { create } from "zustand";
-import { reverbApi } from "@/lib/reverb-api";
+import { ALBUM_PAGE, reverbApi } from "@/lib/reverb-api";
 import type { AlbumSummary } from "@/types/api";
 
 export const PAGE_SIZE = 60;
-const MAX_PAGE_SIZE = 500; // preamp's cap
 
 export type AlbumSort = "newest" | "alphabeticalByArtist";
 export type LibraryView = AlbumSort | "artists" | "playlists";
@@ -21,10 +20,12 @@ export const EMPTY_LIST: AlbumList = { albums: [], done: false, loading: false, 
 interface LibraryStore {
   view: LibraryView;
   query: string;
+  artistFilter: string;
   scrollTop: number;
   lists: Partial<Record<AlbumSort, AlbumList>>;
   setView: (view: LibraryView) => void;
   setQuery: (query: string) => void;
+  setArtistFilter: (artistFilter: string) => void;
   setScrollTop: (scrollTop: number) => void;
   loadMore: (sort: AlbumSort) => Promise<void>;
   /** Reload what is already shown, so edits and scans appear without losing your place. */
@@ -53,15 +54,17 @@ export const useLibraryStore = create<LibraryStore>((set, get) => {
   return {
     view: "newest",
     query: "",
+    artistFilter: "",
     scrollTop: 0,
     lists: {},
     setView: (view) => set({ view }),
     setQuery: (query) => set({ query }),
+    setArtistFilter: (artistFilter) => set({ artistFilter }),
     setScrollTop: (scrollTop) => set({ scrollTop }),
     loadMore: (sort) => load(sort, PAGE_SIZE, get().lists[sort]?.albums.length ?? 0),
     refresh: (sort) => {
       const shown = get().lists[sort]?.albums.length ?? 0;
-      return load(sort, Math.min(Math.max(shown, PAGE_SIZE), MAX_PAGE_SIZE), 0);
+      return load(sort, Math.min(Math.max(shown, PAGE_SIZE), ALBUM_PAGE), 0);
     },
   };
 });
