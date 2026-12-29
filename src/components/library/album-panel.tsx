@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Pause, Play, SkipForward, X } from "lucide-react";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
 import { LoadFailed } from "@/components/library/load-failed";
-import { SongMenu } from "@/components/library/song-menu";
+import { SongContextMenu, SongMenu } from "@/components/library/song-menu";
 import { RowMark } from "@/components/library/row-mark";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -161,24 +161,27 @@ function AlbumTracks({ album, counts, onClose, Title }: PanelProps & { Title: Re
         <ol className="border-t md:columns-2 md:gap-6">
           {songs.map((song, index) => {
             const current = playing?.id === song.id;
+            const menu = { songs: async () => [song], title: song.title, play: () => loadAlbum(indexed.artist, indexed.name, index, false) };
             return (
-              <li key={song.id} className="flex items-center border-b break-inside-avoid">
-                <button
-                  onClick={() => play(index)}
-                  aria-current={current}
-                  className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent aria-[current=true]:bg-accent"
-                >
-                  <span className="w-6 shrink-0 font-mono text-muted-foreground">
-                    <RowMark current={current} pending={sameAlbum(pending, indexed) && pending?.startIndex === index}>
-                      {song.track || index + 1}
-                    </RowMark>
-                  </span>
-                  <span className="flex-1 min-w-0 break-words">{song.title}</span>
-                  {most > 0 && <PlayBar plays={counts?.get(song.id) ?? 0} max={most} />}
-                  <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{formatTime(song.duration)}</span>
-                </button>
-                <SongMenu songs={async () => [song]} title={song.title} />
-              </li>
+              <SongContextMenu key={song.id} {...menu}>
+                <li className="flex items-center border-b break-inside-avoid">
+                  <button
+                    onClick={() => play(index)}
+                    aria-current={current}
+                    className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent aria-[current=true]:bg-accent"
+                  >
+                    <span className="w-6 shrink-0 font-mono text-muted-foreground">
+                      <RowMark current={current} pending={sameAlbum(pending, indexed) && pending?.startIndex === index}>
+                        {song.track || index + 1}
+                      </RowMark>
+                    </span>
+                    <span className="flex-1 min-w-0 break-words">{song.title}</span>
+                    {most > 0 && <PlayBar plays={counts?.get(song.id) ?? 0} max={most} />}
+                    <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{formatTime(song.duration)}</span>
+                  </button>
+                  <SongMenu {...menu} />
+                </li>
+              </SongContextMenu>
             );
           })}
         </ol>

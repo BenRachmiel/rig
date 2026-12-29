@@ -6,7 +6,7 @@ import type { QueueItem } from "@/app/reverb/reducer";
 import type { SongID3 } from "@/types/api";
 import { SongList } from "./song-list";
 
-vi.mock("@/components/library/song-menu", () => ({ SongMenu: () => null }));
+vi.mock("@/components/library/song-menu", () => ({ SongMenu: () => null, SongContextMenu: ({ children }: { children: React.ReactNode }) => children }));
 
 const start = ["One", "Two", "Three"].map((title, key) => ({ key, song: { id: title, title, artist: "A", duration: 60 } as SongID3 }));
 let container: HTMLElement;

@@ -11,6 +11,7 @@ import { useFavorite } from "@/hooks/use-favorite";
 import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useWaveform } from "@/hooks/use-waveform";
 import { SeekBar } from "@/components/reverb/seek-bar";
+import { SongContextMenu } from "@/components/library/song-menu";
 import { SongList } from "@/components/playback/song-list";
 import { RepeatButton, ShuffleButton } from "@/components/reverb/queue-modes";
 import { SyncedLyrics } from "@/components/reverb/synced-lyrics";
@@ -67,28 +68,30 @@ function Bar({ song, panel, setPanel }: { song: SongID3; panel: Panel | null; se
   const loading = engine.isBuffering || engine.isStalled;
 
   const art = (
-    <div className={cn("flex items-center gap-3 min-w-0", isMobile ? "flex-1" : "w-44 lg:w-64 shrink-0")}>
-      <Link href="/reverb" aria-label="Open full player" title="Open full player" className="relative size-11 min-[861px]:size-14 rounded-md shrink-0 overflow-hidden bg-muted">
-        <CoverPlaceholder />
-        {song.coverArt && <FadeImage key={song.coverArt} src={reverbApi.coverArtUrl(song.coverArt, ART_PX)} alt="" />}
-      </Link>
-      {isMobile ? (
-        // Two rows as tall as a thumb needs, so the album is left to the title
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Link href={links.album} className="truncate pt-2 pb-0.5 text-sm">{song.title}</Link>
-          <Link href={links.artist} className="truncate pt-0.5 pb-2 text-xs text-muted-foreground">{song.artist}</Link>
-        </div>
-      ) : (
-        <div className="min-w-0">
-          <p className="text-sm truncate"><Link href={links.album} className={NAME_LINK}>{song.title}</Link></p>
-          <p className="text-xs text-muted-foreground truncate">
-            <Link href={links.artist} className={NAME_LINK}>{song.artist}</Link>
-            {" · "}
-            <Link href={links.album} className={NAME_LINK}>{song.album}</Link>
-          </p>
-        </div>
-      )}
-    </div>
+    <SongContextMenu songs={async () => [song]} title={song.title} play={engine.resume}>
+      <div className={cn("flex items-center gap-3 min-w-0", isMobile ? "flex-1" : "w-44 lg:w-64 shrink-0")}>
+        <Link href="/reverb" aria-label="Open full player" title="Open full player" className="relative size-11 min-[861px]:size-14 rounded-md shrink-0 overflow-hidden bg-muted">
+          <CoverPlaceholder />
+          {song.coverArt && <FadeImage key={song.coverArt} src={reverbApi.coverArtUrl(song.coverArt, ART_PX)} alt="" />}
+        </Link>
+        {isMobile ? (
+          // Two rows as tall as a thumb needs, so the album is left to the title
+          <div className="flex min-w-0 flex-1 flex-col">
+            <Link href={links.album} className="truncate pt-2 pb-0.5 text-sm">{song.title}</Link>
+            <Link href={links.artist} className="truncate pt-0.5 pb-2 text-xs text-muted-foreground">{song.artist}</Link>
+          </div>
+        ) : (
+          <div className="min-w-0">
+            <p className="text-sm truncate"><Link href={links.album} className={NAME_LINK}>{song.title}</Link></p>
+            <p className="text-xs text-muted-foreground truncate">
+              <Link href={links.artist} className={NAME_LINK}>{song.artist}</Link>
+              {" · "}
+              <Link href={links.album} className={NAME_LINK}>{song.album}</Link>
+            </p>
+          </div>
+        )}
+      </div>
+    </SongContextMenu>
   );
 
   const transport = (

@@ -6,6 +6,7 @@ import { ChevronsLeft, ChevronsRight, Heart, ChevronUp, ChevronDown, AudioLines,
 import { useSwipeable } from "react-swipeable";
 import { ReverbStage } from "./stage";
 import { SeekBar } from "./seek-bar";
+import { SongContextMenu } from "@/components/library/song-menu";
 import { SongList } from "@/components/playback/song-list";
 import { RepeatButton, ShuffleButton } from "./queue-modes";
 import { Transport } from "./transport";
@@ -15,9 +16,8 @@ import { StarRating } from "./star-rating";
 import { songLinks } from "@/lib/album-path";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { isPageShortcut } from "@/lib/shortcut";
-import { reverbApi } from "@/lib/reverb-api";
-import { reportError } from "@/lib/report-error";
 import { useFavorite } from "@/hooks/use-favorite";
+import { useRating } from "@/hooks/use-rating";
 import { useWaveform } from "@/hooks/use-waveform";
 import type { Annotation, QueueItem } from "@/app/reverb/reducer";
 import { LYRICS_VIEWS, useSettingsStore } from "@/stores/settings-store";
@@ -120,21 +120,10 @@ export function AlbumUI({
   const current = queue[currentTrackIndex];
   const currentSong = current?.song;
   const links = currentSong && songLinks(currentSong);
-  const songId = currentSong?.id;
-  const annotation = songId ? annotations[songId] : undefined;
   const [isStarred, handleToggleStar] = useFavorite(currentSong, annotations, onAnnotate);
   const seekLine = useWaveform(currentSong, buffered);
-  const currentRating = annotation?.rating ?? currentSong?.userRating ?? 0;
-
-  // Shown at once and taken back if it fails, like the favorite
-  const handleSetRating = (rating: number) => {
-    if (!songId) return;
-    onAnnotate(songId, { rating });
-    reverbApi.setRating(songId, rating).catch((e) => {
-      onAnnotate(songId, { rating: currentRating });
-      reportError("Could not save the rating")(e);
-    });
-  };
+  const songId = currentSong?.id;
+  const [currentRating, handleSetRating] = useRating(currentSong, annotations, onAnnotate);
 
   const lyricsView = useLyricsView();
   const side = lyricsView === "side";
@@ -230,14 +219,16 @@ export function AlbumUI({
         {currentSong && links && (
           <>
             <div className="flex items-center gap-2 w-full">
-              <div className="flex-1 min-w-0">
-                <p className="text-xl font-semibold tracking-tight truncate"><Link href={links.album} className="hover:underline pointer-coarse:block pointer-coarse:py-1.5">{currentSong.title}</Link></p>
-                <p className="text-sm text-muted-foreground truncate">
-                  <Link href={links.artist} className="hover:underline">{currentSong.artist}</Link>
-                  {" · "}
-                  <Link href={links.album} className="hover:underline">{currentSong.album}</Link>
-                </p>
-              </div>
+              <SongContextMenu songs={async () => [currentSong]} title={currentSong.title} play={() => onSelectTrack(currentTrackIndex)}>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xl font-semibold tracking-tight truncate"><Link href={links.album} className="hover:underline pointer-coarse:block pointer-coarse:py-1.5">{currentSong.title}</Link></p>
+                  <p className="text-sm text-muted-foreground truncate">
+                    <Link href={links.artist} className="hover:underline">{currentSong.artist}</Link>
+                    {" · "}
+                    <Link href={links.album} className="hover:underline">{currentSong.album}</Link>
+                  </p>
+                </div>
+              </SongContextMenu>
               <button
                 onClick={handleToggleStar}
                 aria-label="Favorite"
