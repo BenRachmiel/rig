@@ -62,6 +62,11 @@ const MIGRATIONS = [
     name TEXT NOT NULL, type TEXT NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY (token, name)
   );
   `,
+  // Labels and release details, which credits already fetched came without, so those are asked for again
+  `
+  CREATE TABLE edition (release_group TEXT PRIMARY KEY, found TEXT NOT NULL);
+  DELETE FROM about WHERE key LIKE '["credits",%';
+  `,
 ];
 
 // Kept on globalThis so every route bundle shares one connection

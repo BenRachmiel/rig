@@ -41,7 +41,7 @@ An artist's page has their albums in a row that plays from the cover, your own h
 
 ![An artist page: the albums in a row, a year of plays and the most played songs, and a biography whose album names play when tapped](docs/images/artist.webp)
 
-An album's page shows what you play on it, its credits from MusicBrainz and more by the same artist.
+An album's page shows what you play on it, its credits, label and release details from MusicBrainz and more by the same artist.
 
 ![An album page: the track list with a bar for how often each is played, play totals, credits and the story of the album](docs/images/album.webp)
 

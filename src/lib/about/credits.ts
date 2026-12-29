@@ -1,4 +1,4 @@
-/** Who made an album, from the relationships MusicBrainz keeps on one of its releases. */
+/** Who made an album and who put it out, as MusicBrainz has it for one of its releases. */
 import { fetchMusicBrainzInTurn, MB_BASE, nextTicket, type Turn } from "@/lib/musicbrainz";
 
 export interface Credit {
@@ -13,7 +13,22 @@ interface Relation {
   artist?: { id: string; name: string };
 }
 
+/** The release the credits are read from: the first official one. */
+export interface Edition {
+  /** YYYY[-MM[-DD]], or empty when unknown. */
+  date: string;
+  /** ISO 3166-1, or MusicBrainz's XW (worldwide) and XE (Europe); empty when unknown. */
+  country: string;
+  labels: { name: string; catalog: string }[];
+}
+
+/** What MusicBrainz calls a release that is on no label. */
+const NO_LABEL = "[no label]";
+
 interface Release {
+  date?: string;
+  country?: string;
+  "label-info"?: { "catalog-number"?: string | null; label?: { name: string } | null }[];
   relations?: Relation[];
   media?: { tracks?: { recording?: { relations?: (Relation & { work?: { relations?: Relation[] } })[] } }[] }[];
 }
@@ -73,8 +88,18 @@ export function creditsIn(release: Release): Credit[] {
     .map(({ mbid, name, roles }) => ({ mbid, name, roles }));
 }
 
-/** The credits of a release group, read from its first official release. */
-export async function creditsOf(releaseGroup: string, turn: Turn = { order: nextTicket() }): Promise<Credit[] | null> {
+/** Each label once, with the first catalogue number it gave the release. */
+export function editionOf({ date, country, "label-info": info = [] }: Release): Edition {
+  const labels = new Map<string, string>();
+  for (const { label, "catalog-number": catalog } of info) {
+    if (!label || label.name === NO_LABEL) continue;
+    labels.set(label.name, labels.get(label.name) || catalog || "");
+  }
+  return { date: date ?? "", country: country ?? "", labels: [...labels].map(([name, catalog]) => ({ name, catalog })) };
+}
+
+/** The credits and edition of a release group, read from its first official release. */
+export async function releaseOf(releaseGroup: string, turn: Turn = { order: nextTicket() }): Promise<{ credits: Credit[]; edition: Edition } | null> {
   const { releases = [] } = (await fetchMusicBrainzInTurn(
     `${MB_BASE}/release?release-group=${releaseGroup}&status=official&limit=100&fmt=json`,
     turn,
@@ -83,8 +108,8 @@ export async function creditsOf(releaseGroup: string, turn: Turn = { order: next
   const [first] = [...releases].sort((a, b) => (a.date || "9").localeCompare(b.date || "9"));
   if (!first) return null;
   const release = (await fetchMusicBrainzInTurn(
-    `${MB_BASE}/release/${first.id}?inc=recordings+artist-rels+recording-level-rels+work-rels+work-level-rels&fmt=json`,
+    `${MB_BASE}/release/${first.id}?inc=recordings+labels+artist-rels+recording-level-rels+work-rels+work-level-rels&fmt=json`,
     turn,
   )) as Release;
-  return creditsIn(release);
+  return { credits: creditsIn(release), edition: editionOf(release) };
 }

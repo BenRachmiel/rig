@@ -3,11 +3,11 @@ import fs from "node:fs/promises";
 import { ArticleError, findAlbum, findArtist } from "./artist";
 import { cached } from "./cache";
 import type { Found } from "./lookup";
-import { saveCredits, saveMatch, saveTies } from "./rows";
+import { saveCredits, saveEdition, saveMatch, saveTies } from "./rows";
 import { tiesOf } from "./connections";
-import { creditsOf } from "./credits";
+import { releaseOf } from "./credits";
 import { ApiError, failAs } from "@/lib/api-error";
-import { db } from "@/lib/db";
+import { db, transaction } from "@/lib/db";
 import { mbidOf } from "@/lib/discover/crawl";
 import { getState } from "@/lib/discover/service";
 import { libraryPath } from "@/lib/library-path";
@@ -68,16 +68,20 @@ export async function aboutOf(artist: string, album: string | null, { refresh, b
 
 const turnOf = (background?: boolean) => (background ? { order: 0 } : undefined);
 
-/** Has the credits of a release in the database. The entry says when the rows were read. */
+/** Has the credits and edition of a release in the database. The entry says when the rows were read. */
 export const readCredits = (mbid: string, { refresh, background }: How = {}) =>
   cached<boolean>(
     db(),
     () => ["credits", mbid],
     () =>
       failAs(502, async () => {
-        const credits = await creditsOf(mbid, turnOf(background));
-        if (credits) saveCredits(db(), mbid, credits);
-        return credits && true;
+        const release = await releaseOf(mbid, turnOf(background));
+        if (!release) return null;
+        transaction(db(), () => {
+          saveCredits(db(), mbid, release.credits);
+          saveEdition(db(), mbid, release.edition);
+        });
+        return true;
       }),
     { refresh, wait: background },
   );
