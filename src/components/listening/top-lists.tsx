@@ -1,11 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { ArtistPhoto } from "@/components/library/artist-photo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FadeImage } from "@/components/ui/fade-image";
+import { useLoaded } from "@/hooks/use-loaded";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ListeningStats } from "@/lib/listening-api";
 import { reverbApi } from "@/lib/reverb-api";
+import type { AlbumWithSongsID3 } from "@/types/api";
 
 type Kind = "artists" | "albums" | "songs";
 interface Row {
@@ -29,9 +32,33 @@ export function topRows(stats: Pick<ListeningStats, "topArtists" | "topAlbums" |
   }
 }
 
+/** Song id → "track/of how many" on its disc. A song without a track number has none. */
+export function trackPlaces(albums: Pick<AlbumWithSongsID3, "song">[]): Map<string, string> {
+  return new Map(albums.flatMap(({ song }) => song.flatMap((s): [string, string][] => {
+    if (!s.track) return [];
+    const disc = song.filter((other) => (other.discNumber || 1) === (s.discNumber || 1));
+    // The highest number counts too: a file missing from the library still has its place
+    return [[s.id, `${s.track}/${Math.max(disc.length, ...disc.map((other) => other.track || 0))}`]];
+  })));
+}
+
+/** Artist names to photos, and the listed songs' places on their albums. Both are extras: none until they arrive. */
+function useArtwork(songs: ListeningStats["topSongs"]) {
+  const photos = useLoaded(reverbApi.artistPhotos).data;
+  const ids = [...new Set(songs.map((s) => s.albumId))].join();
+  const loadPlaces = useCallback(async () => {
+    const albums = ids ? ids.split(",").map((id) => reverbApi.getAlbum(id)) : [];
+    // One album gone since it was played must not cost the others theirs
+    const found = await Promise.allSettled(albums);
+    return trackPlaces(found.flatMap((a) => (a.status === "fulfilled" ? [a.value] : [])));
+  }, [ids]);
+  return { photos, places: useLoaded(loadPlaces).data };
+}
+
 export function TopLists(stats: Pick<ListeningStats, "topArtists" | "topAlbums" | "topSongs">) {
   const [kind, setKind] = useState<Kind>("artists");
   const rows = topRows(stats, kind);
+  const { photos, places } = useArtwork(stats.topSongs);
   const max = Math.max(1, ...rows.map((r) => r.plays));
 
   return (
@@ -51,9 +78,19 @@ export function TopLists(stats: Pick<ListeningStats, "topArtists" | "topAlbums" 
           {rows.map((r, i) => (
             <li key={r.key} className="flex items-center gap-3">
               <span className="w-5 shrink-0 text-right text-sm tabular-nums text-muted-foreground">{i + 1}</span>
-              <div className="relative size-11 shrink-0 overflow-hidden rounded-md bg-muted">
-                <FadeImage src={reverbApi.coverArtUrl(r.albumId, THUMB_PX)} loading="lazy" />
-              </div>
+              {kind === "artists" ? (
+                // Without a photo, their most-played album stands in
+                <ArtistPhoto coverArt={photos?.get(r.title) ?? r.albumId} px={THUMB_PX} className="size-11" />
+              ) : (
+                <div className="relative size-11 shrink-0 overflow-hidden rounded-md bg-muted">
+                  <FadeImage src={reverbApi.coverArtUrl(r.albumId, THUMB_PX)} loading="lazy" />
+                  {kind === "songs" && places?.has(r.key) && (
+                    <span className="absolute right-0 bottom-0 rounded-tl bg-background/80 px-1 text-[9px] leading-3 tabular-nums">
+                      {places.get(r.key)}
+                    </span>
+                  )}
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="truncate text-sm font-medium">{r.title}</span>
