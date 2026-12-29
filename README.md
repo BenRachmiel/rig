@@ -79,7 +79,8 @@ The model never touches files. Once you approve an album, Rig copies it, checks 
 ### And the rest
 
 - **Home**: the way into Reverb, a search over the whole library, your week's listening in a line with an album to try, and albums to jump back into, from a decade, and recently added.
-- **Queue**: what plays next, to reorder, add to, shuffle or repeat, from the player.
+- **Ctrl K** (⌘ K on a Mac), on a desktop: go anywhere or find anything in the library from the keyboard. Space pauses and plays.
+- **Queue**: what plays next, to reorder, add to, shuffle or repeat, from the player. **Clear** in it ends playback.
 - **Playlists and favorites**: under Library and on the home page. They live in Preamp, so your Subsonic apps have them too.
 - **Admin → Background**: has rig look things up ahead of time (who each artist and album is, articles, credits, similar artists, photos, suggested fixes), so that pages open complete. Each can be run and stopped on its own, or all of them in order with **Run all**. A run updates what is missing or out of date, fills gaps only, or refreshes everything. Once run, artists and albums keep up with changes made in Rig.
 - **Discover**: artists you don't have yet, recommended from the ones you do with ListenBrainz data. Group your artists into clusters to ask for more of one kind.

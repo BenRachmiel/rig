@@ -10,12 +10,14 @@ import * as libraryApi from "@/lib/library-api";
 import { reportError } from "@/lib/report-error";
 import type { SearchResult } from "@/lib/library-api";
 
-/** What the library has for a query, which is not empty. */
-export function SearchResults({ query }: { query: string }) {
+/** What the library has for a query, a moment after it was last changed. Until then, what the one before found. */
+export function useLibrarySearch(query: string) {
   const [results, setResults] = useState<SearchResult | null>(null);
   const [searching, setSearching] = useState(true);
+  const [answered, setAnswered] = useState("");
 
   useEffect(() => {
+    if (!query) return;
     let current = true;
     const timer = setTimeout(async () => {
       setSearching(true);
@@ -27,7 +29,10 @@ export function SearchResults({ query }: { query: string }) {
         setResults(null);
         reportError("Search failed")(e);
       } finally {
-        if (current) setSearching(false);
+        if (current) {
+          setSearching(false);
+          setAnswered(query);
+        }
       }
     }, 300);
 
@@ -37,11 +42,13 @@ export function SearchResults({ query }: { query: string }) {
     };
   }, [query]);
 
-  const hasResults =
-    results &&
-    (results.artists.length > 0 ||
-      results.albums.length > 0 ||
-      results.songs.length > 0);
+  const found = results !== null && results.artists.length + results.albums.length + results.songs.length > 0;
+  return { results, found, searching, upToDate: answered === query };
+}
+
+/** The library's answer to a query, which is not empty. */
+export function SearchResults({ query }: { query: string }) {
+  const { results, found, searching } = useLibrarySearch(query);
 
   return (
     <div className="flex flex-col gap-4">
@@ -51,13 +58,13 @@ export function SearchResults({ query }: { query: string }) {
         </p>
       )}
 
-      {!searching && results && !hasResults && (
+      {!searching && results && !found && (
         <p className="text-xs text-muted-foreground text-center py-4">
           No matching names
         </p>
       )}
 
-      {hasResults && (
+      {results && found && (
         <div className="flex flex-col gap-4">
           {results.artists.length > 0 && (
             <ResultSection icon={User} title="Artists">

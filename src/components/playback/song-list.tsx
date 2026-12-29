@@ -5,6 +5,7 @@ import { GripVertical, X } from "lucide-react";
 import type { QueueItem } from "@/app/reverb/reducer";
 import { SongContextMenu, SongMenu } from "@/components/library/song-menu";
 import { cn, formatTime } from "@/lib/utils";
+import type { SongID3 } from "@/types/api";
 
 interface SongListProps {
   /** What the list is, as in "Remove X from the queue". */
@@ -20,6 +21,8 @@ interface SongListProps {
   shuffled?: boolean;
   /** The list is what is playing: it scrolls by itself, follows the track that is on, and keeps that one. */
   queue?: boolean;
+  /** Drawn before the title. */
+  art?: (song: SongID3) => React.ReactNode;
 }
 
 /** Every row is this tall, so that only those in view need drawing. */
@@ -39,7 +42,7 @@ interface Drag {
 }
 
 /** Songs in an order that can be changed. Memoized: the playback position above it changes many times a second. */
-export const SongList = memo(function SongList({ name, items, current, onSelect, onRemove, onMove, queue, shuffled }: SongListProps) {
+export const SongList = memo(function SongList({ name, items, current, onSelect, onRemove, onMove, queue, shuffled, art }: SongListProps) {
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const [view, setView] = useState({ from: 0, to: 2 * SPARE_ROWS });
@@ -198,6 +201,7 @@ export const SongList = memo(function SongList({ name, items, current, onSelect,
                   className={cn("flex h-full min-w-0 flex-1 items-center gap-3 px-3 text-left text-sm", !on && "text-foreground/60")}
                 >
                   <span className="w-6 shrink-0 text-right font-mono text-xs tabular-nums opacity-60">{i + 1}</span>
+                  {art?.(song)}
                   <span className="min-w-0 flex-1">
                     <span className={cn("block truncate", on && "font-medium")}>{song.title}</span>
                     <span className="block truncate text-xs opacity-60">{song.artist}</span>

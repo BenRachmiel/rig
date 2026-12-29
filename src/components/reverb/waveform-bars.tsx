@@ -1,18 +1,30 @@
+import { useMemo } from "react";
 import { cn } from "@/lib/utils";
-import { BARS } from "@/lib/waveform";
 
-/** Stands in while the real outline is being made. */
-const PLACEHOLDER = Uint8Array.from({ length: BARS }, (_, i) => 90 + 60 * Math.sin(i / 3) * Math.sin(i / 11));
+const COUNT = 96;
 /** Silence still shows as a dot. */
 const MIN_BAR = 8;
 
-/** A track's outline as thin bars, the played part bright. Fills its parent. */
-export function WaveformBars({ peaks, progress }: { peaks: Uint8Array | "pending"; progress: number }) {
-  const bars = peaks === "pending" ? PLACEHOLDER : peaks;
-  const d = Array.from(bars, (v, i) => {
+/** Stands in while the real outline is being made. */
+const placeholder = (count: number) => Uint8Array.from({ length: count }, (_, i) => 90 + 60 * Math.sin(i / 3) * Math.sin(i / 11));
+
+/** In at most `count` bars, each the average of those it stands for. */
+export function fewerBars(peaks: Uint8Array, count: number): Uint8Array {
+  if (count >= peaks.length) return peaks;
+  const from = (i: number) => Math.floor((i * peaks.length) / count);
+  return Uint8Array.from({ length: count }, (_, i) => {
+    const slice = peaks.subarray(from(i), from(i + 1));
+    return slice.reduce((sum, v) => sum + v, 0) / slice.length;
+  });
+}
+
+/** A track's outline as thin bars, the played part bright. Fills its parent; `bars` for one much wider or narrower than usual. */
+export function WaveformBars({ peaks, bars: count = COUNT, progress }: { peaks: Uint8Array | "pending"; bars?: number; progress: number }) {
+  const bars = useMemo(() => (peaks === "pending" ? placeholder(count) : fewerBars(peaks, count)), [peaks, count]);
+  const d = useMemo(() => Array.from(bars, (v, i) => {
     const h = Math.max(MIN_BAR, v) / 2;
     return `M${i + 0.5} ${128 - h}V${128 + h}`;
-  }).join("");
+  }).join(""), [bars]);
   const svg = (className: string, style?: React.CSSProperties) => (
     <svg
       viewBox={`0 0 ${bars.length} 256`}

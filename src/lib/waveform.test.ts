@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { bufferTrack, computePeaks, maxWaveformSeconds, providePeaks, readTrack, useDownload, useWaveforms } from "./waveform";
+import { BARS, bufferTrack, computePeaks, maxWaveformSeconds, providePeaks, readTrack, useDownload, useWaveforms } from "./waveform";
 import { decodeAudio, getStoredPeaks } from "./normalize";
 import { createTrackAnalyser, hasWholeSamples } from "./track-analyser";
 import type { SongID3 } from "@/types/api";
@@ -29,15 +29,15 @@ const audio = (...channels: number[][]) => ({
 });
 
 describe("computePeaks", () => {
-  /** A track whose slices are each ten samples at one level. */
-  const levels = (of: (bar: number) => number) => Array.from({ length: 960 }, (_, i) => of(Math.floor(i / 10)));
+  /** A track in 96 stretches of one level each, with ten samples to a bar. */
+  const levels = (of: (bar: number) => number) => Array.from({ length: BARS * 10 }, (_, i) => of(Math.floor((i * 96) / (BARS * 10))));
 
   it("stretches the average loudness of the slices over the track's own range", () => {
     // Loud material throughout, differing by little, and one half a touch louder
     const peaks = computePeaks(audio(levels((bar) => (bar < 48 ? 0.8 : 0.9))));
-    expect(peaks).toHaveLength(96);
+    expect(peaks).toHaveLength(BARS);
     expect(peaks[0]).toBe(20);
-    expect(peaks[95]).toBe(255);
+    expect(peaks[BARS - 1]).toBe(255);
   });
 
   it("is not moved by one stray loud sample", () => {
@@ -45,13 +45,13 @@ describe("computePeaks", () => {
     data[0] = 1;
     const peaks = computePeaks(audio(data));
     expect(peaks[0]).toBeGreaterThan(peaks[1]);
-    expect(peaks[95]).toBeGreaterThan(200);
+    expect(peaks[BARS - 1]).toBeGreaterThan(200);
   });
 
   it("takes every channel into account", () => {
     const peaks = computePeaks(audio(levels(() => 0), levels((bar) => (bar === 5 ? 0.5 : 0))));
-    expect(peaks[5]).toBe(255);
-    expect(peaks[6]).toBe(20);
+    expect(peaks[(5 * BARS) / 96]).toBe(255);
+    expect(peaks[(6 * BARS) / 96]).toBe(20);
   });
 
   it("is flat for silence and full for a track that never changes", () => {

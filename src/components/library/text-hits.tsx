@@ -10,13 +10,13 @@ import { readJson } from "@/lib/read-json";
 const WAIT_MS = 300;
 
 /** Where a file's album page is, or its artist's when it sits in no album folder. */
-const pageOf = (path: string) => {
+export const pageOf = (path: string) => {
   const [artist, album] = path.split("/").slice(0, -1);
   return libraryHref(artist ?? "", album);
 };
 
 /** The song of a match. preamp goes by the album's tag, and by the folder where there is none. */
-const songAt = ({ path, album }: Hit) => {
+export const songAt = ({ path, album }: Hit) => {
   const [artist, folder] = path.split("/").slice(0, -1);
   return songsOf(artist ?? "", album || (folder ?? ""), path);
 };
@@ -24,13 +24,14 @@ const songAt = ({ path, album }: Hit) => {
 const same = (title: string, artist: string) => `${title}|${artist}`.toLowerCase();
 
 /**
- * Matches in the lyrics, or in tags that the search above does not look at. `shown` is what that one
- * found, so that a song is not listed twice.
+ * Matches in the lyrics, or in tags that the library's own search does not look at. `shown` is what that
+ * one found, so that a song is not listed twice. Null until there is an answer.
  */
-export function TextHits({ query, shown }: { query: string; shown: { title: string; artist: string }[] }) {
+export function useTextHits(query: string, shown: { title: string; artist: string }[]) {
   const [answer, setAnswer] = useState<{ query: string; hits: Hit[]; indexing: boolean } | null>(null);
 
   useEffect(() => {
+    if (!query) return;
     let current = true;
     const timer = setTimeout(async () => {
       try {
@@ -52,13 +53,20 @@ export function TextHits({ query, shown }: { query: string; shown: { title: stri
   if (answer?.query !== query) return null;
   const listed = new Set(shown.map((s) => same(s.title, s.artist)));
   const hits = answer.hits.filter((h) => h.lyric !== null || !listed.has(same(h.title, h.artist)));
+  return { hits, indexing: answer.indexing };
+}
+
+export function TextHits({ query, shown }: { query: string; shown: { title: string; artist: string }[] }) {
+  const answer = useTextHits(query, shown);
+  if (!answer) return null;
+  const { hits, indexing } = answer;
 
   return (
     <section className="flex flex-col" aria-label="In lyrics and tags">
-      {(hits.length > 0 || answer.indexing) && (
+      {(hits.length > 0 || indexing) && (
         <h2 className="border-b pb-1.5 text-xs uppercase tracking-wider text-muted-foreground">In lyrics and tags</h2>
       )}
-      {answer.indexing && (
+      {indexing && (
         <p className="py-2 text-xs text-muted-foreground" role="status">Still indexing, so some matches may be missing.</p>
       )}
       {hits.map((h) => (

@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { NetBar } from "@/components/layout/net-bar";
-import { Sidebar } from "@/components/layout/sidebar";
 import { AccountNotice } from "@/components/layout/account-notice";
 import { useMe } from "@/hooks/use-me";
 import { useMenuHiding } from "@/hooks/use-menu-hiding";
@@ -100,11 +99,9 @@ function SignedInShell({ children }: { children: React.ReactNode }) {
     <PlaybackProvider>
       <ReverbSessionProvider>
         <NetBar />
-        {/* On a phone it reaches under the bottom menu, and is there to see when that slides away */}
-        <div className="isolate flex flex-1 min-h-0 max-[861px]:-mb-14">
-          <Sidebar />
-          <main ref={main} className="flex-1 min-w-0 overflow-auto max-[861px]:pb-14">{children}</main>
-        </div>
+        {/* On a phone it reaches under the bottom menu, and is there to see when that slides away. On a desktop its end
+            can be scrolled clear of the fade into the line. */}
+        <main ref={main} className="min-h-0 flex-1 overflow-auto max-[861px]:-mb-14 max-[861px]:pb-14 min-[861px]:pb-8">{children}</main>
         <Controls />
         <SettingsSheet />
         <AddToPlaylist />

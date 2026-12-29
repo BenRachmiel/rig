@@ -72,4 +72,20 @@ describe("SeekBar", () => {
     slideTo(51);
     expect(onSeek).toHaveBeenCalledExactlyOnceWith(51);
   });
+
+  it("tells the time under the mouse on an edge, which has no clocks", () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+    act(() => root.render(<SeekBar edge progress={0.25} duration={200} buffered={1} loading={false} onSeek={onSeek} />));
+    expect(container.textContent).toBe("");
+    slider = container.querySelector("input")!;
+    slider.getBoundingClientRect = () => ({ left: 100, width: 400 }) as DOMRect;
+    const over = (pointerType: string) =>
+      act(() => { slider.dispatchEvent(Object.assign(new MouseEvent("pointermove", { bubbles: true, clientX: 300 }), { pointerType })); });
+    over("touch");
+    expect(container.textContent).toBe("");
+    over("mouse");
+    expect(container.textContent).toBe("1:40");
+    act(() => { slider.dispatchEvent(new MouseEvent("pointerout", { bubbles: true })); });
+    expect(container.textContent).toBe("");
+  });
 });

@@ -17,12 +17,16 @@ const ART_PX = 128;
 export const BUTTON = "size-11 shrink-0 rounded-full flex items-center justify-center hover:bg-accent transition-colors";
 
 /** A place or a mode in a row of them, whose lit one has a mark on the edge under it. Goes in a link or a button as high as the row. */
-export function RowWord({ on, children }: { on: boolean; children: React.ReactNode }) {
+export function RowWord({ on, className, children }: { on: boolean; className?: string; children: React.ReactNode }) {
   return (
     <span
       className={cn(
-        "relative flex h-full items-center font-mono text-[11px] font-medium uppercase tracking-wider transition-colors",
-        on ? "text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground" : "text-muted-foreground",
+        "relative flex h-full items-center font-mono text-[11px] font-medium uppercase tracking-[0.08em] transition-colors",
+        // Short of the space after the last letter
+        on
+          ? "text-foreground after:absolute after:left-0 after:right-[0.08em] after:bottom-0 after:h-0.5 after:bg-foreground"
+          : "text-muted-foreground group-hover:text-foreground",
+        className,
       )}
     >
       {children}
@@ -31,7 +35,7 @@ export function RowWord({ on, children }: { on: boolean; children: React.ReactNo
 }
 
 /** Fills its parent. */
-export function SongCover({ song }: { song: SongID3 }) {
+export function SongCover({ song }: { song: Pick<SongID3, "coverArt"> }) {
   return (
     <>
       <CoverPlaceholder />
@@ -69,13 +73,14 @@ export function SkipButton({ back }: { back?: boolean }) {
   );
 }
 
-/** The waveform of the song that is on, to seek with. */
-export function SongSeek({ song }: { song: SongID3 }) {
+/** The waveform of the song that is on, to seek with. `edge` as the seek bar has it. */
+export function SongSeek({ song, edge }: { song: SongID3; edge?: boolean }) {
   const engine = usePlayback();
   const { buffered, peaks } = useWaveform(song, engine.buffered);
   return (
     <SeekBar
-      inline
+      inline={!edge}
+      edge={edge}
       className="flex-1 min-w-0"
       progress={engine.progress}
       duration={song.duration}
@@ -108,7 +113,12 @@ export function QueueModes() {
   return <><ShuffleButton /><RepeatButton /></>;
 }
 
-export function QueueList() {
+/** In a row of a list, before the title. */
+export const thumb = (song: Pick<SongID3, "coverArt">) => (
+  <span className="relative size-[30px] shrink-0 overflow-hidden rounded-[4px] bg-muted"><SongCover song={song} /></span>
+);
+
+export function QueueList({ covers }: { covers?: boolean }) {
   const engine = usePlayback();
   const { state, unqueue, move } = useReverbSession();
   return (
@@ -121,6 +131,7 @@ export function QueueList() {
       onSelect={engine.playAlbumTrack}
       onRemove={unqueue}
       onMove={move}
+      art={covers ? thumb : undefined}
     />
   );
 }

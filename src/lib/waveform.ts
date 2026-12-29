@@ -8,7 +8,8 @@ import {
 import { downloadTrack } from "@/lib/track-download";
 import type { SongID3 } from "@/types/api";
 
-export const BARS = 96;
+/** Enough for the line across a desktop window. Shorter ones are drawn with fewer. */
+export const BARS = 288;
 /** Longer than this (a DJ mix) is too much to decode, the sooner on a phone; the line stays. */
 export const maxWaveformSeconds = () => (globalThis.matchMedia?.(DESKTOP_QUERY).matches === false ? 10 : 20) * 60;
 
