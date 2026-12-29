@@ -62,6 +62,8 @@ const MIGRATIONS = [
     name TEXT NOT NULL, type TEXT NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY (token, name)
   );
   `,
+  // A credits lookup now holds the release's edition. Older ones are due again, and serve until renewed
+  `UPDATE about SET at = 0, found = 'null' WHERE key LIKE '["credits",%'`,
 ];
 
 // Kept on globalThis so every route bundle shares one connection

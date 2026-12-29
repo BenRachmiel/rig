@@ -5,7 +5,7 @@ import { cached } from "./cache";
 import type { Found } from "./lookup";
 import { saveCredits, saveMatch, saveTies } from "./rows";
 import { tiesOf } from "./connections";
-import { creditsOf } from "./credits";
+import { releaseOf, type Edition } from "./credits";
 import { ApiError, failAs } from "@/lib/api-error";
 import { db } from "@/lib/db";
 import { mbidOf } from "@/lib/discover/crawl";
@@ -68,16 +68,17 @@ export async function aboutOf(artist: string, album: string | null, { refresh, b
 
 const turnOf = (background?: boolean) => (background ? { order: 0 } : undefined);
 
-/** Has the credits of a release in the database. The entry says when the rows were read. */
+/** Has the credits of a release in the database. The entry holds its edition, and says when both were read. */
 export const readCredits = (mbid: string, { refresh, background }: How = {}) =>
-  cached<boolean>(
+  cached<Edition>(
     db(),
     () => ["credits", mbid],
     () =>
       failAs(502, async () => {
-        const credits = await creditsOf(mbid, turnOf(background));
-        if (credits) saveCredits(db(), mbid, credits);
-        return credits && true;
+        const release = await releaseOf(mbid, turnOf(background));
+        if (!release) return null;
+        saveCredits(db(), mbid, release.credits);
+        return release.edition;
       }),
     { refresh, wait: background },
   );
