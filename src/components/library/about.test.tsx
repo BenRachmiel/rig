@@ -45,6 +45,13 @@ describe("About", () => {
     expect(play).toHaveBeenCalled();
   });
 
+  it("sets the article's paragraphs apart, though they come one line break apart", async () => {
+    replies = [Response.json({ ...answer, about: { ...answer.about, article: { ...article, text: "First, on Airbag.\nSecond.\nThird." } } })];
+    await act(async () => root.render(<About artist="Band" mentions={[{ name: "Airbag", kind: "track", play: vi.fn() }]} />));
+    expect(document.querySelectorAll("[data-paragraph-gap]")).toHaveLength(2);
+    expect(text()).toContain("First, on Airbag.Second.Third.");
+  });
+
   it("is only the ways elsewhere when there is no article", async () => {
     replies = [Response.json({ ...answer, about: { article: null, links: answer.about.links } })];
     await render();
