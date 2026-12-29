@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, Suspense } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { reverbApi } from "@/lib/reverb-api";
+import { useNavStore } from "@/stores/nav-store";
 import type { Playlist, SongID3 } from "@/types/api";
 import PlaylistPage from "./page";
 
@@ -45,18 +46,54 @@ it("plays from the row chosen", async () => {
   expect(playSongs).toHaveBeenCalledExactlyOnceWith(songs, { startIndex: 1 });
 });
 
-it("saves changes one after the other, and takes back one that fails", async () => {
-  let finish!: () => void;
-  const save = vi.spyOn(reverbApi, "setPlaylistSongs").mockReturnValueOnce(new Promise((r) => { finish = r; }));
+const shown = () => [...container.querySelectorAll("li")].map((li) => li.textContent?.match(/Song \d/)?.[0]);
+
+/** What preamp holds, saved to only when `answer` settles. */
+const server = () => {
+  let held = songs;
+  const pending: { resolve: () => void; reject: (e: Error) => void }[] = [];
+  vi.spyOn(reverbApi, "getPlaylist").mockImplementation(async () => ({ ...playlist("alice"), entry: held }));
+  const save = vi.spyOn(reverbApi, "setPlaylistSongs").mockImplementation((_, ids) =>
+    new Promise((resolve, reject) => pending.push({ resolve: () => { held = ids.map((id) => songs.find((s) => s.id === id)!); resolve(); }, reject })),
+  );
+  return { save, pending, add: (song: SongID3) => { held = [...held, song]; } };
+};
+
+it("saves one change at a time and only the latest of those waiting", async () => {
   await open();
+  const { save, pending } = server();
+  for (const n of [1, 2, 3]) await act(async () => button(`Remove Song ${n} from Mix`)!.click());
+  await act(async () => pending[0].resolve());
+  await act(async () => pending[1].resolve());
+  expect(save.mock.calls).toEqual([["p", ["2", "3"]], ["p", []]]);
+  expect(toastError).not.toHaveBeenCalled();
+});
+
+it("goes back to what was last saved when a save fails", async () => {
+  await open();
+  const { pending } = server();
   await act(async () => button("Remove Song 1 from Mix")!.click());
   await act(async () => button("Remove Song 2 from Mix")!.click());
-  expect(save.mock.calls).toEqual([["p", ["2", "3"]]]);
-  save.mockRejectedValueOnce(new Error("down"));
-  await act(async () => finish());
-  expect(save.mock.calls[1]).toEqual(["p", ["3"]]);
+  await act(async () => pending[0].reject(new Error("down")));
   expect(toastError).toHaveBeenCalled();
-  expect(container.querySelectorAll("li")).toHaveLength(2);
+  expect(shown()).toEqual(["Song 1", "Song 2", "Song 3"]);
+  expect(pending).toHaveLength(1);
+});
+
+it("does not undo what was added elsewhere", async () => {
+  await open();
+  const { save, add } = server();
+  add({ ...songs[0], id: "4", title: "Song 4" });
+  await act(async () => button("Remove Song 1 from Mix")!.click());
+  expect(save).not.toHaveBeenCalled();
+  expect(shown()).toEqual(["Song 1", "Song 2", "Song 3", "Song 4"]);
+});
+
+it("shows songs added to it from a menu", async () => {
+  await open();
+  server().add({ ...songs[0], id: "4", title: "Song 4" });
+  await act(async () => useNavStore.getState().playlistEdited());
+  expect(shown()).toHaveLength(4);
 });
 
 it("offers no changes to someone else's playlist", async () => {

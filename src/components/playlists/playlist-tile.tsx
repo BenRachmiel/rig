@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Heart, ListMusic, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -33,10 +33,19 @@ export function Mosaic({ songs, favorites }: { songs: SongID3[]; favorites?: boo
 
 const count = (n: number) => `${n} song${n !== 1 ? "s" : ""}`;
 
-function Tile({ href, title, subtitle, songs, favorites }: { href: string; title: string; subtitle: string; songs: SongID3[]; favorites?: boolean }) {
+interface TileProps {
+  href: string;
+  title: string;
+  subtitle: string;
+  songs: SongID3[];
+  favorites?: boolean;
+  ref?: React.Ref<HTMLDivElement>;
+}
+
+function Tile({ href, title, subtitle, songs, favorites, ref }: TileProps) {
   const { playSongs } = useReverbSession();
   return (
-    <div className="relative min-w-0">
+    <div ref={ref} className="relative min-w-0">
       <Link href={href} className="group flex flex-col gap-1.5">
         <div className="relative aspect-square overflow-hidden rounded-lg border bg-muted">
           <Mosaic songs={songs} favorites={favorites} />
@@ -65,10 +74,25 @@ export const FavoritesTile = ({ songs }: { songs: SongID3[] }) => (
 const NONE: SongID3[] = [];
 
 export function PlaylistTile({ playlist, mine }: { playlist: PlaylistSummary; mine: boolean }) {
-  const load = useCallback(() => reverbApi.getPlaylist(playlist.id), [playlist.id]);
-  const songs = useLoaded(load).data?.entry ?? NONE;
+  const tile = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(false);
+  // A playlist can be thousands of songs, so only those looked at are read
+  useEffect(() => {
+    const sight = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setSeen(true);
+      sight.disconnect();
+    });
+    sight.observe(tile.current!);
+    return () => sight.disconnect();
+  }, []);
+  // Its count in the list changes with what is in it
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const load = useCallback(async () => (seen ? (await reverbApi.getPlaylist(playlist.id)).entry : NONE), [seen, playlist.id, playlist.songCount]);
+  const songs = useLoaded(load).data ?? NONE;
   return (
     <Tile
+      ref={tile}
       href={`/playlists/${encodeURIComponent(playlist.id)}`}
       title={playlist.name}
       subtitle={[count(playlist.songCount), !mine && playlist.owner].filter(Boolean).join(" · ")}

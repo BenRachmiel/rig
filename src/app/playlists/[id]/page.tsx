@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Trash2 } from "lucide-react";
 import type { QueueItem } from "@/app/reverb/reducer";
@@ -14,6 +14,7 @@ import { useLoaded } from "@/hooks/use-loaded";
 import { useMe } from "@/hooks/use-me";
 import { reportError } from "@/lib/report-error";
 import { reverbApi } from "@/lib/reverb-api";
+import { useNavStore } from "@/stores/nav-store";
 import type { Playlist } from "@/types/api";
 
 const ACTION = "rounded-full pointer-coarse:size-11";
@@ -27,24 +28,59 @@ export default function PlaylistPage({ params }: { params: Promise<{ id: string 
   return <Songs key={data.id} playlist={data} />;
 }
 
+const itemsOf = (playlist: Playlist): QueueItem[] => playlist.entry.map((song, key) => ({ key, song }));
+const idsOf = (items: QueueItem[]) => items.map((i) => i.song.id);
+
 function Songs({ playlist }: { playlist: Playlist }) {
   const router = useRouter();
   const mine = useMe()?.username === playlist.owner;
   const [name, setName] = useState(playlist.name);
-  const [items, setItems] = useState<QueueItem[]>(() => playlist.entry.map((song, key) => ({ key, song })));
+  const [items, setItems] = useState(() => itemsOf(playlist));
   const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
-  /** Saves go one after the other, so that the last change is the one that stays. */
-  const saving = useRef(Promise.resolve());
+  /** What preamp has, and what it is still to be given. One save at a time, always of the latest. */
+  const saved = useRef(items);
+  const wanted = useRef<QueueItem[] | null>(null);
+  const saving = useRef(false);
 
-  const change = (next: QueueItem[]) => {
-    const before = items;
+  const reload = useCallback(async () => {
+    const fresh = itemsOf(await reverbApi.getPlaylist(playlist.id));
+    // An edit made meanwhile finds out by itself, before it is saved
+    if (saving.current) return;
+    saved.current = fresh;
+    setItems(fresh);
+  }, [playlist.id]);
+  useEffect(
+    () => useNavStore.subscribe((now, before) => {
+      if (now.playlistEdits !== before.playlistEdits) reload().catch(reportError("Could not load the playlist"));
+    }),
+    [reload],
+  );
+
+  const change = async (next: QueueItem[]) => {
     setItems(next);
-    saving.current = saving.current
-      .then(() => reverbApi.setPlaylistSongs(playlist.id, next.map((i) => i.song.id)))
-      .catch((e) => {
-        setItems(before);
-        reportError("Could not save the playlist")(e);
-      });
+    wanted.current = next;
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      while (wanted.current) {
+        // Saving replaces the whole list, so songs added elsewhere since would be lost
+        const now = itemsOf(await reverbApi.getPlaylist(playlist.id));
+        if (idsOf(now).join() !== idsOf(saved.current).join()) {
+          saved.current = now;
+          throw new Error("It was changed elsewhere. This is how it is now");
+        }
+        const list: QueueItem[] = wanted.current;
+        wanted.current = null;
+        await reverbApi.setPlaylistSongs(playlist.id, idsOf(list));
+        saved.current = list;
+      }
+    } catch (e) {
+      wanted.current = null;
+      setItems(saved.current);
+      reportError("Could not save the playlist")(e);
+    } finally {
+      saving.current = false;
+    }
   };
   const move = (key: number, before: number | null) => {
     const item = items.find((i) => i.key === key)!;

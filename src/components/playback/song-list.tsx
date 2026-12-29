@@ -49,6 +49,8 @@ export const SongList = memo(function SongList({ name, items, current, onSelect,
   const [moved, setMoved] = useState("");
   /** The row whose handle has the arrow keys: moving it can take its focus. */
   const nudged = useRef<number | null>(null);
+  /** Ends a drag without moving anything. */
+  const letGo = useRef<(() => void) | null>(null);
   const currentKey = items[current]?.key;
 
   /** What scrolls: the list itself, or the page around it. */
@@ -88,6 +90,13 @@ export const SongList = memo(function SongList({ name, items, current, onSelect,
     nudged.current = null;
   }, [items]);
 
+  // The row held can go, and the whole list too, without the pointer ever being let up
+  const heldGone = drag !== null && !items.some((i) => i.key === drag.key);
+  useEffect(() => {
+    if (heldGone) letGo.current?.();
+  }, [heldGone]);
+  useEffect(() => () => letGo.current?.(), []);
+
   const grab = (e: React.PointerEvent<HTMLElement>, key: number, from: number) => {
     const ol = list.current;
     const el = scroller();
@@ -115,15 +124,20 @@ export const SongList = memo(function SongList({ name, items, current, onSelect,
       pointer = ev.clientY;
       place();
     };
-    const finish = (ev: PointerEvent) => {
+    const stop = () => {
+      letGo.current = null;
       cancelAnimationFrame(frame);
       handle.removeEventListener("pointermove", move);
       handle.removeEventListener("pointerup", finish);
       handle.removeEventListener("pointercancel", finish);
       setDrag(null);
+    };
+    const finish = (ev: PointerEvent) => {
+      stop();
       const to = Math.round(top / ROW_PX);
       if (ev.type === "pointerup" && to !== from) onMove?.(key, items[to > from ? to + 1 : to]?.key ?? null);
     };
+    letGo.current = stop;
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", finish);
     handle.addEventListener("pointercancel", finish);

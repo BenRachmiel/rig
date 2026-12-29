@@ -34,6 +34,7 @@ function Choices({ songs, onDone }: { songs: NonNullable<ReturnType<typeof useNa
     try {
       const ids = (await songs()).map((s) => s.id);
       await to(ids);
+      useNavStore.getState().playlistEdited();
       toast.success(`Added ${ids.length === 1 ? "1 song" : `${ids.length} songs`} to ${name}`, { id: "playlist" });
       onDone();
     } catch (e) {

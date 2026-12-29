@@ -9,6 +9,9 @@ interface NavStore {
   adding: (() => Promise<SongID3[]>) | null;
   addToPlaylist: (songs: () => Promise<SongID3[]>) => void;
   doneAdding: () => void;
+  /** Goes up when a playlist is made or added to, for the pages that show one. */
+  playlistEdits: number;
+  playlistEdited: () => void;
 }
 
 export const useNavStore = create<NavStore>((set) => ({
@@ -18,4 +21,6 @@ export const useNavStore = create<NavStore>((set) => ({
   adding: null,
   addToPlaylist: (adding) => set({ adding }),
   doneAdding: () => set({ adding: null }),
+  playlistEdits: 0,
+  playlistEdited: () => set((s) => ({ playlistEdits: s.playlistEdits + 1 })),
 }));

@@ -416,6 +416,16 @@ describe("the queue", () => {
     expect([ids(back), on(back), back.unshuffled]).toEqual(["abxc", "b", null]);
   });
 
+  it("never uses a key again, so that a row held is not taken for another", () => {
+    const next = reverbReducer(started, { type: "DIRECT_ALBUM", album: fakeAlbum({ song: [fakeSong()] }) });
+    expect(started.queue.map((i) => i.key)).not.toContain(next.queue[0].key);
+  });
+
+  it.each(["RESET", "RESTART", "ABANDON_ALBUM"] as const)("remembers favorites changed since they were loaded through %s", (type) => {
+    const marked = reverbReducer(started, { type: "ANNOTATE", songId: "a", change: { starred: false } });
+    expect(reverbReducer(marked, { type }).annotations).toEqual({ a: { starred: false } });
+  });
+
   it("keeps repeat for the next album", () => {
     const repeating = reverbReducer(started, { type: "REPEAT" });
     expect(repeating.repeat).toBe("all");

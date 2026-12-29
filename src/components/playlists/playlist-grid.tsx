@@ -8,25 +8,35 @@ import { useLoaded } from "@/hooks/use-loaded";
 import { useMe } from "@/hooks/use-me";
 import { reportError } from "@/lib/report-error";
 import { reverbApi } from "@/lib/reverb-api";
+import { useNavStore } from "@/stores/nav-store";
 
 /** Favorites and every playlist, in the library. */
 export function PlaylistGrid() {
   const me = useMe();
-  const [made, setMade] = useState(0);
+  const edits = useNavStore((s) => s.playlistEdits);
+  const [busy, setBusy] = useState(false);
   // A new function asks again
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const load = useCallback(() => reverbApi.getPlaylists(), [made]);
+  const load = useCallback(() => reverbApi.getPlaylists(), [edits]);
   const { data: playlists, error } = useLoaded(load);
   const favorites = useLoaded(reverbApi.getFavorites).data;
+  const create = (name: string) => {
+    setBusy(true);
+    reverbApi
+      .createPlaylist(name)
+      .then(useNavStore.getState().playlistEdited, reportError("Could not create the playlist"))
+      .finally(() => setBusy(false));
+  };
 
   return (
     <div className="flex flex-col gap-4">
       <div className="sm:max-w-sm">
         <NameForm
-          key={made}
+          key={edits}
           label="New playlist"
           action="Create"
-          onSubmit={(name) => reverbApi.createPlaylist(name).then(() => setMade(made + 1), reportError("Could not create the playlist"))}
+          busy={busy}
+          onSubmit={create}
         />
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}

@@ -114,11 +114,12 @@ export const initialState: ReverbState = {
 const REFILL_THRESHOLD = 5;
 
 /** The queue part of the state, started from these songs. */
-const startQueue = (songs: SongID3[], index = 0) => ({
-  queue: songs.map((song, key) => ({ key, song })),
+const startQueue = ({ nextKey }: ReverbState, songs: SongID3[], index = 0) => ({
+  // Never a key of the queue before: a row of that may still be held
+  queue: songs.map((song, i) => ({ key: nextKey + i, song })),
   albumTrackIndex: index,
   unshuffled: null,
-  nextKey: songs.length,
+  nextKey: nextKey + songs.length,
   start: {},
 });
 
@@ -215,7 +216,7 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
         ...state,
         phase: "album",
         album: action.album,
-        ...startQueue(action.album.song),
+        ...startQueue(state, action.album.song),
       };
     }
 
@@ -231,7 +232,7 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
         annotations: state.annotations,
         repeat: state.repeat,
         phase: "album",
-        ...startQueue(action.songs, action.startIndex),
+        ...startQueue(state, action.songs, action.startIndex),
       };
       if (!action.shuffle) return started;
       // Shuffled from the start, so any song may come first
@@ -296,7 +297,7 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
     }
 
     case "RESET": {
-      return initialState;
+      return { ...initialState, annotations: state.annotations };
     }
 
     case "ABANDON_ALBUM": {
@@ -314,7 +315,7 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
           albumTrackIndex: 0,
         };
       }
-      return { ...initialState, phase: "loading" };
+      return { ...initialState, annotations: state.annotations, phase: "loading" };
     }
 
     case "DIRECT_ALBUM_LOADING": {
@@ -328,12 +329,12 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
         repeat: state.repeat,
         phase: "album",
         album: action.album,
-        ...startQueue(action.album.song, action.startIndex),
+        ...startQueue(state, action.album.song, action.startIndex),
       };
     }
 
     case "RESTART": {
-      return { ...initialState, phase: "loading" };
+      return { ...initialState, annotations: state.annotations, phase: "loading" };
     }
 
     case "ERROR": {
