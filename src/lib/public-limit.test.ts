@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createServer } from "node:http";
+import { createServer, request } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CLIENT, EVERYONE, limitPublicPages, limiter, MAX_CLIENTS, RESPONSE_MS } from "./public-limit";
@@ -118,6 +118,11 @@ describe("public limits", () => {
     expect(clients.size).toBe(1);
   });
 
+  it.each(["http://[", "http://%"])("answer 400 to the target %s", (url) => {
+    const { admit } = limiter();
+    expect(get(admit, url).status).toBe(400);
+  });
+
   it.each(["/", "/stats", "/api/share", "/api/reverb/getCoverArt?id=1", "/_next/static/a.js", "/shares"])(
     "leave %s alone",
     (url) => {
@@ -130,7 +135,9 @@ describe("public limits", () => {
 
 describe("in front of a server", () => {
   it("answers in the app's place once a client is over", async () => {
+    // The network is real; the clock stands still, so that nothing refills while a loaded machine gets through these
     vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date"] });
     limitPublicPages();
     const app = vi.fn((_: IncomingMessage, response: ServerResponse) => void response.end("app"));
     const server = createServer(app);
@@ -138,7 +145,13 @@ describe("in front of a server", () => {
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}${PAGE}`;
     const statuses = [];
     for (let i = 0; i <= CLIENT.burst / 5; i++) statuses.push((await fetch(url)).status);
+    const unreadable = await new Promise<number>((done, failed) =>
+      request({ port: (server.address() as AddressInfo).port, path: "http://[" }, (res) => done(res.statusCode!))
+        .on("error", failed)
+        .end(),
+    );
     server.close();
+    expect(unreadable).toBe(400);
     expect(statuses.slice(-2)).toEqual([200, 429]);
     expect(app).toHaveBeenCalledTimes(CLIENT.burst / 5);
   });

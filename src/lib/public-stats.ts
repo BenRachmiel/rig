@@ -6,6 +6,7 @@ import { photosByName } from "@/lib/artist-photos";
 import { transaction } from "@/lib/db";
 import { PREAMP_ADMIN_URL } from "@/lib/env";
 import { LISTENING_RANGES, type DashboardStats, type ListeningStats } from "@/lib/listening-api";
+import { localDay, type Clock } from "@/lib/listening-format";
 import { trackPlaces } from "@/lib/track-places";
 import type { ArtistSummary } from "@/types/api";
 import { MAX_PUBLIC_NAME, type ListedPage, type SharePage, type Snapshot } from "@/types/public-stats";
@@ -17,12 +18,6 @@ const COVER_PX = 256;
 /** preamp answers with the original when it cannot resize, which would swell the row: left out instead. */
 const MAX_COVER_BYTES = 100_000;
 const COVERS_AT_ONCE = 8;
-
-/** The owner's clock, so that days and hours fall where their own Listening view puts them. */
-export interface Clock {
-  tz?: string;
-  zone?: string;
-}
 
 /** A request's clock, as preamp's own parameters; preamp checks what they say. */
 export function clockOf({ tz, zone }: Record<string, unknown>): Clock {
@@ -93,13 +88,24 @@ async function subsonic(path: string, headers: Record<string, string>) {
 /** Only kinds of picture that cannot run anything: they are served from rig's own origin. */
 const PICTURE = /^image\/(jpeg|png|webp|gif)$/;
 
-async function thumbnail(id: string, headers: Record<string, string>): Promise<string | null> {
+interface Image {
+  type: string;
+  bytes: Buffer;
+}
+
+/** A snapshot whose covers are the names of the pictures that come with it. */
+export interface Taken {
+  snapshot: Snapshot;
+  images: Map<string, Image>;
+}
+
+async function thumbnail(id: string, headers: Record<string, string>): Promise<Image | null> {
   const res = await ask(`/rest/getCoverArt?id=${encodeURIComponent(id)}&size=${COVER_PX}`, headers);
   const type = res.headers.get("content-type") ?? "";
   // preamp's Subsonic errors come back as HTTP 200
   if (!res.ok || !PICTURE.test(type)) return null;
   const bytes = Buffer.from(await res.arrayBuffer());
-  return bytes.length > MAX_COVER_BYTES ? null : `data:${type};base64,${bytes.toString("base64")}`;
+  return bytes.length > MAX_COVER_BYTES ? null : { type, bytes };
 }
 
 /** The caller's own stats: `headers` (from preampHeaders) name them, and no other user is ever asked for. */
@@ -107,7 +113,7 @@ export async function takeSnapshot(
   headers: Record<string, string>,
   showWhen: boolean,
   { tz, zone }: Clock = {},
-): Promise<Snapshot> {
+): Promise<Taken> {
   const answers = await Promise.all(
     LISTENING_RANGES.map(async ({ value }) => {
       const query = new URLSearchParams({ range: value, ...(tz && { tz }), ...(zone && { zone }) });
@@ -145,19 +151,31 @@ export async function takeSnapshot(
   );
 
   const covers: Snapshot["covers"] = {};
+  const images: Taken["images"] = new Map();
   const pictures = [...art.ids];
   for (let i = 0; i < pictures.length; i += COVERS_AT_ONCE) {
     await Promise.all(
       pictures.slice(i, i + COVERS_AT_ONCE).map(async ([id, key]) => {
         const picture = await thumbnail(id, headers);
-        if (picture) covers[key] = picture;
+        if (!picture) return;
+        // Named by its content, so what an address shows never changes
+        const name = createHash("sha256").update(picture.bytes).digest("hex").slice(0, IMAGE_NAME_LENGTH);
+        covers[key] = name;
+        images.set(name, picture);
       }),
     );
   }
-  return { showWhen, covers, photos, places, ranges };
+  return { snapshot: { showWhen, covers, photos, places, ranges }, images };
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** The snapshot with its pictures in it, for a preview: nothing is stored to link to. */
+export function inlined({ snapshot, images }: Taken): Snapshot {
+  const covers = Object.entries(snapshot.covers).map(([key, name]) => {
+    const { type, bytes } = images.get(name)!;
+    return [key, `data:${type};base64,${bytes.toString("base64")}`];
+  });
+  return { ...snapshot, covers: Object.fromEntries(covers) };
+}
 
 /** The display name as it will be shown, or an ApiError. */
 export function publicName(value: unknown): string {
@@ -188,25 +206,8 @@ export function dropStale(database: DatabaseSync, subject: string, userId: strin
   database.prepare("DELETE FROM public_stats WHERE subject = ? AND user_id <> ?").run(subject, userId);
 }
 
-/**
- * The row's JSON and its pictures, which go in rows of their own so that neither a page nor a picture
- * is read with all the rest. Each is named by its content, so what an address shows never changes.
- */
-function apart(snapshot: Snapshot) {
-  const images = new Map<string, { type: string; bytes: Buffer }>();
-  const covers = Object.fromEntries(
-    Object.entries(snapshot.covers).map(([key, url]) => {
-      const [, type, data] = /^data:(.+);base64,(.*)$/.exec(url)!;
-      const bytes = Buffer.from(data, "base64");
-      const name = createHash("sha256").update(bytes).digest("hex").slice(0, IMAGE_NAME_LENGTH);
-      images.set(name, { type, bytes });
-      return [key, name];
-    }),
-  );
-  return { json: JSON.stringify({ ...snapshot, covers }), images };
-}
-
-function storeImages(database: DatabaseSync, token: string, images: ReturnType<typeof apart>["images"]) {
+/** Pictures go in rows of their own, so that neither a page nor a picture is read with all the rest. */
+function storeImages(database: DatabaseSync, token: string, images: Taken["images"]) {
   database.prepare("DELETE FROM public_image WHERE token = ?").run(token);
   const insert = database.prepare("INSERT INTO public_image (token, name, type, bytes) VALUES (?, ?, ?, ?)");
   for (const [name, { type, bytes }] of images) insert.run(token, name, type, bytes);
@@ -217,9 +218,9 @@ export function publish(
   database: DatabaseSync,
   user: { subject: string; id: string },
   name: string,
-  snapshot: Snapshot,
+  { snapshot, images }: Taken,
+  clock: Clock = {},
 ): SharePage {
-  const { json, images } = apart(snapshot);
   return transaction(database, () => {
     database
       .prepare(
@@ -227,7 +228,7 @@ export function publish(
          ON CONFLICT (subject) DO UPDATE SET user_id = excluded.user_id, name = excluded.name,
            as_of = excluded.as_of, snapshot = excluded.snapshot`,
       )
-      .run(user.subject, user.id, randomBytes(TOKEN_BYTES).toString("base64url"), name, today(), json);
+      .run(user.subject, user.id, randomBytes(TOKEN_BYTES).toString("base64url"), name, localDay(clock), JSON.stringify(snapshot));
     const page = pageOf(database, user.subject)!;
     storeImages(database, page.token, images);
     return page;
@@ -238,15 +239,20 @@ export function publish(
  * Never creates: a page turned off while its stats were being read stays off. Nor does it touch one
  * published since under another link or with another choice about when its owner listens.
  */
-export function refresh(database: DatabaseSync, subject: string, token: string, snapshot: Snapshot): SharePage | null {
-  const { json, images } = apart(snapshot);
+export function refresh(
+  database: DatabaseSync,
+  subject: string,
+  token: string,
+  { snapshot, images }: Taken,
+  clock: Clock = {},
+): SharePage | null {
   return transaction(database, () => {
     const { changes } = database
       .prepare(
         `UPDATE public_stats SET as_of = ?, snapshot = ?
          WHERE subject = ? AND token = ? AND json_extract(snapshot, '$.showWhen') = ?`,
       )
-      .run(today(), json, subject, token, Number(snapshot.showWhen));
+      .run(localDay(clock), JSON.stringify(snapshot), subject, token, Number(snapshot.showWhen));
     if (!changes) return null;
     storeImages(database, token, images);
     return pageOf(database, subject);

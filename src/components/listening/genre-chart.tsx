@@ -24,26 +24,29 @@ export function GenreChart({ genres }: { genres: DashboardStats["genres"] }) {
         <CardTitle>Genres</CardTitle>
         <CardDescription>Share of plays</CardDescription>
       </CardHeader>
-      <CardContent className="flex items-center gap-4">
-        <ChartContainer config={config} className="aspect-square h-40 shrink-0 sm:h-44">
-          <PieChart>
-            <ChartTooltip content={<ChartTooltipContent hideLabel nameKey="name" />} />
-            <Pie data={slices} dataKey="plays" nameKey="name" innerRadius="58%" strokeWidth={2}>
-              {slices.map((s) => (
-                <Cell key={s.name} fill={s.fill} />
-              ))}
-            </Pie>
-          </PieChart>
-        </ChartContainer>
-        <ul className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm">
-          {slices.map((s) => (
-            <li key={s.name} className="flex items-center gap-2">
-              <span className="size-2.5 shrink-0 rounded-full" style={{ background: s.fill }} />
-              <span className="truncate">{s.name}</span>
-              <span className="ml-auto tabular-nums text-muted-foreground">{Math.round((s.plays / total) * 100)}%</span>
-            </li>
-          ))}
-        </ul>
+      {/* Side by side only where the names still fit beside the ring */}
+      <CardContent className="@container">
+        <div className="flex flex-col items-center gap-4 @xs:flex-row">
+          <ChartContainer config={config} className="aspect-square h-40 shrink-0 sm:h-44">
+            <PieChart>
+              <ChartTooltip content={<ChartTooltipContent hideLabel nameKey="name" />} />
+              <Pie data={slices} dataKey="plays" nameKey="name" innerRadius="58%" strokeWidth={2}>
+                {slices.map((s) => (
+                  <Cell key={s.name} fill={s.fill} />
+                ))}
+              </Pie>
+            </PieChart>
+          </ChartContainer>
+          <ul className="flex w-full min-w-0 flex-col gap-1.5 text-sm @xs:flex-1">
+            {slices.map((s) => (
+              <li key={s.name} className="flex items-center gap-2">
+                <span className="size-2.5 shrink-0 rounded-full" style={{ background: s.fill }} />
+                <span className="truncate">{s.name}</span>
+                <span className="ml-auto tabular-nums text-muted-foreground">{Math.round((s.plays / total) * 100)}%</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       </CardContent>
     </Card>
   );

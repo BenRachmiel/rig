@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { isCoverPath } from "@/lib/public-path";
 import { INGEST_DIR } from "@/lib/env";
 import { preampHeaders } from "@/lib/identity";
 import { isInside, resolveSafe } from "@/lib/safe-path";
@@ -78,7 +79,7 @@ export async function proxy(request: NextRequest) {
   // Before anything that reads who is asking: there is nobody to ask about here
   const path = request.nextUrl.pathname;
   // A page's pictures set their own headers, and may be kept
-  if (path.startsWith("/s/")) return /^\/s\/[^/]+\/cover\/[^/]+$/.test(path) ? NextResponse.next() : publicPage(request);
+  if (path.startsWith("/s/")) return isCoverPath(path) ? NextResponse.next() : publicPage(request);
 
   // Other sites, sibling subdomains included, get nothing from the API with the user's cookie.
   // Absent on non-browser clients, which carry no ambient cookie to abuse

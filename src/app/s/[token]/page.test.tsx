@@ -18,12 +18,9 @@ afterAll(() => {
 });
 
 const user = { subject: "sub-1", id: "1" };
-const snapshot = {
-  showWhen: false,
-  covers: { "0": `data:image/jpeg;base64,${btoa("cover")}` },
-  photos: {},
-  places: {},
-  ranges: {} as never,
+const taken = {
+  snapshot: { showWhen: false, covers: { "0": "0123456789abcdef" }, photos: {}, places: {}, ranges: {} as never },
+  images: new Map([["0123456789abcdef", { type: "image/jpeg", bytes: Buffer.from("cover") }]]),
 };
 const props = (token: string, range?: string) => ({
   params: Promise.resolve({ token }),
@@ -34,12 +31,11 @@ describe("/s/<token>", () => {
   it("draws the stored row without asking anyone", async () => {
     const upstream = vi.fn();
     vi.stubGlobal("fetch", upstream);
-    const { token } = publish(db(), user, "<b>Listener", snapshot);
+    const { token } = publish(db(), user, "<b>Listener", taken);
     const page = await PublicPage(props(token, "bogus"));
     expect(page.props).toMatchObject({ name: "<b>Listener", initialRange: undefined });
     const address = page.props.snapshot.covers["0"];
-    expect(address).toMatch(new RegExp(`^/s/${token}/cover/[0-9a-f]{16}$`));
-    expect(JSON.stringify(page.props)).not.toContain("base64");
+    expect(address).toBe(`/s/${token}/cover/0123456789abcdef`);
     expect((await PublicPage(props(token, "1y"))).props.initialRange).toBe("1y");
     expect(renderToStaticMarkup(page)).toContain("&lt;b&gt;Listener</h1>");
     expect(await generateMetadata(props(token))).toEqual({ title: { absolute: "<b>Listener · Listening" } });
@@ -47,7 +43,7 @@ describe("/s/<token>", () => {
   });
 
   it("is not found once removed, like a made-up link", async () => {
-    const { token } = publish(db(), user, "Listener", snapshot);
+    const { token } = publish(db(), user, "Listener", taken);
     turnOff(db(), user.subject);
     for (const gone of [token, "nonsense"]) {
       await expect(PublicPage(props(gone))).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;404");

@@ -17,11 +17,14 @@ afterAll(() => {
 });
 
 const of = (...pictures: string[]) => ({
-  showWhen: false,
-  covers: Object.fromEntries(pictures.map((p, i) => [String(i), `data:image/png;base64,${btoa(p)}`])),
-  photos: {},
-  places: {},
-  ranges: {} as never,
+  snapshot: {
+    showWhen: false,
+    covers: Object.fromEntries(pictures.map((p, i) => [String(i), `${p}-name`])),
+    photos: {},
+    places: {},
+    ranges: {} as never,
+  },
+  images: new Map(pictures.map((p) => [`${p}-name`, { type: "image/png", bytes: Buffer.from(p) }])),
 });
 const publish = (subject: string, ...pictures: string[]) =>
   store.publish(db(), { subject, id: subject }, "Listener", of(...pictures)).token;

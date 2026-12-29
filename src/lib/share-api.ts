@@ -1,23 +1,23 @@
 /** Rig's public listening stats. For the browser. */
+import { fetchJson } from "@/lib/fetch-json";
 import { localTimeZone, localTzMinutes } from "@/lib/listening-api";
-import { jsonBody, readJson } from "@/lib/read-json";
-import { trackRequest } from "@/stores/net-store";
+import { jsonBody } from "@/lib/read-json";
 import type { ListedPage, SharePage, Snapshot } from "@/types/public-stats";
 
-const api = async <T>(path: string, init?: RequestInit): Promise<T> => readJson<T>(await trackRequest(fetch(path, init)));
-
-const clock = () => ({ tz: String(localTzMinutes()), zone: localTimeZone() });
+/** The browser's clock, as preamp's parameters. */
+export const clock = () => ({ tz: String(localTzMinutes()), zone: localTimeZone() });
 
 export const shareApi = {
-  mine: () => api<{ page: SharePage | null }>("/api/share"),
+  mine: () => fetchJson<{ page: SharePage | null }>("/api/share"),
   preview: (showWhen: boolean) =>
-    api<{ snapshot: Snapshot }>(`/api/share/preview?${new URLSearchParams({ showWhen: String(showWhen), ...clock() })}`),
-  publish: (name: string, showWhen: boolean) =>
-    api<{ page: SharePage }>("/api/share", jsonBody("POST", { name, showWhen, ...clock() })),
-  refresh: () => api<{ page: SharePage }>("/api/share", jsonBody("PUT", clock())),
-  turnOff: () => api<null>("/api/share", { method: "DELETE" }),
-  list: () => api<{ pages: ListedPage[] }>("/api/shares"),
-  remove: (token: string) => api<null>(`/api/shares/${encodeURIComponent(token)}`, { method: "DELETE" }),
+    fetchJson<{ snapshot: Snapshot }>(`/api/share/preview?${new URLSearchParams({ showWhen: String(showWhen), ...clock() })}`),
+  /** With `token`, changes that page, and fails if it is gone. */
+  publish: (name: string, showWhen: boolean, token?: string) =>
+    fetchJson<{ page: SharePage }>("/api/share", jsonBody("POST", { name, showWhen, token, ...clock() })),
+  refresh: () => fetchJson<{ page: SharePage }>("/api/share", jsonBody("PUT", clock())),
+  turnOff: () => fetchJson<null>("/api/share", { method: "DELETE" }),
+  list: () => fetchJson<{ pages: ListedPage[] }>("/api/shares"),
+  remove: (token: string) => fetchJson<null>(`/api/shares/${encodeURIComponent(token)}`, { method: "DELETE" }),
 };
 
 export const pageUrl = (origin: string, token: string) => `${origin}/s/${token}`;

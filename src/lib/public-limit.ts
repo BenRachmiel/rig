@@ -5,6 +5,7 @@
 import { Server, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP } from "node:net";
 import { PROXY_HOPS } from "@/lib/env";
+import { isCoverPath } from "@/lib/public-path";
 
 /** A page costs PAGE_COST and a picture 1, so a page with all its pictures is about 50. */
 export const CLIENT = { burst: 300, perSecond: 5, open: 64 };
@@ -49,10 +50,15 @@ function clientOf({ headers, socket }: IncomingMessage): string {
   return network(isIP(address) ? address : (socket.remoteAddress ?? ""));
 }
 
-/** The path, if it is under /s/ however it is spelled: what oauth2-proxy lets through arrives undecoded. */
-function publicPath(url: string): string | null {
+/**
+ * The path, if it is under /s/ however it is spelled: what oauth2-proxy lets through arrives undecoded.
+ * Null for any other path, undefined for a target that is no URL at all.
+ */
+function publicPath(url: string): string | null | undefined {
   // Appended, not resolved: against a base, //s/x would name a host
-  let { pathname } = new URL(url.startsWith("/") ? `http://rig${url}` : url, "http://rig");
+  const target = url.startsWith("/") ? `http://rig${url}` : url;
+  if (!URL.canParse(target, "http://rig")) return undefined;
+  let { pathname } = new URL(target, "http://rig");
   try {
     pathname = decodeURIComponent(pathname);
   } catch {
@@ -74,19 +80,21 @@ export function limiter() {
     return bucket;
   }
 
-  function refuse(response: ServerResponse, status: 429 | 503, seconds: number): false {
-    response
-      .writeHead(status, { "retry-after": String(seconds), "cache-control": "no-store", "content-type": "text/plain" })
-      .end("Too many requests, try again shortly\n");
+  function answer(response: ServerResponse, status: number, body: string, headers: Record<string, string> = {}): false {
+    response.writeHead(status, { ...headers, "cache-control": "no-store", "content-type": "text/plain" }).end(`${body}\n`);
     return false;
   }
+
+  const refuse = (response: ServerResponse, status: 429 | 503, seconds: number) =>
+    answer(response, status, "Too many requests, try again shortly", { "retry-after": String(seconds) });
 
   /** Lets the request on to the app, or answers it here. */
   function admit(request: IncomingMessage, response: ServerResponse): boolean {
     const path = publicPath(request.url ?? "/");
+    if (path === undefined) return answer(response, 400, "Bad request");
     if (path === null) return true;
     const client = clientBucket(clientOf(request));
-    const cost = path.includes("/cover/") ? 1 : PAGE_COST;
+    const cost = isCoverPath(path) ? 1 : PAGE_COST;
     const wait = pay(client, CLIENT, cost);
     if (wait) return refuse(response, 429, wait);
     if (client.open >= CLIENT.open) return refuse(response, 429, 1);

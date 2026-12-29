@@ -3,6 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ListeningRange } from "@/lib/listening-api";
+import { longDate } from "@/lib/listening-format";
 import type { Snapshot } from "@/types/public-stats";
 import { Artwork } from "./artwork";
 import { ListeningDashboard } from "./listening-dashboard";
@@ -13,10 +14,9 @@ export interface PublicViewProps {
   asOf: string;
   snapshot: Snapshot;
   initialRange?: ListeningRange;
+  /** What the name is set in: not a heading where the view is only a preview. */
+  nameAs?: "h1" | "p";
 }
-
-const longDate = (day: string) =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 const never = () => () => {};
 
@@ -24,7 +24,7 @@ const never = () => () => {};
  * The listening view as somebody else sees it, from a snapshot alone: nothing in it may ask rig for
  * anything. Also the preview of it.
  */
-export function PublicView({ name, asOf, snapshot, initialRange = "30d" }: PublicViewProps) {
+export function PublicView({ name, asOf, snapshot, initialRange = "30d", nameAs: Name = "h1" }: PublicViewProps) {
   const [range, setRange] = useState(initialRange);
   const artwork = useMemo(
     () => ({
@@ -41,7 +41,7 @@ export function PublicView({ name, asOf, snapshot, initialRange = "30d" }: Publi
     <Artwork value={artwork}>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight break-words">{name}</h1>
+          <Name className="text-xl font-semibold tracking-tight break-words">{name}</Name>
           <p className="text-sm text-muted-foreground">Listening, as of {longDate(asOf)}</p>
         </div>
         <RangeTabs value={range} onChange={setRange} />

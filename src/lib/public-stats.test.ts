@@ -61,9 +61,13 @@ describe("a snapshot", () => {
   });
 
   it("copies only what is on the list, with no id of preamp's", async () => {
-    const { ranges, covers, photos, places, showWhen } = await snapshot();
+    const taken = await snapshot();
+    const { ranges, covers, photos, places, showWhen } = taken.snapshot;
     expect(showWhen).toBe(false);
-    expect(covers).toEqual({ "0": "data:image/jpeg;base64,anBlZw==", "1": "data:image/jpeg;base64,anBlZw==" });
+    // Both pictures are the same bytes, so one image
+    expect(taken.images.size).toBe(1);
+    expect(covers).toEqual({ "0": expect.stringMatching(/^[0-9a-f]{16}$/), "1": covers["0"] });
+    expect(store.inlined(taken).covers).toEqual({ "0": "data:image/jpeg;base64,anBlZw==", "1": "data:image/jpeg;base64,anBlZw==" });
     expect(photos).toEqual({ Artist: "1" });
     // Only the listed song's, under its published id
     expect(places).toEqual({ "0": "2/2" });
@@ -78,12 +82,12 @@ describe("a snapshot", () => {
 
   it("goes without the place of a song whose album is gone", async () => {
     preamp.mockImplementation(async (url) => (url.includes("getAlbum") ? subsonic({ status: "failed" }) : answering(answer)(url)));
-    expect((await snapshot()).places).toEqual({});
+    expect((await snapshot()).snapshot.places).toEqual({});
   });
 
   it("holds nothing about when unless asked to", async () => {
     expect(JSON.stringify(await snapshot())).not.toMatch(/2026-01-02|byHour|series|bucket/);
-    expect((await snapshot(true)).ranges.all).toMatchObject({
+    expect((await snapshot(true)).snapshot.ranges.all).toMatchObject({
       bucket: "day",
       series: [{ bucket: "2026-01-02", plays: 3, seconds: 600 }],
       byHour: [3],
@@ -97,7 +101,7 @@ describe("a snapshot", () => {
     ["too big to keep", () => new Response("x".repeat(100_001), { headers: { "content-type": "image/png" } })],
   ])("goes without a cover %s", async (_, cover) => {
     preamp.mockImplementation(async (url) => (url.includes("getCoverArt") ? cover() : answering(answer)(url)));
-    expect((await snapshot()).covers).toEqual({});
+    expect((await snapshot()).snapshot.covers).toEqual({});
   });
 
   it("is not taken from a refusal", async () => {

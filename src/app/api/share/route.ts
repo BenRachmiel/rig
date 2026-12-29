@@ -25,31 +25,36 @@ async function stillActive(request: Request) {
   return me;
 }
 
+const notPublic = () => new ApiError("Your stats are not public", 404);
+
 export const GET = route(async (request: Request) => {
   const { subject } = await account(request);
   return Response.json({ page: pageOf(db(), subject) });
 });
 
-/** Publicize. */
+/** Publicize, or with `token` change the page at that link. */
 export const POST = route(async (request: Request) => {
   const body = await bodyOf(request);
   const name = publicName(body.name);
   const { headers } = await account(request);
-  const snapshot = await failAs(502, () => takeSnapshot(headers, body.showWhen === true, clockOf(body)));
+  const clock = clockOf(body);
+  const taken = await failAs(502, () => takeSnapshot(headers, body.showWhen === true, clock));
   const { subject, id } = await stillActive(request);
-  return Response.json({ page: publish(db(), { subject, id }, name, snapshot) });
+  // An edit must not bring back, under a new link, a page removed meanwhile
+  if (body.token !== undefined && pageOf(db(), subject)?.token !== body.token) throw notPublic();
+  return Response.json({ page: publish(db(), { subject, id }, name, taken, clock) });
 });
 
 /** Refresh, keeping the choice made when publicizing. */
 export const PUT = route(async (request: Request) => {
   const body = await bodyOf(request);
   const { headers, subject } = await account(request);
-  const notPublic = () => new ApiError("Your stats are not public", 404);
   const current = pageOf(db(), subject);
   if (!current) throw notPublic();
-  const snapshot = await failAs(502, () => takeSnapshot(headers, current.showWhen, clockOf(body)));
+  const clock = clockOf(body);
+  const taken = await failAs(502, () => takeSnapshot(headers, current.showWhen, clock));
   await stillActive(request);
-  const page = refresh(db(), subject, current.token, snapshot);
+  const page = refresh(db(), subject, current.token, taken, clock);
   if (!page) throw notPublic();
   return Response.json({ page });
 });

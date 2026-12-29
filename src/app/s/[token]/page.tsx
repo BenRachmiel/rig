@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { PublicView } from "@/components/listening/public-view";
 import { db } from "@/lib/db";
 import { LISTENING_RANGES } from "@/lib/listening-api";
+import { coverPath } from "@/lib/public-path";
 import { readPublic } from "@/lib/public-stats";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,7 @@ export default async function PublicPage({ params, searchParams }: Props) {
   if (!page) notFound();
   const { range } = await searchParams;
   const covers = Object.fromEntries(
-    Object.entries(page.snapshot.covers).map(([key, name]) => [key, `/s/${token}/cover/${name}`]),
+    Object.entries(page.snapshot.covers).map(([key, name]) => [key, coverPath(token, name)]),
   );
   return <PublicView {...page} snapshot={{ ...page.snapshot, covers }} initialRange={LISTENING_RANGES.find((r) => r.value === range)?.value} />;
 }

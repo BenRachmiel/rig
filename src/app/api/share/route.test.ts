@@ -58,6 +58,34 @@ describe("/api/share", () => {
   });
 });
 
+describe("editing", () => {
+  beforeEach(() => {
+    Object.assign(me, { id: "5", status: "active" });
+    onStats = () => {};
+  });
+
+  it("changes name and choice under the same link", async () => {
+    const first = await pageOf(await POST(as("erin", { name: "Erin" })));
+    const edited = await pageOf(await POST(as("erin", { name: "E", showWhen: true, token: first.token })));
+    expect(edited).toMatchObject({ token: first.token, name: "E", showWhen: true });
+  });
+
+  it("does not bring back a page that is gone", async () => {
+    const { token } = await pageOf(await POST(as("erin", { name: "Erin" })));
+    await DELETE(as("erin"));
+    expect((await POST(as("erin", { name: "E", token }))).status).toBe(404);
+    expect(await pageOf(await GET(as("erin")))).toBeNull();
+  });
+
+  it("dates the page by its owner's clock", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-04T23:30:00Z") });
+    const page = await pageOf(await POST(as("erin", { name: "Erin", zone: "Asia/Tokyo" })));
+    expect(page.asOf).toBe("2026-03-05");
+    expect((await pageOf(await PUT(as("erin", { tz: "-60" })))).asOf).toBe("2026-03-04");
+    vi.useRealTimers();
+  });
+});
+
 describe("what becomes of an account", () => {
   beforeEach(async () => {
     Object.assign(me, { id: "5", status: "active" });
