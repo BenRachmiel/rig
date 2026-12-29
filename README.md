@@ -9,7 +9,7 @@
 [![CI](https://github.com/BenRachmiel/rig/actions/workflows/ci.yaml/badge.svg)](https://github.com/BenRachmiel/rig/actions/workflows/ci.yaml)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 
-<img src="docs/images/home.webp" alt="The home page: a ridgeline with a play button that opens Reverb, a line summing up the week's listening, and recently played albums">
+<img src="docs/images/home.webp" alt="The home page: a ridgeline with a play button that opens Reverb, a line summing up the week's listening, and recently played albums. Along the bottom, the waveform of the song that is on, with the places to go and the player under it">
 
 </div>
 
@@ -25,12 +25,12 @@ Blind music discovery. Anonymous 30-second clips from your own library: skip, go
 
 Downloading a track ahead to draw its waveform works in Chromium-based browsers only.
 
-![Reverb playing an album: an oscilloscope above the track's waveform and controls, with synced lyrics scrolling beside them](docs/images/reverb.webp)
+![The full player: an oscilloscope above the track's waveform and controls, with synced lyrics scrolling beside them](docs/images/reverb.webp)
 
 <p align="center">
   <img src="docs/images/clip-mobile.webp" width="280" alt="An anonymous clip on a phone, showing only the oscilloscope">
   &nbsp;&nbsp;
-  <img src="docs/images/album-mobile.webp" width="280" alt="An album playing on a phone: the oscilloscope, the track's waveform and the controls above the tab bar">
+  <img src="docs/images/album-mobile.webp" width="280" alt="An album playing on a phone: the oscilloscope, the track's waveform and the controls, above a row to switch to the lyrics or the queue">
 </p>
 
 ### Library: browse and repair
@@ -46,6 +46,8 @@ An album's page shows what you play on it, its credits, label and release detail
 ![An album page: the track list with a bar for how often each is played, play totals, credits and the story of the album](docs/images/album.webp)
 
 <p align="center">
+  <img src="docs/images/home-mobile.webp" width="280" alt="The home page on a phone, with the console at the bottom: the song that is on over the places to go">
+  &nbsp;&nbsp;
   <img src="docs/images/artist-mobile.webp" width="280" alt="An artist page on a phone">
 </p>
 
@@ -79,6 +81,7 @@ The model never touches files. Once you approve an album, Rig copies it, checks 
 ### And the rest
 
 - **Home**: the way into Reverb, a search over the whole library, your week's listening in a line with an album to try, and albums to jump back into, from a decade, and recently added.
+- **The controls**: on a desktop, a line along the bottom, which is the waveform of the song that is on; click it to seek. The places to go, the song and its buttons are under it, and the queue, the lyrics and the search rise from it. On a phone, a small console that shrinks to a pill as you scroll down and returns as you scroll up. Tap the song for the full player, swipe its cover for the next one, drag along its waveform to seek.
 - **Ctrl K** (⌘ K on a Mac), on a desktop: go anywhere or find anything in the library from the keyboard. Space pauses and plays.
 - **Queue**: what plays next, to reorder, add to, shuffle or repeat, from the player. **Clear** in it ends playback.
 - **Playlists and favorites**: under Library and on the home page. They live in Preamp, so your Subsonic apps have them too.

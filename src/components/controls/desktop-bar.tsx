@@ -136,7 +136,7 @@ function Places({ searching, onSearch }: { searching: boolean; onSearch: () => v
     </PlaceButton>
   );
   return (
-    <nav className="flex min-w-0 items-center">
+    <nav aria-label="Main" className="flex min-w-0 items-center">
       <PlaceButton href="/" aria-label="rig" className="mr-2.5 flex shrink-0 cursor-pointer items-center gap-2 text-[17px] font-bold tracking-tight pointer-coarse:h-11">
         <Mark className="size-6" />
         <span className="max-[1360px]:hidden">rig</span>
