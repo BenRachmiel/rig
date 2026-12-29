@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { BARS, bufferTrack, computePeaks, maxWaveformSeconds, providePeaks, readTrack, useDownload, useWaveforms } from "./waveform";
+import { BARS, bufferTrack, computePeaks, maxWaveformSeconds, outline, providePeaks, readTrack, useDownload, useWaveforms } from "./waveform";
 import { decodeAudio, getStoredPeaks } from "./normalize";
 import { createTrackAnalyser, hasWholeSamples } from "./track-analyser";
 import type { SongID3 } from "@/types/api";
@@ -36,7 +36,7 @@ describe("computePeaks", () => {
     // Loud material throughout, differing by little, and one half a touch louder
     const peaks = computePeaks(audio(levels((bar) => (bar < 48 ? 0.8 : 0.9))));
     expect(peaks).toHaveLength(BARS);
-    expect(peaks[0]).toBe(20);
+    expect(peaks[0]).toBe(0);
     expect(peaks[BARS - 1]).toBe(255);
   });
 
@@ -51,12 +51,24 @@ describe("computePeaks", () => {
   it("takes every channel into account", () => {
     const peaks = computePeaks(audio(levels(() => 0), levels((bar) => (bar === 5 ? 0.5 : 0))));
     expect(peaks[(5 * BARS) / 96]).toBe(255);
-    expect(peaks[(6 * BARS) / 96]).toBe(20);
+    expect(peaks[(6 * BARS) / 96]).toBe(0);
   });
 
   it("is flat for silence and full for a track that never changes", () => {
     expect(computePeaks(audio([0, 0])).every((v) => v === 0)).toBe(true);
     expect(computePeaks(audio(levels(() => 0.5))).every((v) => v === 255)).toBe(true);
+  });
+});
+
+describe("outline", () => {
+  it("spreads the averages over the whole height, so that fewer bars differ as much as many", () => {
+    // Every three slices are about as loud as the next three
+    const peaks = Uint8Array.of(0, 255, 120, 0, 255, 150, 0, 255, 180);
+    expect([...outline(peaks, 3)]).toEqual([20, 116, 255]);
+  });
+
+  it("makes up no bars there are none for", () => {
+    expect([...outline(Uint8Array.of(0, 255), 9)]).toEqual([20, 255]);
   });
 });
 

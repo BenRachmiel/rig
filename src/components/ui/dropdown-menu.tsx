@@ -4,6 +4,7 @@ import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 
 import { BorderLabel } from "@/components/ui/border-label"
+import { useBackCloses } from "@/hooks/use-back-closes"
 import { EDGE_PX } from "@/lib/menu-place"
 import { cn } from "@/lib/utils"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
@@ -26,20 +27,10 @@ function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props) {
   return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
 }
 
-/** Back closes a menu before anything else, where the browser lets it. */
-function useBackCloses(menu: React.RefObject<HTMLElement | null>) {
-  React.useEffect(() => {
-    if (!("CloseWatcher" in window)) return
-    const back = new (window.CloseWatcher as new () => { onclose: () => void; destroy: () => void })()
-    back.onclose = () => menu.current?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
-    return () => back.destroy()
-  }, [menu])
-}
-
 /** Scrolls when there is no room for all of it, and leaves the name in the border alone. */
 function MenuItems({ children }: { children: React.ReactNode }) {
   const box = React.useRef<HTMLDivElement>(null)
-  useBackCloses(box)
+  useBackCloses(true, () => box.current?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })))
   return (
     <div ref={box} className="min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[inherit] p-[5px] pt-[7px] pointer-coarse:p-1.5 pointer-coarse:pt-2">
       {children}

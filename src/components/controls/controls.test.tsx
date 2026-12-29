@@ -209,6 +209,15 @@ describe("on a phone", () => {
     useLibraryStore.getState().wantSearch(false);
   });
 
+  it("closes the index at the browser's Back", async () => {
+    const watcher = { onclose: () => {}, destroy: vi.fn() };
+    vi.stubGlobal("CloseWatcher", vi.fn(function () { return watcher; }));
+    await act(async () => { container.querySelector<HTMLElement>("[aria-controls=index]")!.click(); });
+    act(() => watcher.onclose());
+    expect(find("Index")!.hasAttribute("inert")).toBe(true);
+    expect(watcher.destroy).toHaveBeenCalled();
+  });
+
   it("puts the index away for the player", async () => {
     await act(async () => { container.querySelector<HTMLElement>("[aria-controls=index]")!.click(); });
     act(() => useNavStore.getState().showLayers({ player: true }));

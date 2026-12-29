@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { motion, useMotionValue } from "motion/react";
 import { Ellipsis, X } from "lucide-react";
 import { usePlayback } from "@/contexts/playback-context";
+import { useBackCloses } from "@/hooks/use-back-closes";
 import { useFullPlayer } from "@/hooks/use-full-player";
 import { cn } from "@/lib/utils";
 import { useNavStore } from "@/stores/nav-store";
@@ -35,6 +36,7 @@ export function PhoneConsole() {
   const closeIndex = () => setIndexOn(null);
   // Nor is it still there when the player closes
   if (player.isOpen && indexOn) closeIndex();
+  useBackCloses(indexOpen, closeIndex);
 
   return (
     <>

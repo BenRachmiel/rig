@@ -1,22 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
+import { outline } from "@/lib/waveform";
 
 const COUNT = 96;
-/** Silence still shows as a dot. */
-const MIN_BAR = 8;
 
 /** Stands in while the real outline is being made. */
 const placeholder = (count: number) => Uint8Array.from({ length: count }, (_, i) => 90 + 60 * Math.sin(i / 3) * Math.sin(i / 11));
-
-/** In at most `count` bars, each the average of those it stands for. */
-export function fewerBars(peaks: Uint8Array, count: number): Uint8Array {
-  if (count >= peaks.length) return peaks;
-  const from = (i: number) => Math.floor((i * peaks.length) / count);
-  return Uint8Array.from({ length: count }, (_, i) => {
-    const slice = peaks.subarray(from(i), from(i + 1));
-    return slice.reduce((sum, v) => sum + v, 0) / slice.length;
-  });
-}
 
 /** A track's outline as thin bars, the played part bright. Fills its parent, with a bar every `pitch` px where the usual number would be too few or too many. */
 export function WaveformBars({ peaks, pitch, progress }: { peaks: Uint8Array | "pending"; pitch?: number; progress: number }) {
@@ -27,9 +16,9 @@ export function WaveformBars({ peaks, pitch, progress }: { peaks: Uint8Array | "
     size.observe(el);
     return () => size.disconnect();
   }, [pitch]);
-  const bars = useMemo(() => (peaks === "pending" ? placeholder(count) : fewerBars(peaks, count)), [peaks, count]);
+  const bars = useMemo(() => (peaks === "pending" ? placeholder(count) : outline(peaks, count)), [peaks, count]);
   const d = useMemo(() => Array.from(bars, (v, i) => {
-    const h = Math.max(MIN_BAR, v) / 2;
+    const h = v / 2;
     return `M${i + 0.5} ${128 - h}V${128 + h}`;
   }).join(""), [bars]);
   const svg = (className: string, style?: React.CSSProperties) => (
