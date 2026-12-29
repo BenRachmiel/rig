@@ -18,6 +18,8 @@ interface SyncedLyricsProps {
   onSeek: (time: number) => void;
   /** Instead of the listener's setting. */
   view?: LyricsView;
+  /** Opened on purpose, so say when there are none. */
+  asked?: boolean;
 }
 
 /** Side-by-side needs room; phones get the scrolling drawer instead. */
@@ -49,10 +51,10 @@ export function useLyrics(songId: string) {
 }
 
 /** Mount with `key={songId}`, so one song's lyrics never render against another's position. */
-export function SyncedLyrics({ songId, position, onSeek, view: asked }: SyncedLyricsProps) {
+export function SyncedLyrics({ songId, position, onSeek, view: given, asked = !!given }: SyncedLyricsProps) {
   const lyrics = useLyrics(songId);
   const chosen = useLyricsView();
-  const view = asked ?? chosen;
+  const view = given ?? chosen;
   // Rounded: seeking to a line's start, in seconds, can come back a fraction of a millisecond short of it
   const ms = Math.round(position * 1000);
   const shown = lyrics?.synced ? lyricWindow(lyrics.line, ms) : null;

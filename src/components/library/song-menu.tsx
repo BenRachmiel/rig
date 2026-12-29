@@ -146,19 +146,26 @@ interface MenuProps extends ItemsProps {
   title: string;
 }
 
+interface SongMenuProps extends MenuProps {
+  className?: string;
+  /** More entries, after the song's. */
+  children?: React.ReactNode;
+}
+
 /** The menu behind a button, for those who would not think of pressing longer. */
-export function SongMenu({ title, ...items }: MenuProps) {
+export function SongMenu({ title, className, children, ...items }: SongMenuProps) {
   return (
     // React hands what happens in the menu to the row around it too, whose own menu a long press would open
     <span className="contents" onTouchStart={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={<Button variant="ghost" size="icon" className="shrink-0 text-muted-foreground pointer-coarse:size-11" aria-label={`More for ${title}`} />}
+          render={<Button variant="ghost" size="icon" className={cn("shrink-0 text-muted-foreground pointer-coarse:size-11", className)} aria-label={`More for ${title}`} />}
         >
           <MoreHorizontal className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60" aria-label={title}>
           <SongMenuItems {...items} />
+          {children}
         </DropdownMenuContent>
       </DropdownMenu>
     </span>

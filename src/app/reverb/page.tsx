@@ -1,48 +1,18 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useRef } from "react";
-import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef } from "react";
 import { usePlayback } from "@/contexts/playback-context";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useAudioReactivity } from "@/hooks/use-audio-reactivity";
 import { ClipUI } from "@/components/reverb/clip-ui";
-import { AlbumUI } from "@/components/reverb/album-ui";
 import { ViewToggle } from "@/components/reverb/stage";
 import { useFullPlayer } from "@/hooks/use-full-player";
 
-const IMMERSIVE_PARAM = "immersive";
-
-/** Immersive mode, kept in the address so that going back leaves it. */
-function useImmersive(possible: boolean) {
-  const wanted = useSearchParams().has(IMMERSIVE_PARAM);
-  // Going back takes a moment, in which the address is still the old one
-  const leaving = useRef(false);
-  useEffect(() => { leaving.current = false; }, [wanted]);
-  const setImmersive = useCallback((on: boolean) => {
-    if (leaving.current || on === new URLSearchParams(window.location.search).has(IMMERSIVE_PARAM)) return;
-    if (on) window.history.pushState({ immersive: true }, "", `?${IMMERSIVE_PARAM}`);
-    else if (window.history.state?.immersive) {
-      leaving.current = true;
-      window.history.back();
-    }
-    else window.history.replaceState(null, "", window.location.pathname);
-  }, []);
-  // With nothing on, not left waiting for the next album
-  useEffect(() => {
-    if (wanted && !possible) setImmersive(false);
-  }, [wanted, possible, setImmersive]);
-  return [wanted && possible, setImmersive] as const;
-}
-
+/** Anonymous clips, to listen without knowing. What is chosen from them plays in the full player, over this. */
 export default function ReverbPage() {
-  return <Suspense><Reverb /></Suspense>;
-}
-
-function Reverb() {
   const engine = usePlayback();
-  const { state, dispatch, commit, retry, unqueue, move } = useReverbSession();
-  const [immersive, setImmersive] = useImmersive(state.phase === "album");
-  const { close } = useFullPlayer();
+  const { state, dispatch, commit, retry, toClips } = useReverbSession();
+  const { open } = useFullPlayer();
   const reactivityRef = useAudioReactivity(engine.analyserNode, engine.isPlaying);
 
   const handlePauseToggle = useCallback(() => {
@@ -52,11 +22,14 @@ function Reverb() {
 
   const handleSkip = useCallback(() => dispatch({ type: "SKIP", manual: true }), [dispatch]);
   const handleBack = useCallback(() => dispatch({ type: "BACK" }), [dispatch]);
-  const handleAbandon = useCallback(() => {
-    engine.stop();
-    dispatch({ type: "ABANDON_ALBUM" });
-  }, [engine, dispatch]);
-  const handleStart = useCallback(() => dispatch({ type: "RESTART" }), [dispatch]);
+
+  const albumOn = state.phase === "album";
+  // An album that starts here was chosen here, unlike one that was on already
+  const wasOn = useRef(albumOn);
+  useEffect(() => {
+    if (albumOn && !wasOn.current) open();
+    wasOn.current = albumOn;
+  }, [albumOn, open]);
 
   return (
     <div
@@ -70,19 +43,20 @@ function Reverb() {
       <ViewToggle />
       {/* Content */}
       <div className="flex flex-col items-center justify-center h-full px-6 max-w-sm md:max-w-2xl lg:max-w-4xl mx-auto">
-        {/* Idle */}
-        {state.phase === "idle" && !state.error && (
+        {/* Nothing going on here, though an album may be on */}
+        {(albumOn || (state.phase === "idle" && !state.error)) && (
           <div className="flex flex-col items-center gap-4 animate-in fade-in duration-500">
             <span className="text-sm font-light tracking-[0.3em] uppercase text-muted-foreground">
               reverb
             </span>
             <div className="w-12 h-px bg-foreground/20" />
             <button
-              onClick={handleStart}
+              onClick={albumOn ? toClips : () => dispatch({ type: "RESTART" })}
               className="px-6 py-3 text-xs tracking-[0.2em] uppercase text-muted-foreground hover:text-foreground transition-colors"
             >
-              begin
+              {albumOn && state.pool.length ? "back to clips" : "begin"}
             </button>
+            {albumOn && <p className="max-w-64 text-center text-xs text-balance text-muted-foreground">Clips take the place of what is on, and of its queue</p>}
           </div>
         )}
 
@@ -130,36 +104,6 @@ function Reverb() {
               clipGeneration={state.poolIndex}
               quick={state.quick}
               coverArt={state.currentClip?.song.coverArt}
-              normalizationEnabled={engine.normalizationEnabled}
-              onNormalizationToggle={() => engine.setNormalizationEnabled(!engine.normalizationEnabled)}
-            />
-          </div>
-        )}
-
-        {/* Album */}
-        {state.phase === "album" && (
-          <div className="w-full flex-1 min-h-0 animate-in fade-in slide-in-from-bottom-2 duration-500">
-            <AlbumUI
-              queue={state.queue}
-              currentTrackIndex={state.albumTrackIndex}
-              progress={engine.progress}
-              position={engine.position}
-              isPlaying={engine.wantsPlay}
-              isLoading={engine.isBuffering || engine.isStalled}
-              buffered={engine.buffered}
-              nextReady={engine.nextReady}
-              onPauseToggle={handlePauseToggle}
-              onNextTrack={engine.nextTrack}
-              onPrevTrack={engine.previousTrack}
-              onSelectTrack={engine.playAlbumTrack}
-              onRemove={unqueue}
-              onMove={move}
-              onSeek={engine.seek}
-              onAbandon={handleAbandon}
-              immersive={immersive}
-              onImmersive={setImmersive}
-              onPutAway={close}
-              analyserNode={engine.analyserNode}
               normalizationEnabled={engine.normalizationEnabled}
               onNormalizationToggle={() => engine.setNormalizationEnabled(!engine.normalizationEnabled)}
             />

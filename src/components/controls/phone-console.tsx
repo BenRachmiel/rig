@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, useMotionValue } from "motion/react";
@@ -22,7 +22,7 @@ const KEY = "h-full focus-visible:outline-2 focus-visible:-outline-offset-2 focu
 
 /** Everything at the bottom of a phone: what is on and the way around, or a pill of it while the page is scrolled down. */
 export function PhoneConsole() {
-  const engine = usePlayback();
+  const { song } = usePlayback();
   const player = useFullPlayer();
   const pathname = usePathname();
   const { main, rest } = usePlaces();
@@ -33,9 +33,8 @@ export function PhoneConsole() {
   const [indexOn, setIndexOn] = useState<string | null>(null);
   const indexOpen = indexOn === pathname;
   const closeIndex = () => setIndexOn(null);
-  // The player shows the song itself
-  const song = player.isOpen ? null : engine.song;
-  useEffect(() => { if (!player.isOpen) useNavStore.getState().playerOpen(false); }, [player.isOpen]);
+  // Nor is it still there when the player closes
+  if (player.isOpen && indexOn) closeIndex();
 
   return (
     <>

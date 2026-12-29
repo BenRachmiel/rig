@@ -56,10 +56,15 @@ describe("on a phone", () => {
   const find = (label: string) => container.querySelector<HTMLElement>(`[aria-label="${label}"]`);
   const console_ = () => find("Main")!.parentElement!;
   const display = () => console_().querySelector<HTMLElement>('[aria-label^="Open full player"]');
+  const opened = () => useNavStore.getState().layers.player;
   const pill = () => [...container.querySelectorAll<HTMLElement>('[aria-label^="Open full player"]')].find((el) => el !== display());
   const [COVER, WORDS] = [0, 1];
   const touch = (el: Element, type: string, x = 0, y = 0) =>
     act(async () => { el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: [{ clientX: x, clientY: y }] })); });
+  const closePlayer = () => act(() => {
+    window.history.replaceState(null, "", "/");
+    useNavStore.getState().showLayers({ player: false });
+  });
   /** From 100, 100 by way of each point; a touch that is let go is a click too, if a browser thinks it short enough. */
   const drag = async (zone: number, ...points: [number, number][]) => {
     const el = display()!.children[zone];
@@ -89,6 +94,7 @@ describe("on a phone", () => {
       root.unmount();
       useNavStore.getState().hideMenu(false);
     });
+    closePlayer();
     document.body.replaceChildren();
     MotionGlobalConfig.skipAnimations = false;
     vi.restoreAllMocks();
@@ -97,15 +103,15 @@ describe("on a phone", () => {
 
   it("opens the player at a tap anywhere on the song", async () => {
     await (await drag(WORDS))();
-    expect(push).toHaveBeenCalledExactlyOnceWith("/reverb");
+    expect(opened()).toBe(true);
   });
 
   it("opens the player when the song is dragged up, once", async () => {
     await (await drag(COVER, [100, 85], [110, 40]))();
-    expect(push).toHaveBeenCalledExactlyOnceWith("/reverb");
-    push.mockClear();
+    expect(opened()).toBe(true);
+    closePlayer();
     await (await drag(WORDS, [100, 85]))();
-    expect(push).not.toHaveBeenCalled();
+    expect(opened()).toBe(false);
   });
 
   it("scrubs from where the song is, and only seeks when let go", async () => {
@@ -116,7 +122,7 @@ describe("on a phone", () => {
     await release();
     expect(engine.seek).toHaveBeenCalledExactlyOnceWith(65);
     expect(container.textContent).not.toContain("+0:25");
-    expect(push).not.toHaveBeenCalled();
+    expect(opened()).toBe(false);
   });
 
   it("gives a scrub up when slid up, and takes it on again", async () => {
@@ -135,7 +141,7 @@ describe("on a phone", () => {
     await vi.waitFor(() => expect(engine.previousTrack).toHaveBeenCalledOnce());
     await (await drag(COVER, [85, 100]))();
     expect(engine.nextTrack).toHaveBeenCalledOnce();
-    expect(push).not.toHaveBeenCalled();
+    expect(opened()).toBe(false);
     expect(engine.seek).not.toHaveBeenCalled();
   });
 
@@ -146,7 +152,7 @@ describe("on a phone", () => {
     await (await drag(COVER, [100, 20]))();
     expect(engine.seek).not.toHaveBeenCalled();
     expect(engine.nextTrack).not.toHaveBeenCalled();
-    expect(push).not.toHaveBeenCalled();
+    expect(opened()).toBe(false);
   });
 
   it("is a pill while the menu is away, which names a song that comes on", async () => {
@@ -203,15 +209,11 @@ describe("on a phone", () => {
     useLibraryStore.getState().wantSearch(false);
   });
 
-  it("makes way for the full player at once, and forgets when back that it was open", async () => {
-    useNavStore.getState().playerOpen(true);
-    at.path = "/reverb";
-    await render();
-    expect(find("Player")).toBeNull();
-    expect(useNavStore.getState().playerOpened).toBe(true);
-    at.path = "/library";
-    await render();
-    expect(useNavStore.getState().playerOpened).toBe(false);
+  it("puts the index away for the player", async () => {
+    await act(async () => { container.querySelector<HTMLElement>("[aria-controls=index]")!.click(); });
+    act(() => useNavStore.getState().showLayers({ player: true }));
+    act(() => useNavStore.getState().showLayers({ player: false }));
+    expect(find("Index")!.hasAttribute("inert")).toBe(true);
   });
 });
 

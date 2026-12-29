@@ -38,12 +38,10 @@ type Panel = "search" | "lyrics" | "queue";
 /** The line along the bottom of a desktop: the waveform of what is on, and under it the places, the transport and the song. */
 export function DesktopBar() {
   const engine = usePlayback();
-  const player = useFullPlayer();
   const pathname = usePathname();
   const wide = useMediaQuery(WIDE_QUERY);
   const openSettings = useNavStore((s) => s.openSettings);
-  // The full player has its own controls for it
-  const song = player.isOpen ? null : engine.song;
+  const { song } = engine;
   /** With the page it was opened on, which the search panel goes away with. */
   const [opened, setOpened] = useState<{ panel: Panel; on: string } | null>(null);
   const panel = opened?.panel === "search" && opened.on !== pathname ? null : opened?.panel;
@@ -167,8 +165,6 @@ function Song({ song, panel, onToggle }: { song: SongID3; panel?: Panel | null; 
   const links = songLinks(song);
   const menu = { songs: async () => [song], title: song.title, play: engine.resume };
   const loading = engine.isBuffering || engine.isStalled;
-  // Being here, the player is closed, however that was done
-  useEffect(() => useNavStore.getState().playerOpen(false), []);
   return (
     <>
       <SongContextMenu {...menu}>

@@ -53,6 +53,8 @@ export interface ReverbSession {
   pending: Pending | null;
   /** Repeat the load that ended in `state.error`. */
   retry: () => void;
+  /** Stop the album and go on with clips: the ones it came from, or new ones. */
+  toClips: () => void;
   /** Stop and forget the session. */
   end: () => void;
 }
@@ -115,6 +117,11 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
     stop();
     dispatch({ type: "RESET" });
   }, [stop, cancelLoad]);
+
+  const toClips = useCallback(() => {
+    stop();
+    dispatch({ type: "ABANDON_ALBUM" });
+  }, [stop]);
 
   // Clips are auditions, heard on the Reverb screen only. An album that was chosen carries on.
   useEffect(() => {
@@ -318,8 +325,8 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
   }, [canRetryAlbum, commit, loadAlbum]);
 
   const value = useMemo(
-    () => ({ state, dispatch, commit, loadAlbum, playSongs, enqueue, unqueue, move, pending, retry, end }),
-    [state, commit, loadAlbum, playSongs, enqueue, unqueue, move, pending, retry, end],
+    () => ({ state, dispatch, commit, loadAlbum, playSongs, enqueue, unqueue, move, pending, retry, toClips, end }),
+    [state, commit, loadAlbum, playSongs, enqueue, unqueue, move, pending, retry, toClips, end],
   );
   return <ReverbSessionContext value={value}>{children}</ReverbSessionContext>;
 }

@@ -44,8 +44,8 @@ export function SongCover({ song }: { song: Pick<SongID3, "coverArt"> }) {
   );
 }
 
-/** The one filled control. `bare` where even that is too much. */
-export function PlayButton({ bare }: { bare?: boolean }) {
+/** The one filled control. `bare` where even that is too much, `large` in the full player. */
+export function PlayButton({ bare, large }: { bare?: boolean; large?: boolean }) {
   const engine = usePlayback();
   // Not `isPlaying`: a track on its way can already be paused, with the old one still sounding
   const { wantsPlay } = engine;
@@ -53,10 +53,17 @@ export function PlayButton({ bare }: { bare?: boolean }) {
   return (
     <button
       onClick={wantsPlay ? engine.pause : engine.resume}
-      className="flex size-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
+      className={cn("flex shrink-0 items-center justify-center focus-visible:outline-2 focus-visible:outline-ring", large ? "size-16 rounded-2xl" : "size-11 rounded-lg")}
       aria-label={wantsPlay ? "Pause" : "Play"}
     >
-      <span className={cn("flex size-10 items-center justify-center rounded-lg transition-opacity", !bare && "bg-foreground text-background", loading && "opacity-45")}>
+      <span
+        className={cn(
+          "flex items-center justify-center transition-opacity",
+          large ? "size-16 rounded-2xl [&_svg]:size-7" : "size-10 rounded-lg",
+          !bare && "bg-foreground text-background",
+          loading && "opacity-45",
+        )}
+      >
         {wantsPlay ? <Pause className="size-4.5 fill-current" /> : <Play className="size-4.5 ml-0.5 fill-current" />}
       </span>
     </button>

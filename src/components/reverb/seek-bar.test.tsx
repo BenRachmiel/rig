@@ -39,11 +39,11 @@ describe("SeekBar", () => {
     pointer("pointerdown", slider);
     slideTo(100);
     slideTo(150);
-    expect(container.textContent).toContain("2:30-0:50");
+    expect(container.textContent).toContain("2:303:20");
     expect(onSeek).not.toHaveBeenCalled();
     pointer("pointerup", window);
     expect(onSeek).toHaveBeenCalledExactlyOnceWith(150);
-    expect(container.textContent).toContain("0:50-2:30");
+    expect(container.textContent).toContain("0:503:20");
   });
 
   it("does nothing for a press that moves nothing, or a drag the system takes over", () => {

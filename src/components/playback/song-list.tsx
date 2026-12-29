@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { GripVertical, X } from "lucide-react";
 import type { QueueItem } from "@/app/reverb/reducer";
+import { RowMark } from "@/components/library/row-mark";
 import { SongContextMenu, SongMenu } from "@/components/library/song-menu";
 import { cn, formatTime } from "@/lib/utils";
 import type { SongID3 } from "@/types/api";
@@ -32,7 +33,7 @@ const SPARE_ROWS = 10;
 /** Dragging this close to an edge scrolls, by so much a frame. */
 const EDGE_PX = 48;
 const EDGE_STEP_PX = 8;
-const SIDE_BUTTON = "flex size-9 shrink-0 items-center justify-center text-foreground/40 hover:text-foreground pointer-coarse:size-11";
+const SIDE_BUTTON = "flex size-9 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground pointer-coarse:size-11";
 
 interface Drag {
   key: number;
@@ -190,23 +191,26 @@ export const SongList = memo(function SongList({ name, items, current, onSelect,
                 aria-setsize={items.length}
                 aria-posinset={i + 1}
                 className={cn(
-                  "absolute inset-x-0 top-0 flex items-center rounded-md hover:bg-foreground/5",
-                  key === drag?.key ? "z-10 bg-accent shadow-lg" : drag && "transition-transform duration-150",
+                  "absolute inset-x-0 top-0 flex items-center rounded-[9px] hover:bg-foreground/5",
+                  (on || key === drag?.key) && "bg-accent",
+                  key === drag?.key ? "z-10 shadow-lg" : drag && "transition-transform duration-150",
                 )}
                 style={{ height: ROW_PX, transform: `translateY(${topOf(key, i)}px)` }}
               >
                 <button
                   onClick={() => onSelect(i)}
                   aria-current={on}
-                  className={cn("flex h-full min-w-0 flex-1 items-center gap-3 px-3 text-left text-sm", !on && "text-foreground/60")}
+                  className="flex h-full min-w-0 flex-1 items-center gap-3 px-3 text-left text-sm"
                 >
-                  <span className="w-6 shrink-0 text-right font-mono text-xs tabular-nums opacity-60">{i + 1}</span>
+                  <span className={cn("flex w-6 shrink-0 justify-center font-mono text-[11px] tabular-nums", !on && "text-muted-foreground")}>
+                    <RowMark pending={false} current={on}>{String(i + 1).padStart(2, "0")}</RowMark>
+                  </span>
                   {art?.(song)}
                   <span className="min-w-0 flex-1">
                     <span className={cn("block truncate", on && "font-medium")}>{song.title}</span>
-                    <span className="block truncate text-xs opacity-60">{song.artist}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{song.artist}</span>
                   </span>
-                  <span className="font-mono text-xs tabular-nums opacity-60">{formatTime(song.duration)}</span>
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">{formatTime(song.duration)}</span>
                 </button>
                 {!queue && <SongMenu {...menu} />}
                 {onRemove && !(queue && on) ? (

@@ -70,9 +70,9 @@ export function SeekBar({ progress, duration, buffered, loading, nextReady, peak
   const clock = "font-mono text-xs tabular-nums text-muted-foreground";
 
   return (
-    <div className={cn("max-w-full", inline ? "flex items-center gap-3" : "flex flex-col gap-1", className)}>
+    <div className={cn("max-w-full", inline ? "flex items-center gap-3" : "flex flex-col gap-2", className)}>
       {inline && <span className={clock}>{formatTime(time)}</span>}
-      <div ref={keepTouches} className={cn("group relative flex items-center rounded ring-ring/50 has-focus-visible:ring-3", inline ? "flex-1 h-8" : edge ? "h-8 w-full" : "w-full h-10")}>
+      <div ref={keepTouches} className={cn("group relative flex items-center rounded ring-ring/50 has-focus-visible:ring-3", inline ? "flex-1 h-8" : edge ? "h-8 w-full" : "w-full h-14")}>
         <SeekLine peaks={peaks} pitch={edge ? EDGE_PITCH_PX : undefined} progress={played} buffered={buffered} loading={loading} />
         <input
           type="range"
@@ -112,8 +112,8 @@ export function SeekBar({ progress, duration, buffered, loading, nextReady, peak
         <span className={clock}>{formatTime(duration)}</span>
       ) : !edge && (
         <div className={cn("flex justify-between", clock)}>
-          <span>{formatTime(time)}</span>
-          <span>-{formatTime(duration - time)}</span>
+          <span className="text-foreground">{formatTime(time)}</span>
+          <span>{formatTime(duration)}</span>
         </div>
       )}
     </div>

@@ -50,7 +50,8 @@ export function WaveformBars({ peaks, pitch, progress }: { peaks: Uint8Array | "
       data-waveform={peaks === "pending" ? "pending" : "ready"}
       className={cn("relative size-full", peaks === "pending" && "animate-[pulse_2.4s_ease-in-out_infinite] motion-reduce:animate-none")}
     >
-      <span className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-foreground/15" />
+      {/* `--ext`: how far the line goes on past the bars, to where it meets an edge */}
+      <span className="absolute inset-x-[calc(-1*var(--ext,0px))] top-1/2 h-px -translate-y-1/2 bg-foreground/15" />
       {svg("text-foreground/25")}
       {peaks !== "pending" && svg("text-foreground", { clipPath: `inset(0 ${((1 - progress) * 100).toFixed(2)}% 0 0)` })}
     </div>

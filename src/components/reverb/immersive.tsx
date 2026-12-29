@@ -47,13 +47,7 @@ export function Immersive({ song, position, isPlaying, analyserNode, stage, cont
       else show();
     };
     window.addEventListener("keydown", onKey);
-    // What it covers is not there for the Tab key either
-    const page = document.querySelector("main")?.parentElement;
-    page?.setAttribute("inert", "");
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      page?.removeAttribute("inert");
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [show]);
 
   const fading = cn(FADE, !shown && "pointer-events-none opacity-0");
