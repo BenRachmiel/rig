@@ -10,6 +10,7 @@ import { useMe } from "@/hooks/use-me";
 import { Toaster } from "@/components/ui/sonner";
 import { PlaybackProvider } from "@/contexts/playback-context";
 import { ReverbSessionProvider } from "@/contexts/reverb-session-context";
+import { AddToPlaylist } from "@/components/playlists/add-to-playlist";
 import { PlayerBar } from "@/components/playback/player-bar";
 import { SettingsSheet } from "@/components/layout/settings-sheet";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -101,6 +102,7 @@ function SignedInShell({ children }: { children: React.ReactNode }) {
         </div>
         <PlayerBar />
         <SettingsSheet />
+        <AddToPlaylist />
         <Toaster position="top-center" />
       </ReverbSessionProvider>
     </PlaybackProvider>

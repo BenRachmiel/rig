@@ -6,7 +6,7 @@ export const PAGE_SIZE = 60;
 const MAX_PAGE_SIZE = 500; // preamp's cap
 
 export type AlbumSort = "newest" | "alphabeticalByArtist";
-export type LibraryView = AlbumSort | "artists";
+export type LibraryView = AlbumSort | "artists" | "playlists";
 
 interface AlbumList {
   albums: AlbumSummary[];

@@ -11,7 +11,7 @@ import { useFavorite } from "@/hooks/use-favorite";
 import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useWaveform } from "@/hooks/use-waveform";
 import { SeekBar } from "@/components/reverb/seek-bar";
-import { QueueList } from "@/components/reverb/queue-list";
+import { SongList } from "@/components/playback/song-list";
 import { RepeatButton, ShuffleButton } from "@/components/reverb/queue-modes";
 import { SyncedLyrics } from "@/components/reverb/synced-lyrics";
 import { FadeImage } from "@/components/ui/fade-image";
@@ -156,7 +156,7 @@ function Bar({ song, panel, setPanel }: { song: SongID3; panel: Panel | null; se
                     <ShuffleButton />
                     <RepeatButton />
                   </div>
-                  <QueueList queue={state.queue} current={state.albumTrackIndex} onSelect={engine.playAlbumTrack} onRemove={unqueue} onMove={move} />
+                  <SongList queue name="the queue" items={state.queue} current={state.albumTrackIndex} onSelect={engine.playAlbumTrack} onRemove={unqueue} onMove={move} />
                 </div>
               )}
               {panel === "lyrics" && (

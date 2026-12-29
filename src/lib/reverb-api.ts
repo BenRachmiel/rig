@@ -1,4 +1,4 @@
-import type { SongID3, AlbumSummary, ArtistSummary, AlbumWithSongsID3, SubsonicResponse, StructuredLyric } from "@/types/api";
+import type { SongID3, AlbumSummary, ArtistSummary, AlbumWithSongsID3, Playlist, PlaylistSummary, SubsonicResponse, StructuredLyric } from "@/types/api";
 
 import { photosByName } from "@/lib/artist-photos";
 import { byName } from "@/lib/folder-name";
@@ -14,6 +14,10 @@ const send = async (path: string): Promise<void> => {
   await readJson(await fetch(`${API}${path}`));
 };
 
+/** `send`, for a list of songs too long for a URL. */
+const post = async (path: string, fields: string[][]): Promise<void> => {
+  await readJson(await fetch(`${API}${path}`, { method: "POST", body: new URLSearchParams(fields) }));
+};
 
 export const reverbApi = {
   getRandomSongs: async (count = 20): Promise<SongID3[]> => {
@@ -79,6 +83,36 @@ export const reverbApi = {
   unstar: async (songId: string): Promise<void> => {
     await send(`/unstar?id=${encodeURIComponent(songId)}`);
   },
+
+  /** Favorite songs, the latest first. */
+  getFavorites: async (): Promise<SongID3[]> => {
+    const data = await json<SubsonicResponse<{ starred2: { song?: SongID3[] } }>>("/getStarred2");
+    return data["subsonic-response"].starred2.song ?? [];
+  },
+
+  getPlaylists: async (): Promise<PlaylistSummary[]> => {
+    const data = await json<SubsonicResponse<{ playlists: { playlist?: PlaylistSummary[] } }>>("/getPlaylists");
+    return data["subsonic-response"].playlists.playlist ?? [];
+  },
+
+  getPlaylist: async (id: string): Promise<Playlist> => {
+    const data = await json<SubsonicResponse<{ playlist: Playlist }>>(`/getPlaylist?id=${encodeURIComponent(id)}`);
+    return data["subsonic-response"].playlist;
+  },
+
+  createPlaylist: (name: string, songIds: string[] = []): Promise<void> =>
+    post("/createPlaylist", [["name", name], ...songIds.map((id) => ["songId", id])]),
+
+  addToPlaylist: (id: string, songIds: string[]): Promise<void> =>
+    post("/updatePlaylist", [["playlistId", id], ...songIds.map((s) => ["songIdToAdd", s])]),
+
+  /** Replace what is in a playlist. */
+  setPlaylistSongs: (id: string, songIds: string[]): Promise<void> =>
+    post("/createPlaylist", [["playlistId", id], ...songIds.map((s) => ["songId", s])]),
+
+  renamePlaylist: (id: string, name: string): Promise<void> => post("/updatePlaylist", [["playlistId", id], ["name", name]]),
+
+  deletePlaylist: (id: string): Promise<void> => post("/deletePlaylist", [["id", id]]),
 
   setRating: async (songId: string, rating: number): Promise<void> => {
     await send(`/setRating?id=${encodeURIComponent(songId)}&rating=${rating}`);

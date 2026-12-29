@@ -1,12 +1,13 @@
 "use client";
 
-import { ListEnd, ListStart, MoreHorizontal } from "lucide-react";
+import { Heart, ListEnd, ListPlus, ListStart, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { reportError } from "@/lib/report-error";
 import { reverbApi } from "@/lib/reverb-api";
+import { useNavStore } from "@/stores/nav-store";
 import type { SongID3 } from "@/types/api";
 
 /** Fetches the songs only once something is to be done with them. */
@@ -20,9 +21,21 @@ export const songsOf = (artist: string, album: string, index?: number): LoadSong
   return wanted;
 };
 
-/** What can be done with a song, or with all of an album's. */
-export function SongMenuItems({ songs }: { songs: LoadSongs }) {
-  const { enqueue } = useReverbSession();
+/** What can be done with a song, or with all of an album's, which are not favorites as such. */
+export function SongMenuItems({ songs, album }: { songs: LoadSongs; album?: boolean }) {
+  const { enqueue, dispatch } = useReverbSession();
+  const addToPlaylist = useNavStore((s) => s.addToPlaylist);
+  const favorite = async () => {
+    try {
+      for (const { id } of await songs()) {
+        await reverbApi.star(id);
+        dispatch({ type: "ANNOTATE", songId: id, change: { starred: true } });
+      }
+      toast.success("Added to favorites", { id: "favorite" });
+    } catch (e) {
+      reportError("Could not add to favorites")(e);
+    }
+  };
   const add = (next: boolean) =>
     songs().then((found) => {
       enqueue(found, next);
@@ -38,11 +51,21 @@ export function SongMenuItems({ songs }: { songs: LoadSongs }) {
         <ListEnd className="h-4 w-4" />
         Add to queue
       </DropdownMenuItem>
+      <DropdownMenuItem className="pointer-coarse:min-h-11" onClick={() => addToPlaylist(songs)}>
+        <ListPlus className="h-4 w-4" />
+        Add to playlist…
+      </DropdownMenuItem>
+      {!album && (
+        <DropdownMenuItem className="pointer-coarse:min-h-11" onClick={favorite}>
+          <Heart className="h-4 w-4" />
+          Add to favorites
+        </DropdownMenuItem>
+      )}
     </>
   );
 }
 
-export function SongMenu({ songs, title }: { songs: LoadSongs; title: string }) {
+export function SongMenu({ title, ...items }: { songs: LoadSongs; album?: boolean; title: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -51,7 +74,7 @@ export function SongMenu({ songs, title }: { songs: LoadSongs; title: string }) 
         <MoreHorizontal className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
-        <SongMenuItems songs={songs} />
+        <SongMenuItems {...items} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

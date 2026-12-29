@@ -6,7 +6,7 @@ import { ChevronsLeft, ChevronsRight, Heart, ChevronUp, ChevronDown, AudioLines,
 import { useSwipeable } from "react-swipeable";
 import { ReverbStage } from "./stage";
 import { SeekBar } from "./seek-bar";
-import { QueueList } from "./queue-list";
+import { SongList } from "@/components/playback/song-list";
 import { RepeatButton, ShuffleButton } from "./queue-modes";
 import { Transport } from "./transport";
 import { DESKTOP_QUERY, useMediaQuery } from "@/hooks/use-media-query";
@@ -175,7 +175,7 @@ export function AlbumUI({
         ))}
       </div>
       {shownTab === "queue" ? (
-        <QueueList queue={queue} current={currentTrackIndex} onSelect={onSelectTrack} onRemove={onRemove} onMove={onMove} />
+        <SongList queue name="the queue" items={queue} current={currentTrackIndex} onSelect={onSelectTrack} onRemove={onRemove} onMove={onMove} />
       ) : (
         songId && <SyncedLyrics key={songId} songId={songId} position={position} onSeek={onSeek} />
       )}

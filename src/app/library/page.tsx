@@ -9,6 +9,7 @@ import { ArtistsList } from "@/components/library/artists-list";
 import { ALBUM_GRID, AlbumTile } from "@/components/library/album-tile";
 import { issueCount } from "@/components/library/issue-panel";
 import { LibrarySearch } from "@/components/library/library-search";
+import { PlaylistGrid } from "@/components/playlists/playlist-grid";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsAdmin } from "@/hooks/use-me";
@@ -24,6 +25,7 @@ const VIEWS: { value: LibraryView; label: string }[] = [
   { value: "newest", label: "Recent" },
   { value: "alphabeticalByArtist", label: "A–Z" },
   { value: "artists", label: "Artists" },
+  { value: "playlists", label: "Playlists" },
 ];
 
 const SCAN_POLL_MS = 2000;
@@ -56,7 +58,7 @@ export default function LibraryPage() {
         toast.success(`Scan complete — ${s.count} tracks indexed`);
         fetchIssues();
         const { view, refresh } = useLibraryStore.getState();
-        if (view !== "artists") refresh(view);
+        if (view !== "artists" && view !== "playlists") refresh(view);
       }
     }, SCAN_POLL_MS);
     return () => clearInterval(id);
@@ -123,7 +125,7 @@ export default function LibraryPage() {
                 aria-selected={view === value}
                 variant={view === value ? "secondary" : "ghost"}
                 size="sm"
-                className="pointer-coarse:min-h-11 px-4"
+                className="pointer-coarse:min-h-11 px-3 sm:px-4"
                 onClick={() => setView(value)}
               >
                 {label}
@@ -140,7 +142,7 @@ export default function LibraryPage() {
             />
           )}
         </div>
-        {view === "artists" ? <Artists filter={artistFilter} /> : <Albums sort={view} />}
+        {view === "artists" ? <Artists filter={artistFilter} /> : view === "playlists" ? <PlaylistGrid /> : <Albums sort={view} />}
       </LibrarySearch>
     </div>
   );

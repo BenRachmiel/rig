@@ -127,7 +127,7 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
                     </span>
                   </div>
                 </Link>
-                <SongMenu songs={async () => (await reverbApi.getAlbum(a.id)).song} title={a.name} />
+                <SongMenu album songs={async () => (await reverbApi.getAlbum(a.id)).song} title={a.name} />
                 </div>
               ))}
             </ResultSection>
