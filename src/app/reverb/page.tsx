@@ -1,14 +1,14 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { usePlayback } from "@/contexts/playback-context";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useAudioReactivity } from "@/hooks/use-audio-reactivity";
 import { ClipUI } from "@/components/reverb/clip-ui";
 import { AlbumUI } from "@/components/reverb/album-ui";
 import { ViewToggle } from "@/components/reverb/stage";
-import { useNavStore } from "@/stores/nav-store";
+import { useFullPlayer } from "@/hooks/use-full-player";
 
 const IMMERSIVE_PARAM = "immersive";
 
@@ -42,16 +42,7 @@ function Reverb() {
   const engine = usePlayback();
   const { state, dispatch, commit, retry, unqueue, move } = useReverbSession();
   const [immersive, setImmersive] = useImmersive(state.phase === "album");
-  const router = useRouter();
-  const handlePutAway = useCallback(() => {
-    const { playerOpened, playerOpen } = useNavStore.getState();
-    if (!playerOpened) {
-      router.push("/");
-      return;
-    }
-    playerOpen(false);
-    router.back();
-  }, [router]);
+  const { close } = useFullPlayer();
   const reactivityRef = useAudioReactivity(engine.analyserNode, engine.isPlaying);
 
   const handlePauseToggle = useCallback(() => {
@@ -167,7 +158,7 @@ function Reverb() {
               onAbandon={handleAbandon}
               immersive={immersive}
               onImmersive={setImmersive}
-              onPutAway={handlePutAway}
+              onPutAway={close}
               analyserNode={engine.analyserNode}
               normalizationEnabled={engine.normalizationEnabled}
               onNormalizationToggle={() => engine.setNormalizationEnabled(!engine.normalizationEnabled)}

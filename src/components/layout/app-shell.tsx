@@ -13,7 +13,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { PlaybackProvider } from "@/contexts/playback-context";
 import { ReverbSessionProvider } from "@/contexts/reverb-session-context";
 import { AddToPlaylist } from "@/components/playlists/add-to-playlist";
-import { PlayerBar } from "@/components/playback/player-bar";
+import { Controls } from "@/components/controls/controls";
 import { SettingsSheet } from "@/components/layout/settings-sheet";
 import { useSettingsStore } from "@/stores/settings-store";
 
@@ -105,7 +105,7 @@ function SignedInShell({ children }: { children: React.ReactNode }) {
           <Sidebar />
           <main ref={main} className="flex-1 min-w-0 overflow-auto max-[861px]:pb-14">{children}</main>
         </div>
-        <PlayerBar />
+        <Controls />
         <SettingsSheet />
         <AddToPlaylist />
         <Toaster position="top-center" />
