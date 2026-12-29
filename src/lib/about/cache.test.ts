@@ -52,6 +52,13 @@ describe("cached", () => {
     expect(find).toHaveBeenCalledTimes(2);
   });
 
+  it("fills gaps by leaving any answer, however old, and asking again after a miss", async () => {
+    await ask("kept", async () => old, { now: 0 });
+    await expect(ask("kept", down, { now: 90 * DAY_MS, gaps: true, wait: true })).resolves.toMatchObject({ found: old, at: 0 });
+    await ask("missed", async () => null, { now: 0 });
+    await expect(ask("missed", async () => newer, { now: 1, gaps: true, wait: true })).resolves.toMatchObject({ found: newer, at: 1 });
+  });
+
   it("does not remember a failure", async () => {
     await expect(ask("d", down)).rejects.toThrow("down");
     await expect(ask("d", async () => old)).resolves.toMatchObject({ found: old });

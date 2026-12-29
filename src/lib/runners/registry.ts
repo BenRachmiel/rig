@@ -32,11 +32,13 @@ export interface JobStatus<T = unknown> extends Outcome<T> {
 interface Job {
   status: JobStatus;
   abort?: AbortController;
+  /** Settles when the run under way has ended. */
+  ended?: Promise<void>;
   /** Asked for during this run, to follow it. */
   next?: () => void;
 }
 
-const STOPPED = "Stopped";
+export const STOPPED = "Stopped";
 const INTERRUPTED = "Interrupted by a restart. Run it again to carry on";
 
 // Kept on globalThis so every route bundle sees the same runs
@@ -75,6 +77,12 @@ export const isKeptUp = (id: string) => {
   return at !== null && error !== STOPPED && !stopping;
 };
 
+/** Waits until it is not running, runs queued behind the present one included. */
+export async function idle(id: string) {
+  const job = jobOf(id);
+  while (job.status.running) await job.ended;
+}
+
 export function stop(id: string) {
   const job = jobOf(id);
   delete job.next;
@@ -106,7 +114,7 @@ export function start<T>(id: string, user: User, work: (run: Run) => Promise<T>,
     abort.signal.throwIfAborted();
     Object.assign(status, { done, total });
   };
-  Promise.resolve()
+  job.ended = Promise.resolve()
     .then(() => work({ user, signal: abort.signal, progress }))
     .then(
       (result) => end({ result, error: null }),

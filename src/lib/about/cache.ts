@@ -15,6 +15,18 @@ export interface Answer<T = Found> {
 }
 
 /** `renewal` says there was an answer before, so that nothing kept elsewhere should be trusted for a new one. */
+export interface How {
+  /** Ask again, however fresh the answer. */
+  refresh?: boolean;
+  /** Nobody is waiting: behind those who are, but an old answer will not do. */
+  background?: boolean;
+  /** Leave every answer there is, however old, and ask again only after a miss. */
+  gaps?: boolean;
+}
+
+/** What that means to `cached`. */
+export const cacheOptions = ({ refresh, background, gaps }: How) => ({ refresh, wait: background, gaps });
+
 type Find<T> = (renewal: boolean) => Promise<T | null>;
 
 const running = new Map<string, Promise<Answer<unknown>>>();
@@ -31,9 +43,10 @@ export function heldAnswer<T>(database: DatabaseSync, parts: string[]): Answer<T
  * `find`, remembered in the database under `parts`, which are asked for again with the answer: the
  * lookup may itself have found out who its subject is. An old answer is given at once and renewed behind the
  * caller's back, unless they would rather `wait`. `refresh` waits for a new one, and settles for the
- * old one if that fails. A failure is never remembered.
+ * old one if that fails. With `gaps` any answer serves, however old, and only a miss is asked for again.
+ * A failure is never remembered.
  */
-export async function cached<T = Found>(database: DatabaseSync, parts: (found?: T | null) => string[], find: Find<T>, { refresh = false, wait = false, now = Date.now() } = {}) {
+export async function cached<T = Found>(database: DatabaseSync, parts: (found?: T | null) => string[], find: Find<T>, { refresh = false, wait = false, gaps = false, now = Date.now() } = {}) {
   const key = JSON.stringify(parts());
   const hit = heldAnswer<T>(database, parts());
   const keep = (found: T | null) =>
@@ -46,6 +59,7 @@ export async function cached<T = Found>(database: DatabaseSync, parts: (found?: 
       return { ...hit, failed: true };
     });
   }
+  if (gaps) return hit.found === null ? renew(key, find, keep, now, true) : hit;
   if (now < hit.due) return hit;
   const renewed = renew(key, find, keep, now, true);
   if (wait) return renewed;

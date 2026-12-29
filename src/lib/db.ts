@@ -64,6 +64,8 @@ const MIGRATIONS = [
   `,
   // A credits lookup now holds the release's edition. Older ones are due again, and serve until renewed
   `UPDATE about SET at = 0, found = 'null' WHERE key LIKE '["credits",%'`,
+  // A search for releases that found none used to be kept as an empty list, not as the miss it is
+  `UPDATE about SET found = 'null' WHERE key LIKE '["releases/%' AND found = '[]'`,
 ];
 
 // Kept on globalThis so every route bundle shares one connection

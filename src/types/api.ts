@@ -167,6 +167,10 @@ export interface LibraryEntry {
   path: string;
 }
 
+/** How much a background run redoes: what is missing or out of date, only what is missing, or all of it. */
+export const RUN_MODES = ["update", "gaps", "all"] as const;
+export type RunMode = (typeof RUN_MODES)[number];
+
 export interface MusicBrainzResult {
   id: string;
   title: string;
