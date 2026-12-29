@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Activity, AudioWaveform, Disc3, Layers } from "lucide-react";
 import { Oscilloscope } from "./waveform";
+import { Enlarge, ENLARGED_PX } from "@/components/ui/enlarge";
 import { FadeImage } from "@/components/ui/fade-image";
 import { reverbApi } from "@/lib/reverb-api";
 import { REVERB_VIEWS, useSettingsStore, type ReverbView } from "@/stores/settings-store";
@@ -35,7 +36,9 @@ function Art({ coverArt }: { coverArt: string }) {
         // resizing the art with it moved the edges by a fraction of a pixel each frame, seen as jitter.
         style={{ boxShadow: "0 24px 80px -24px oklch(var(--rv-fg-oklch) / calc(0.04 + var(--rv-energy) * 0.25))" }}
       >
-        <FadeImage src={reverbApi.coverArtUrl(coverArt, ART_SIZE)} draggable={false} />
+        <Enlarge src={reverbApi.coverArtUrl(coverArt, ENLARGED_PX)} title="the cover" className="size-full">
+          <FadeImage src={reverbApi.coverArtUrl(coverArt, ART_SIZE)} draggable={false} />
+        </Enlarge>
       </motion.div>
     </AnimatePresence>
     </div>
