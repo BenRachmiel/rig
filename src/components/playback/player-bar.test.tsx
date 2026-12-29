@@ -58,6 +58,23 @@ it("opens the player from the whole of the song on a phone, and steps down when 
   act(() => root.unmount());
 });
 
+it("makes way for the full player at once, and forgets when back that it was open", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  await act(async () => root.render(<PlayerBar />));
+  useNavStore.getState().playerOpen(true);
+  at.path = "/reverb";
+  await act(async () => root.render(<PlayerBar />));
+  expect(container.childElementCount).toBe(0);
+  expect(useNavStore.getState().playerOpened).toBe(true);
+  at.path = "/library";
+  await act(async () => root.render(<PlayerBar />));
+  expect(useNavStore.getState().playerOpened).toBe(false);
+  act(() => root.unmount());
+});
+
 it("puts the queue away on a phone when a link in it leads elsewhere", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });

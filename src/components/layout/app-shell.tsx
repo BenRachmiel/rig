@@ -8,6 +8,7 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { AccountNotice } from "@/components/layout/account-notice";
 import { useMe } from "@/hooks/use-me";
 import { useMenuHiding } from "@/hooks/use-menu-hiding";
+import { useScrollBack } from "@/hooks/use-scroll-back";
 import { Toaster } from "@/components/ui/sonner";
 import { PlaybackProvider } from "@/contexts/playback-context";
 import { ReverbSessionProvider } from "@/contexts/reverb-session-context";
@@ -91,6 +92,7 @@ function SignedInShell({ children }: { children: React.ReactNode }) {
   }, [theme]);
 
   const main = useMenuHiding<HTMLElement>();
+  useScrollBack(main);
   const me = useMe();
   if (me && me.status !== "active") return <AccountNotice me={me} />;
 

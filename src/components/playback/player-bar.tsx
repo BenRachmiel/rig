@@ -19,6 +19,7 @@ import { SyncedLyrics } from "@/components/reverb/synced-lyrics";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { FadeImage } from "@/components/ui/fade-image";
 import { songLinks } from "@/lib/album-path";
+import { menuOpen } from "@/lib/menu-open";
 import { reverbApi } from "@/lib/reverb-api";
 import { cn } from "@/lib/utils";
 import { MENU_SLIDE, useNavStore } from "@/stores/nav-store";
@@ -45,12 +46,14 @@ export function PlayerBar() {
     if (isMobile) setPanel(null);
   }
   const menuHidden = useNavStore((s) => s.menuHidden);
+  // At once, not after an animation: the full player is centred in what this leaves
+  if (pathname.startsWith(PLAYER)) return null;
   return (
     // Into the place of the phone's bottom menu when that is away
     <div className={cn("relative shrink-0", MENU_SLIDE, menuHidden && "max-[861px]:translate-y-14")}>
     {/* Outside the bar, so that it is still drawn, with the last song, while it leaves */}
     <AnimatePresence>
-      {!pathname.startsWith("/reverb") && song && <Bar key="player" song={song} isMobile={isMobile} panel={panel} setPanel={setPanel} />}
+      {song && <Bar key="player" song={song} isMobile={isMobile} panel={panel} setPanel={setPanel} />}
     </AnimatePresence>
     </div>
   );
@@ -74,7 +77,9 @@ function Bar({ song, isMobile, panel, setPanel }: BarProps) {
   const links = songLinks(song);
   const router = useRouter();
   const opened = () => useNavStore.getState().playerOpen(true);
-  const swipeUp = useSwipeable({ onSwipedUp: () => { opened(); router.push(PLAYER); }, preventScrollOnSwipe: true });
+  const swipeUp = useSwipeable({ onSwipedUp: () => { if (!menuOpen()) { opened(); router.push(PLAYER); } }, preventScrollOnSwipe: true });
+  // Being here, the player is closed, however that was done
+  useEffect(() => useNavStore.getState().playerOpen(false), []);
   // Escape closes what hangs over the page
   useEffect(() => {
     if (!panel || isMobile) return;

@@ -34,7 +34,7 @@ interface ImmersiveProps {
 /** The song over the whole screen: its synced lyrics in front of the visualiser, or that alone. */
 export function Immersive({ song, position, isPlaying, analyserNode, stage, controls, swipe, onSeek, onClose }: ImmersiveProps) {
   const glow = useAudioReactivity(analyserNode, isPlaying);
-  const { shown, show, hide } = useControls();
+  const { shown, show, hold, hide } = useControls();
   const view = useSettingsStore((s) => s.reverbView);
   const lyrics = useLyrics(song.id);
   const lines = lyrics?.synced ? lyrics.line : null;
@@ -63,8 +63,16 @@ export function Immersive({ song, position, isPlaying, analyserNode, stage, cont
       ref={glow}
       role="region"
       aria-label="Immersive player"
-      onPointerMove={(e) => { if (e.pointerType === "mouse") show(); }}
-      onFocus={show}
+      onPointerMove={(e) => {
+        if (e.pointerType !== "mouse") return;
+        if (e.buttons || (e.target as Element).closest("[data-controls]")) hold();
+        else show();
+      }}
+      onPointerLeave={(e) => { if (e.pointerType === "mouse" && shown) show(); }}
+      // Not put away under a finger that seeks
+      onPointerDownCapture={() => { if (shown) hold(); }}
+      onPointerUpCapture={() => { if (shown) show(); }}
+      onPointerCancelCapture={() => { if (shown) show(); }}
       // The first tap only brings the controls: it is not meant for the lyric it happens to land on
       onClickCapture={(e) => {
         if (!shown) e.stopPropagation();
@@ -73,7 +81,7 @@ export function Immersive({ song, position, isPlaying, analyserNode, stage, cont
       onClick={(e) => {
         if (!(e.target as Element).closest("button, a, [role=slider]")) hide();
       }}
-      className={cn("fixed inset-0 z-40 overflow-hidden bg-background text-foreground animate-in fade-in duration-500", !shown && "cursor-none")}
+      className={cn("fixed inset-0 z-40 touch-pinch-zoom overflow-hidden bg-background text-foreground animate-in fade-in duration-500", !shown && "cursor-none")}
     >
       <div {...swipe} className="absolute inset-0">
       <div
@@ -87,19 +95,7 @@ export function Immersive({ song, position, isPlaying, analyserNode, stage, cont
       >
         {stage}
       </div>
-      {lines && (
-        <div className="absolute inset-x-0 top-16 bottom-0 mx-auto flex max-w-5xl px-6 animate-in fade-in duration-1000">
-          <ScrollLyrics
-            large
-            className="text-3xl sm:text-4xl lg:text-5xl"
-            key={song.id}
-            lines={lines}
-            active={activeLineIndex(lines, Math.round(position * 1000))}
-            onSeek={onSeek}
-          />
-        </div>
-      )}
-      <div className="absolute inset-x-0 top-0 flex items-start gap-2 bg-gradient-to-b from-background to-transparent p-4 pb-8">
+      <div data-controls className="absolute inset-x-0 top-0 z-10 flex items-start gap-2 bg-gradient-to-b from-background to-transparent p-4 pb-8">
         <div className="min-w-0 flex-1 text-xs text-muted-foreground">
           <p className="truncate text-sm text-foreground">{song.title}</p>
           <p className="truncate">{song.artist} · {song.album}</p>
@@ -111,9 +107,29 @@ export function Immersive({ song, position, isPlaying, analyserNode, stage, cont
           </button>
         </div>
       </div>
-      <div className={cn("absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-background from-75% to-transparent px-6 pt-14 pb-6", fading)}>
+      <div data-controls className={cn("absolute inset-x-0 bottom-0 z-10 flex justify-center bg-gradient-to-t from-background from-75% to-transparent px-6 pt-14 pb-6", fading)}>
         <div className="flex w-full max-w-md flex-col items-center gap-3">{controls}</div>
       </div>
+      {/* Last, so that the Tab key reaches the controls before every line of the song */}
+      {lines && (
+        <div
+          className={cn(
+            "absolute inset-x-0 top-16 bottom-0 mx-auto flex max-w-5xl px-6 animate-in fade-in duration-1000 transition-transform",
+            // On a phone on its side the controls would cover the sung line
+            shown && "[@media(max-height:500px)]:-translate-y-[22dvh]",
+          )}
+        >
+          <ScrollLyrics
+            large
+            swipeable
+            className="text-3xl sm:text-4xl lg:text-5xl"
+            key={song.id}
+            lines={lines}
+            active={activeLineIndex(lines, Math.round(position * 1000))}
+            onSeek={onSeek}
+          />
+        </div>
+      )}
       </div>
     </div>,
     document.body,
@@ -129,6 +145,11 @@ function useControls() {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setShown(false), CONTROLS_MS);
   }, []);
+  /** Until `show` or `hide`. */
+  const hold = () => {
+    clearTimeout(timer.current);
+    setShown(true);
+  };
   const hide = () => {
     clearTimeout(timer.current);
     setShown(false);
@@ -137,7 +158,7 @@ function useControls() {
     timer.current = setTimeout(() => setShown(false), CONTROLS_MS);
     return () => clearTimeout(timer.current);
   }, []);
-  return { shown, show, hide };
+  return { shown, show, hold, hide };
 }
 
 /** The browser's own bars go too, where it can do that (an iPhone cannot). Leaving that leaves all of it. */
@@ -146,15 +167,17 @@ function useFullscreen(onLeave: () => void) {
   useEffect(() => {
     let open = true;
     const exit = () => document.exitFullscreen().catch((e) => console.warn("still full screen", e));
-    document.documentElement.requestFullscreen?.().then(
+    // Not at once: in development React runs this twice, and leaving the first would close the second
+    const request = setTimeout(() => document.documentElement.requestFullscreen?.().then(
       () => { if (!open) exit(); },
       // Refused after a reload, which is no tap: the page is covered all the same
       (e) => console.warn("not full screen", e),
-    );
+    ));
     const onChange = () => { if (!document.fullscreenElement) leave(); };
     document.addEventListener("fullscreenchange", onChange);
     return () => {
       open = false;
+      clearTimeout(request);
       document.removeEventListener("fullscreenchange", onChange);
       if (document.fullscreenElement) exit();
     };

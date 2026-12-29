@@ -45,12 +45,24 @@ it("puts the controls away, and a tap brings them before it does anything else",
   expect(controls()).toBe(true);
   act(() => { vi.advanceTimersByTime(3000); });
   expect(controls()).toBe(false);
-  act(() => line().click());
+  // As a browser does it for a tap
+  act(() => { line().focus(); line().click(); });
   expect(controls()).toBe(true);
   expect(onSeek).not.toHaveBeenCalled();
   act(() => line().click());
   expect(onSeek).toHaveBeenCalledExactlyOnceWith(1);
   act(() => (player().firstElementChild as HTMLElement).click());
+  expect(controls()).toBe(false);
+});
+
+it("keeps the controls while they are held", async () => {
+  await render(true);
+  const press = (type: string) => act(() => { document.querySelector("#controls")!.dispatchEvent(new MouseEvent(type, { bubbles: true })); });
+  press("pointerdown");
+  act(() => { vi.advanceTimersByTime(10_000); });
+  expect(controls()).toBe(true);
+  press("pointerup");
+  act(() => { vi.advanceTimersByTime(3000); });
   expect(controls()).toBe(false);
 });
 

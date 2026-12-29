@@ -29,8 +29,8 @@ function useImmersive(possible: boolean) {
   }, []);
   // With nothing on, not left waiting for the next album
   useEffect(() => {
-    if (wanted && !possible) window.history.replaceState(null, "", window.location.pathname);
-  }, [wanted, possible]);
+    if (wanted && !possible) setImmersive(false);
+  }, [wanted, possible, setImmersive]);
   return [wanted && possible, setImmersive] as const;
 }
 
@@ -45,7 +45,10 @@ function Reverb() {
   const router = useRouter();
   const handlePutAway = useCallback(() => {
     const { playerOpened, playerOpen } = useNavStore.getState();
-    if (!playerOpened) return;
+    if (!playerOpened) {
+      router.push("/");
+      return;
+    }
     playerOpen(false);
     router.back();
   }, [router]);
