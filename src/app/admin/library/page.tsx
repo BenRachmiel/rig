@@ -1,16 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { IssuePanel } from "@/components/library/issue-panel";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useScan } from "@/hooks/use-scan";
+import { cn } from "@/lib/utils";
 import { preampApi } from "@/lib/preamp-api";
 import { reportError } from "@/lib/report-error";
 import * as libraryApi from "@/lib/library-api";
 import type { Stats, LibraryEntry } from "@/types/api";
 
-export default function MaintenancePage() {
+/** What is wrong with the files, and the scan that reads them. */
+export default function AdminLibraryPage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [artists, setArtists] = useState<LibraryEntry[]>([]);
 
@@ -26,19 +29,21 @@ export default function MaintenancePage() {
     );
   }, [refreshStats]);
 
-  return (
-    <div className="page flex flex-col gap-4">
-      <nav className="flex items-center gap-1 text-sm text-muted-foreground">
-        <Link href="/library" className="hover:text-foreground transition-colors">Library</Link>
-        <ChevronRight className="h-3 w-3" />
-        <span className="text-foreground">Maintenance</span>
-      </nav>
+  const { scan, start } = useScan(refreshStats);
 
+  return (
+    <div className="flex flex-col gap-4">
       {stats ? (
         <>
-          <p className="font-mono text-xs uppercase text-muted-foreground">
-            {stats.artists} artists · {stats.albums} albums · {stats.songs} songs
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="font-mono text-xs uppercase text-muted-foreground">
+              {scan.scanning ? `Scanning… ${scan.count}` : `${stats.artists} artists · ${stats.albums} albums · ${stats.songs} songs`}
+            </p>
+            <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={start} disabled={scan.scanning}>
+              <RefreshCw className={cn("mr-1.5 size-3.5", scan.scanning && "animate-spin")} />
+              Rescan
+            </Button>
+          </div>
           <IssuePanel stats={stats} artists={artists} onStatsRefresh={refreshStats} />
         </>
       ) : (

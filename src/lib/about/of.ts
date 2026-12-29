@@ -2,7 +2,9 @@
 import fs from "node:fs/promises";
 import { ArticleError, findAlbum, findArtist } from "./artist";
 import { cached } from "./cache";
-import { saveMatch } from "./rows";
+import { saveCredits, saveMatch, saveTies } from "./rows";
+import { tiesOf } from "./connections";
+import { creditsOf } from "./credits";
 import { ApiError, failAs } from "@/lib/api-error";
 import { db } from "@/lib/db";
 import { mbidOf } from "@/lib/discover/crawl";
@@ -25,20 +27,27 @@ export function subject(query: URLSearchParams): { artist: string; album: string
   return { artist, album };
 }
 
-/** Who a page is about, whether or not their article can be read just now. */
-export async function matchOf(artist: string, album: string | null) {
+export interface How {
+  /** Ask again, however fresh the answer. */
+  refresh?: boolean;
+  /** Nobody is waiting: behind those who are, but an old answer will not do. */
+  background?: boolean;
+}
+
+/** Who a page is about, whether or not their article can be read just now; `failure` is why not. */
+export async function matchOf(artist: string, album: string | null, how: How = {}) {
   try {
-    const { found, state, albums } = await aboutOf(artist, album);
+    const { found, state, albums } = await aboutOf(artist, album, how);
     return { mbid: found?.mbid, state, albums };
   } catch (e) {
     const cause = e instanceof Error ? e.cause : undefined;
     if (!(cause instanceof ArticleError)) throw e;
     if (album) saveMatch(db(), artist, album, cause.found.mbid);
-    return { mbid: cause.found.mbid, state: await getState(), albums: await folders(artist) };
+    return { mbid: cause.found.mbid, state: await getState(), albums: await folders(artist), failure: cause };
   }
 }
 
-export async function aboutOf(artist: string, album: string | null, { refresh = false } = {}) {
+export async function aboutOf(artist: string, album: string | null, { refresh, background }: How = {}) {
   const albums = await folders(artist);
   if (album && !albums.includes(album)) throw new ApiError("Not in the library", 404);
 
@@ -47,9 +56,38 @@ export async function aboutOf(artist: string, album: string | null, { refresh = 
     db(),
     // With who the artist is, so that a match made or corrected since asks again
     () => [artist, album ?? "", mbidOf(state, artist) ?? ""],
-    (renewal) => failAs(502, () => (album ? findAlbum(artist, album, { renewal }) : findArtist(artist, albums, { renewal }))),
-    { refresh },
+    (renewal) => failAs(502, () => (album ? findAlbum(artist, album, { renewal, background }) : findArtist(artist, albums, { renewal, background }))),
+    { refresh, wait: background },
   );
   if (album) saveMatch(db(), artist, album, answer.found?.mbid ?? null);
   return { ...answer, state, albums };
 }
+
+const turnOf = (background?: boolean) => (background ? { order: 0 } : undefined);
+
+/** Has the credits of a release in the database. The entry says when the rows were read. */
+export const readCredits = (mbid: string, { refresh, background }: How = {}) =>
+  cached<boolean>(
+    db(),
+    () => ["credits", mbid],
+    () =>
+      failAs(502, async () => {
+        const credits = await creditsOf(mbid, turnOf(background));
+        if (credits) saveCredits(db(), mbid, credits);
+        return credits && true;
+      }),
+    { refresh, wait: background },
+  );
+
+/** The same, for an artist's connections and releases. */
+export const readTies = (mbid: string, { refresh, background }: How = {}) =>
+  cached<boolean>(
+    db(),
+    () => ["connections", mbid],
+    () =>
+      failAs(502, async () => {
+        saveTies(db(), mbid, await tiesOf(mbid, turnOf(background)));
+        return true;
+      }),
+    { refresh, wait: background },
+  );

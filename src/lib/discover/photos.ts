@@ -79,12 +79,13 @@ export async function fetchPhotos(
   root: string,
   state: State,
   save: () => Promise<void>,
-  { now = Date.now(), pauseMs = MB_PAUSE_MS } = {},
+  { now = Date.now(), pauseMs = MB_PAUSE_MS, progress = (() => {}) as (done: number, total: number) => void } = {},
 ): Promise<PhotoResult> {
   const result: PhotoResult = { saved: 0, failed: [] };
   let failuresInARow = 0;
 
-  for (const artist of state.library) {
+  for (const [i, artist] of state.library.entries()) {
+    progress(i, state.library.length);
     const mbid = mbidOf(state, artist);
     const known = state.photos[artist];
     if (!mbid || (known?.mbid === mbid && (known.hash || !isStale(known.at, now)))) continue;

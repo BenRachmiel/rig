@@ -61,7 +61,8 @@ export const emptyState = (): State => ({
 });
 
 type Row = SQLInputValue[];
-type Groups = Iterable<[string, Row[]]>;
+/** Each group's name and its rows, as JSON to compare by. */
+type Groups = Iterable<[string, string]>;
 
 interface Table {
   name: string;
@@ -70,35 +71,50 @@ interface Table {
   rows: (state: State) => Groups;
 }
 
-const each = <T>(record: Record<string, T>, rows: (value: T, key: string) => Row[]): Groups =>
-  Object.entries(record).map(([key, value]) => [key, rows(value, key)]);
+const listed = (names: string[], row: (name: string, i: number) => Row): Groups =>
+  names.map((name, i) => [name, JSON.stringify([row(name, i)])]);
+
+/**
+ * The groups of a record. Values are replaced and never changed in place, so each is written out
+ * once: a save comes after every lookup, and most of what is held is as it was.
+ */
+function each<T>(of: (state: State) => Record<string, T>, rows: (value: T, key: string) => Row[]) {
+  const written = new WeakMap<object, string>();
+  return (state: State): Groups =>
+    Object.entries(of(state)).map(([key, value]) => {
+      const known = typeof value === "object" && value ? written.get(value) : undefined;
+      const json = known ?? JSON.stringify(rows(value, key));
+      if (typeof value === "object" && value) written.set(value, json);
+      return [key, json];
+    });
+}
 
 const TABLES: Table[] = [
-  { name: "library", columns: ["folder", "position"], rows: (s) => s.library.map((f, i) => [f, [[f, i]]]) },
-  { name: "artist", columns: ["folder", "mbid", "checked_at"], rows: (s) => each(s.artists, (a, f) => [[f, a.mbid, a.at]]) },
-  { name: "override", columns: ["folder", "mbid"], rows: (s) => each(s.overrides, (mbid, f) => [[f, mbid]]) },
-  { name: "cluster", columns: ["name", "position"], rows: (s) => Object.keys(s.clusters).map((n, i) => [n, [[n, i]]]) },
-  { name: "cluster_member", columns: ["cluster", "folder", "position"], rows: (s) => each(s.clusters, (m, n) => m.map((f, i) => [n, f, i])) },
-  { name: "dismissed", columns: ["mbid", "position"], rows: (s) => s.dismissed.map((m, i) => [m, [[m, i]]]) },
-  { name: "similar_list", columns: ["mbid"], rows: (s) => each(s.graph, (_, m) => [[m]]) },
+  { name: "library", columns: ["folder", "position"], rows: (s) => listed(s.library, (f, i) => [f, i]) },
+  { name: "artist", columns: ["folder", "mbid", "checked_at"], rows: each((s) => s.artists, (a, f) => [[f, a.mbid, a.at]]) },
+  { name: "override", columns: ["folder", "mbid"], rows: each((s) => s.overrides, (mbid, f) => [[f, mbid]]) },
+  { name: "cluster", columns: ["name", "position"], rows: (s) => listed(Object.keys(s.clusters), (n, i) => [n, i]) },
+  { name: "cluster_member", columns: ["cluster", "folder", "position"], rows: each((s) => s.clusters, (m, n) => m.map((f, i) => [n, f, i])) },
+  { name: "dismissed", columns: ["mbid", "position"], rows: (s) => listed(s.dismissed, (m, i) => [m, i]) },
+  { name: "similar_list", columns: ["mbid"], rows: each((s) => s.graph, (_, m) => [[m]]) },
   {
     name: "similar",
     columns: ["mbid", "position", "other", "name", "score"],
-    rows: (s) => each(s.graph, (list, m) => list.map((r, i) => [m, i, r.artist_mbid, r.name, r.score])),
+    rows: each((s) => s.graph, (list, m) => list.map((r, i) => [m, i, r.artist_mbid, r.name, r.score])),
   },
-  { name: "similar_fetch", columns: ["mbid", "at"], rows: (s) => each(s.fetched, (at, m) => [[m, at]]) },
-  { name: "top_album_fetch", columns: ["artist_mbid", "at"], rows: (s) => each(s.albums, (a, m) => [[m, a.at]]) },
+  { name: "similar_fetch", columns: ["mbid", "at"], rows: each((s) => s.fetched, (at, m) => [[m, at]]) },
+  { name: "top_album_fetch", columns: ["artist_mbid", "at"], rows: each((s) => s.albums, (a, m) => [[m, a.at]]) },
   {
     name: "top_album",
     columns: ["artist_mbid", "position", "mbid", "name", "year", "listens"],
-    rows: (s) => each(s.albums, (a, m) => a.items.map((r, i) => [m, i, r.mbid, r.name, r.year, r.listens])),
+    rows: each((s) => s.albums, (a, m) => a.items.map((r, i) => [m, i, r.mbid, r.name, r.year, r.listens])),
   },
-  { name: "photo", columns: ["folder", "mbid", "at", "hash"], rows: (s) => each(s.photos, (p, f) => [[f, p.mbid, p.at, p.hash]]) },
-  { name: "link_fetch", columns: ["mbid", "at"], rows: (s) => each(s.links, (l, m) => [[m, l.at]]) },
+  { name: "photo", columns: ["folder", "mbid", "at", "hash"], rows: each((s) => s.photos, (p, f) => [[f, p.mbid, p.at, p.hash]]) },
+  { name: "link_fetch", columns: ["mbid", "at"], rows: each((s) => s.links, (l, m) => [[m, l.at]]) },
   {
     name: "link",
     columns: ["mbid", "position", "type", "url"],
-    rows: (s) => each(s.links, (l, m) => l.relations.map((r, i) => [m, i, r.type, r.url?.resource ?? null])),
+    rows: each((s) => s.links, (l, m) => l.relations.map((r, i) => [m, i, r.type, r.url?.resource ?? null])),
   },
 ];
 
@@ -106,7 +122,7 @@ const TABLES: Table[] = [
 const saved = new WeakMap<DatabaseSync, Map<string, string>[]>();
 
 const snapshot = (state: State) =>
-  TABLES.map((t) => new Map([...t.rows(state)].map(([key, rows]) => [key, JSON.stringify(rows)])));
+  TABLES.map((t) => new Map(t.rows(state)));
 
 export function loadState(database: DatabaseSync): State {
   const state = emptyState();

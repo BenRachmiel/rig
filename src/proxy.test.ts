@@ -89,6 +89,9 @@ describe("a listener", () => {
     ["GET", "/api/library/tags?file=_slskd/rip/01.mp3"],
     ["GET", "/api/library/cover?dir=_slskd/rip"],
     ["POST", "/api/something-new"],
+    ["GET", "/api/runners"],
+    ["POST", "/api/runners"],
+    ["DELETE", "/api/runners"],
     ["GET", "/api/shares"],
     ["DELETE", "/api/shares/abc"],
     ["GET", "/api/share-all"],
@@ -96,7 +99,7 @@ describe("a listener", () => {
     expect(await as(path, method)).toBe(403);
   });
 
-  it.each(["/discover", "/ingest", "/library-maintenance"])("is sent from %s to the library", async (path) => {
+  it.each(["/discover", "/ingest", "/admin", "/admin/library"])("is sent from %s to the library", async (path) => {
     expect(await as(path)).toBe(307);
   });
 });

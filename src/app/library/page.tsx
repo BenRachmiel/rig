@@ -2,8 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Import, RefreshCw, TriangleAlert } from "lucide-react";
-import { toast } from "sonner";
+import { Import, TriangleAlert } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ArtistsList } from "@/components/library/artists-list";
 import { ALBUM_GRID, AlbumTile } from "@/components/library/album-tile";
@@ -13,13 +12,14 @@ import { PlaylistGrid } from "@/components/playlists/playlist-grid";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsAdmin } from "@/hooks/use-me";
+import { useScan } from "@/hooks/use-scan";
 import { preampApi } from "@/lib/preamp-api";
 import { reverbApi } from "@/lib/reverb-api";
 import { reportError } from "@/lib/report-error";
 import * as libraryApi from "@/lib/library-api";
 import { cn } from "@/lib/utils";
 import { EMPTY_LIST, useLibraryStore, type AlbumSort, type LibraryView } from "@/stores/library-store";
-import type { ScanStatus, LibraryEntry } from "@/types/api";
+import type { LibraryEntry } from "@/types/api";
 
 const VIEWS: { value: LibraryView; label: string }[] = [
   { value: "newest", label: "Recent" },
@@ -28,14 +28,11 @@ const VIEWS: { value: LibraryView; label: string }[] = [
   { value: "playlists", label: "Playlists" },
 ];
 
-const SCAN_POLL_MS = 2000;
-
 export default function LibraryPage() {
   const view = useLibraryStore((s) => s.view);
   const setView = useLibraryStore((s) => s.setView);
   const [artistFilter, setArtistFilter] = useState("");
   const [issues, setIssues] = useState(0);
-  const [scan, setScan] = useState<ScanStatus>({ scanning: false, count: 0 });
   const rootRef = useRef<HTMLDivElement>(null);
   const admin = useIsAdmin();
 
@@ -44,25 +41,13 @@ export default function LibraryPage() {
 
   useEffect(() => {
     fetchIssues();
-    libraryApi.scanStatus().then(setScan, reportError("Could not read scan status"));
   }, []);
 
-  useEffect(() => {
-    if (!scan.scanning) return;
-    const id = setInterval(async () => {
-      const s = await libraryApi.scanStatus().catch(reportError("Could not read scan status"));
-      if (!s) return;
-      setScan(s);
-      if (!s.scanning) {
-        clearInterval(id);
-        toast.success(`Scan complete — ${s.count} tracks indexed`);
-        fetchIssues();
-        const { view, refresh } = useLibraryStore.getState();
-        if (view !== "artists" && view !== "playlists") refresh(view);
-      }
-    }, SCAN_POLL_MS);
-    return () => clearInterval(id);
-  }, [scan.scanning]);
+  const { scan } = useScan(() => {
+    fetchIssues();
+    const { view, refresh } = useLibraryStore.getState();
+    if (view !== "artists" && view !== "playlists") refresh(view);
+  });
 
   // The app scrolls <main>, not the window, so the browser cannot restore this itself
   useLayoutEffect(() => {
@@ -92,25 +77,14 @@ export default function LibraryPage() {
               Import
             </Link>
             <Link
-              href="/library-maintenance"
+              href="/admin/library"
               className={cn(buttonVariants({ variant: "ghost" }), "pointer-coarse:min-h-11 gap-1.5")}
-              aria-label={`Maintenance, ${issues} data quality issues`}
-              title="Maintenance"
+              aria-label={`Fix the library, ${issues} data quality issues`}
+              title="Fix the library"
             >
               <TriangleAlert className="size-4" />
               {issues > 0 && <span className="font-mono text-xs tabular-nums text-muted-foreground">{issues}</span>}
             </Link>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="pointer-coarse:size-11"
-              onClick={() => libraryApi.startScan().then(setScan, reportError("Could not start a scan"))}
-              disabled={scan.scanning}
-              aria-label="Rescan library"
-              title="Rescan library"
-            >
-              <RefreshCw className={cn("size-4", scan.scanning && "animate-spin")} />
-            </Button>
           </>
         )}
       </div>

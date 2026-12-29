@@ -3,14 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
-const { issues, writeTags, retagAndMove } = vi.hoisted(() => ({
+const { issues, held, writeTags, retagAndMove } = vi.hoisted(() => ({
+  held: vi.fn(async (): Promise<object[]> => []),
   issues: { current: [] as object[] },
   writeTags: vi.fn(async (file: string, tags: object) => { void file; void tags; }),
   retagAndMove: vi.fn(async (moves: { to: string }[], tags: object) => { void moves; void tags; }),
 }));
 vi.mock("@/lib/fetch-all-issues", () => ({ fetchAllIssues: async () => issues.current }));
 vi.mock("@/lib/album-files", () => ({ albumCoverDir: vi.fn(), albumFiles: async () => ["TP/A/1.mp3", "TP/A/2.mp3"] }));
-vi.mock("@/lib/library-api", () => ({ writeTags, retagAndMove }));
+vi.mock("@/lib/library-api", () => ({ writeTags, retagAndMove, musicbrainzLookup: held }));
 
 import { IssueWizard } from "./issue-wizard";
 
@@ -52,6 +53,16 @@ describe("an album's year and genre", () => {
     await type("wizard-year", "1979");
     await save();
     expect(writeTags.mock.calls).toEqual([["TP/A/1.mp3", { year: 1979 }], ["TP/A/2.mp3", { year: 1979 }]]);
+  });
+});
+
+describe("what was looked up ahead of time", () => {
+  it("fills in what the album lacks and nothing else, and says so", async () => {
+    held.mockResolvedValueOnce([{ id: "r", year: "1979", genre: "pop" }]);
+    await open("albums_no_year", { name: "A", artist: "TP", year: null, genre: "Rock", song_count: 2 });
+    expect(held).toHaveBeenCalledExactlyOnceWith("TP", "A", { held: true });
+    expect([field("wizard-year").value, field("wizard-genre").value]).toEqual(["1979", "Rock"]);
+    expect(document.body.textContent).toContain("Filled in from MusicBrainz");
   });
 });
 

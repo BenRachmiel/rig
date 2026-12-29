@@ -122,15 +122,20 @@ export async function startScan(): Promise<ScanStatus> {
   return json("/scan", { method: "POST" });
 }
 
+/** With `held`, only what is already known: nobody is asked, so it comes at once. */
 export async function musicbrainzLookup(
   artist: string,
-  album: string
+  album: string,
+  { held = false } = {},
 ): Promise<MusicBrainzResult[]> {
   const data = await json<{ results: MusicBrainzResult[] }>(
-    `/musicbrainz?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`
+    `/musicbrainz?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}${held ? "&held" : ""}`
   );
   return data.results;
 }
+
+/** The front cover of a release, if it has one. */
+export const releaseCoverUrl = (release: string) => `https://coverartarchive.org/release/${release}/front-250`;
 
 const SEARCH_PAGE = 500;
 
@@ -172,15 +177,4 @@ export async function searchLibrary(query: string): Promise<SearchResult> {
     albums: result?.album ?? [],
     songs: result?.song ?? [],
   };
-}
-
-export async function musicbrainzCover(
-  artist: string,
-  album: string
-): Promise<{ url: string } | null> {
-  const res = await fetch(
-    `${API}/musicbrainz-cover?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`
-  );
-  if (res.status === 404) return null;
-  return readJson(res);
 }

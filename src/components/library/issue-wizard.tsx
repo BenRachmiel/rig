@@ -140,6 +140,8 @@ export function IssueWizard({
 
   // MusicBrainz metadata lookup (for album metadata variant)
   const [lookingUp, setLookingUp] = useState(false);
+  /** What is filled in came from MusicBrainz, unasked. */
+  const [suggested, setSuggested] = useState(false);
 
   const songGroups = isSongType(issueType)
     ? groupSongs(items as SongIssue[])
@@ -172,6 +174,7 @@ export function IssueWizard({
     setShowSuggestions(false);
     setLookingUp(false);
     setSearchingCover(false);
+    setSuggested(false);
     setLyricsRows([]);
   }
 
@@ -207,6 +210,18 @@ export function IssueWizard({
 
   const itemKey = currentGroup?.key ?? (currentAlbum && albumKey(currentAlbum));
 
+  /** Fill in what was looked up ahead of time, by the runner on the Admin page. */
+  const suggest = async ({ artist, name }: AlbumIssue) => {
+    const current = onStep.current;
+    const [best] = await libraryApi.musicbrainzLookup(artist, name, { held: true });
+    if (!best || !current()) return;
+    if (variant === "album-art") setMbCoverUrl(libraryApi.releaseCoverUrl(best.id));
+    // Functional, so what the album has and anything typed since wins
+    setGenre((had) => had || best.genre);
+    setYear((had) => had || best.year);
+    setSuggested(true);
+  };
+
   // Init fields when current item changes
   const initStep = useEffectEvent(() => {
     onStep.current = claimStep();
@@ -222,6 +237,9 @@ export function IssueWizard({
     if (variant === "album-metadata" && currentAlbum) {
       setGenre(currentAlbum.genre || "");
       setYear(currentAlbum.year ? String(currentAlbum.year) : "");
+    }
+    if ((variant === "album-metadata" || variant === "album-art") && currentAlbum) {
+      suggest(currentAlbum).catch(reportError("Could not read suggestions"));
     }
   });
   useEffect(() => initStep(), [itemKey, variant]);
@@ -424,13 +442,13 @@ export function IssueWizard({
     setSearchingCover(true);
     setMbCoverUrl(null);
     try {
-      const result = await libraryApi.musicbrainzCover(
+      const [release] = await libraryApi.musicbrainzLookup(
         currentAlbum.artist,
         currentAlbum.name,
       );
       if (!current()) return;
-      if (result) {
-        setMbCoverUrl(result.url);
+      if (release) {
+        setMbCoverUrl(libraryApi.releaseCoverUrl(release.id));
         setCoverFile(null);
         setCoverPreview(null);
       } else {
@@ -574,6 +592,10 @@ export function IssueWizard({
                 </p>
               </div>
             )}
+
+          {suggested && (
+            <p className="text-xs text-muted-foreground">Filled in from MusicBrainz. Check it before saving.</p>
+          )}
 
           {/* Album metadata fields */}
           {variant === "album-metadata" && (

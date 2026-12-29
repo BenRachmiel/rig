@@ -21,27 +21,35 @@ const running = new Map<string, Promise<Answer<unknown>>>();
 
 const answer = <T>(found: T | null, at: number): Answer<T> => ({ found, at, due: at + KEEP_MS });
 
+/** What is remembered under these parts, however old. */
+export function heldAnswer<T>(database: DatabaseSync, parts: string[]): Answer<T> | null {
+  const row = database.prepare("SELECT at, found FROM about WHERE key = ?").get(JSON.stringify(parts)) as { at: number; found: string } | undefined;
+  return row ? answer<T>(JSON.parse(row.found), row.at) : null;
+}
+
 /**
  * `find`, remembered in the database under `parts`. They are read again to store the answer, for what
  * the lookup itself found out about its subject. An old answer is given at once and renewed behind the
- * caller's back. `refresh` waits for a new one, and settles for the old one if that fails. A failure
- * is never remembered.
+ * caller's back, unless they would rather `wait`. `refresh` waits for a new one, and settles for the
+ * old one if that fails. A failure is never remembered.
  */
-export async function cached<T = Found>(database: DatabaseSync, parts: () => string[], find: Find<T>, { refresh = false, now = Date.now() } = {}) {
+export async function cached<T = Found>(database: DatabaseSync, parts: () => string[], find: Find<T>, { refresh = false, wait = false, now = Date.now() } = {}) {
   const key = JSON.stringify(parts());
-  const row = database.prepare("SELECT at, found FROM about WHERE key = ?").get(key) as { at: number; found: string } | undefined;
+  const hit = heldAnswer<T>(database, parts());
   const keep = (found: T | null) =>
     database.prepare("INSERT OR REPLACE INTO about VALUES (?, ?, ?)").run(JSON.stringify(parts()), now, JSON.stringify(found));
-  if (!row) return renew(key, find, keep, now, false);
+  if (!hit) return renew(key, find, keep, now, false);
 
-  const hit = answer<T>(JSON.parse(row.found), row.at);
   if (refresh) {
     return renew(key, find, keep, now, true).catch((e): Answer<T> => {
       console.warn("keeping the old answer:", e);
       return { ...hit, failed: true };
     });
   }
-  if (now >= hit.due) renew(key, find, keep, now, true).catch((e) => console.warn("keeping the old answer:", e));
+  if (now < hit.due) return hit;
+  const renewed = renew(key, find, keep, now, true);
+  if (wait) return renewed;
+  renewed.catch((e) => console.warn("keeping the old answer:", e));
   return hit;
 }
 
