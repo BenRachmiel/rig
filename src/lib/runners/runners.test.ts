@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, db } from "@/lib/db";
-import { releasesHeld } from "@/lib/about/releases";
+import { releasesHeld, releasesNamed } from "@/lib/about/releases";
 import { nextRequest } from "@/test-helpers";
 import { getState } from "@/lib/discover/service";
 import { isKeptUp, start, statusOf, stop, type Run } from "./registry";
@@ -132,6 +132,7 @@ describe("the runners", () => {
     expect(preamp.mock.calls[0][1].headers).toMatchObject({ "remote-user": "alice" });
   });
 
+  const issue = (artist: string, name: string) => vi.stubGlobal("fetch", async () => Response.json({ items: [{ artist, name }], total: 1 }));
   const run = async (id: string, mode?: string) => {
     expect((await call(POST, id, mode)).status).toBe(202);
     await ended(id);
@@ -159,16 +160,31 @@ describe("the runners", () => {
     asked.mockImplementation(async (url) => answers.find(([part]) => url.includes(part))?.[1] ?? {});
   });
 
-  it("find fixes among the releases of the group an album is matched to", async () => {
-    vi.stubGlobal("fetch", async () => Response.json({ items: [{ artist: "Band", name: "Debut" }], total: 1 }));
+  it("find fixes among the releases of the group an album is matched to, also after a search by name", async () => {
+    // Tags may hold what a folder name cannot
+    issue("Band", "Debut?");
+    await run("fixes");
     await run("albums");
     asked.mockClear();
     await run("fixes");
     expect(urls()).toEqual([expect.stringContaining("rgid%3Arg")]);
+    // Someone looking by name does not take that away
+    await releasesNamed("Band", "Debut?", { refresh: true });
+    expect(releasesHeld("Band", "Debut?")).toMatchObject([{ id: "r" }]);
+  });
+
+  it("search by name when the matched group has no release to offer", async () => {
+    issue("Band", "Debut");
+    await run("albums");
+    asked.mockClear();
+    asked.mockImplementationOnce(async () => ({ releases: [] }));
+    await run("fixes");
+    expect(urls()).toEqual([expect.stringContaining("rgid%3Arg"), expect.stringContaining("/release?query=release")]);
+    expect(releasesHeld("Band", "Debut")).toMatchObject([{ id: "r" }]);
   });
 
   it("take the genre from the rest of a group when the earliest release has none", async () => {
-    vi.stubGlobal("fetch", async () => Response.json({ items: [{ artist: "Band", name: "Debut" }], total: 1 }));
+    issue("Band", "Debut");
     await run("albums");
     asked.mockImplementationOnce(async () => ({ releases: [{ id: "later", title: "Debut", date: "2010", tags: [{ name: "rock", count: 2 }] }, { id: "first", title: "Debut", date: "1999" }] }));
     await run("fixes");
@@ -180,8 +196,28 @@ describe("the runners", () => {
     await run("all");
     // No ListenBrainz token here
     expect(statusOf("all")).toMatchObject({ error: null, result: { failed: [{ error: "Similar artists: LISTENBRAINZ_TOKEN is not set" }] } });
-    for (const id of ["artists", "albums", "fixes", "search"]) expect(statusOf(id)).toMatchObject({ running: false, at: expect.any(Number), error: null });
+    for (const id of ["photos", "artists", "albums", "fixes", "search"]) expect(statusOf(id)).toMatchObject({ running: false, at: expect.any(Number), error: null });
     expect((await call(POST, "all", "some")).status).toBe(400);
+  });
+
+  it("all say how many items failed", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ items: [], total: 0 }));
+    asked.mockRejectedValue(new Error("busy"));
+    await run("all");
+    asked.mockImplementation(async (url) => answers.find(([part]) => url.includes(part))?.[1] ?? {});
+    expect(statusOf("all").result).toMatchObject({ failed: expect.arrayContaining([{ error: "Artists: 1 failed: busy" }]) });
+  });
+
+  it.each(["all", "photos"])("all, while waiting for a run of another's, end when %s is stopped", async (stopped) => {
+    start("photos", {}, ({ signal }) => new Promise((_, no) => signal.addEventListener("abort", () => no(signal.reason))));
+    await call(POST, "all");
+    await vi.waitFor(() => expect(statusOf("all").done).toBe(1));
+    stop(stopped);
+    await ended("all");
+    expect(statusOf("all").error).toBe(stopped === "all" ? "Stopped" : "Artist photos was stopped");
+    expect(statusOf("artists").at).toBeNull();
+    stop("photos");
+    await ended("photos");
   });
 
   it("all stop together", async () => {

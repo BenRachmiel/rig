@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { failuresOf } from "@/lib/runners/failures";
 import { reportError } from "@/lib/report-error";
 import type { RunnerStatus } from "@/lib/runners/runners";
 import { runnersApi } from "@/lib/runners-api";
@@ -28,8 +29,7 @@ function outcome({ at, error, result }: RunnerStatus): string {
   if (at === null) return "Never run";
   const when = relativeTime(new Date(at).toISOString());
   if (error) return `${error} · ${when}`;
-  const { failed = 0, firstError } = (result ?? {}) as { failed?: number | { error: string }[]; firstError?: string };
-  const [failures, why] = Array.isArray(failed) ? [failed.length, failed[0]?.error] : [failed, firstError];
+  const { count: failures, why } = failuresOf(result);
   return failures ? `Done ${when}. ${failures} failed, to be tried again next run: ${why}` : `Done ${when}`;
 }
 
@@ -98,7 +98,7 @@ export function RunnerList() {
                 <p className="font-mono text-xs text-muted-foreground">{outcome(r)}</p>
               )}
             </div>
-            <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" disabled={pressed === r.id || r.stopping} onClick={() => (mode === "all" && !r.running ? setAsking(r) : press(r))} aria-label={`${r.running ? "Stop" : "Run"} ${r.name}`}>
+            <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" disabled={pressed === r.id || r.stopping} onClick={() => (mode === "all" && !r.running && !r.incremental ? setAsking(r) : press(r))} aria-label={`${r.running ? "Stop" : "Run"} ${r.name}`}>
               {r.stopping ? "Stopping" : r.running ? "Stop" : "Run now"}
             </Button>
           </li>
@@ -107,9 +107,9 @@ export function RunnerList() {
       <ConfirmDialog
         open={asking !== null}
         onOpenChange={(open) => !open && setAsking(null)}
-        title={`Refresh all: ${asking?.name}`}
+        title={`${MODES.all.label}: ${asking?.name}`}
         description="Everything it looks up is asked for again. On a big library this takes hours."
-        confirmLabel="Refresh all"
+        confirmLabel={MODES.all.label}
         variant="default"
         onConfirm={() => asking && press(asking)}
       />

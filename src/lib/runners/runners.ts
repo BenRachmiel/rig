@@ -2,14 +2,14 @@
  * What rig fetches ahead of being asked. Each goes through the library and calls the lookups the pages
  * use, which answer from the database while they are fresh: a run stopped half way carries on where it was.
  */
-import { folders, matchOf, readCredits, readTies, type How } from "@/lib/about/of";
-import { releasesNamed, STALE } from "@/lib/about/releases";
-import { matchFor } from "@/lib/about/rows";
-import { db } from "@/lib/db";
+import type { How } from "@/lib/about/cache";
+import { folders, matchOf, readCredits, readTies } from "@/lib/about/of";
+import { releasesMatched } from "@/lib/about/releases";
 import { artistFolders } from "@/lib/discover/library";
 import { startPhotos, startRefresh } from "@/lib/discover/service";
 import { MUSIC_DIR, PREAMP_ADMIN_URL } from "@/lib/env";
 import { startIndex } from "@/lib/search/service";
+import { failuresOf } from "./failures";
 import { idle, isKeptUp, start, statusOf, stop, STOPPED, type JobStatus, type Run, type User } from "./registry";
 import type { AlbumIssue, RunMode } from "@/types/api";
 
@@ -19,6 +19,7 @@ const MAX_FAILURES_IN_A_ROW = 5;
 const SETTLE_MS = 60_000;
 /** The most preamp gives at once. */
 const ISSUES_PAGE = 200;
+const STALE = "Could not refresh, so the old answer was kept";
 /** How a lookup is made for a run of each kind: always behind anyone waiting on a page. */
 const HOW: Record<RunMode, How> = {
   update: { background: true },
@@ -102,20 +103,39 @@ const readFixes = (how: How) => async (run: Run) => {
     for (const album of await albumsWith(issue, run)) albums.set(JSON.stringify([album.artist, album.name]), album);
   }
   return each([...albums.values()], run, async ({ artist, name }) => {
-    await releasesNamed(artist, name, { ...how, releaseGroup: matchFor(db(), artist, name) });
+    fresh(await releasesMatched(artist, name, how));
   });
 };
 
 interface Runner {
   name: string;
   about: string;
-  start: (user: User, options?: { queue?: boolean; mode?: RunMode }) => "started" | "busy";
+  /** `photos` false leaves out the photos that otherwise follow the similar artists. */
+  start: (user: User, options?: { queue?: boolean; mode?: RunMode; photos?: boolean }) => "started" | "busy";
+  /** Only ever takes what is new or changed, whatever the mode. */
+  incremental?: true;
   /** Run again after a change to the library, once an admin has run it. */
   follows?: true;
 }
 
-/** What Run all goes through, each needing what those before it find out. The photos follow the similar artists. */
-const IN_ORDER = ["similar", "artists", "albums", "fixes", "search"];
+/** A runner that looks things up, and so can be told how much to redo. */
+const lookups =
+  (id: string, read: (how: How) => (run: Run) => Promise<unknown>): Runner["start"] =>
+  (user, options) =>
+    start(id, user, read(HOW[options?.mode ?? "update"]), options);
+
+/** What Run all goes through, each needing what those before it find out. */
+const IN_ORDER = ["similar", "photos", "artists", "albums", "fixes", "search"];
+
+/** Waits for a runner to be idle, or gives up as soon as the run waiting is stopped. */
+async function idleUnless(id: string, signal: AbortSignal) {
+  signal.throwIfAborted();
+  let give!: () => void;
+  const stopped = new Promise<void>((resolve) => signal.addEventListener("abort", (give = () => resolve()), { once: true }));
+  await Promise.race([idle(id), stopped]);
+  signal.removeEventListener("abort", give);
+  signal.throwIfAborted();
+}
 
 /** Each runner in turn, waited for. One that cannot run or fails is noted, and the rest still do. */
 const runAll = (mode?: RunMode) => async ({ user, signal, progress }: Run) => {
@@ -123,25 +143,33 @@ const runAll = (mode?: RunMode) => async ({ user, signal, progress }: Run) => {
   for (const [i, id] of IN_ORDER.entries()) {
     progress(i, IN_ORDER.length);
     const { name, start: run } = RUNNERS[id];
-    const halt = () => stop(id);
+    // Stopped by hand: whoever did that does not want the rest, which builds on it
+    const unlessStopped = () => {
+      if (statusOf(id).error === STOPPED) throw new Error(`${name} was stopped`);
+    };
+    // A run already under way may have been asked for less, so this one follows it
+    if (statusOf(id).running) {
+      await idleUnless(id, signal);
+      unlessStopped();
+    }
     try {
-      // A run already under way may have been asked for less
-      await idle(id);
-      signal.throwIfAborted();
-      run(user, { mode });
-      signal.addEventListener("abort", halt, { once: true });
-      await idle(id);
+      run(user, { mode, photos: false });
     } catch (e) {
-      signal.throwIfAborted();
       failed.push({ error: `${name}: ${e instanceof Error ? e.message : String(e)}` });
       continue;
+    }
+    const halt = () => stop(id);
+    signal.addEventListener("abort", halt, { once: true });
+    try {
+      await idleUnless(id, signal);
     } finally {
       signal.removeEventListener("abort", halt);
     }
-    const { error } = statusOf(id);
-    // Stopped by hand: whoever did that does not want the rest, which builds on it
-    if (error === STOPPED) throw new Error(`${name} was stopped`);
+    unlessStopped();
+    const { error, result } = statusOf(id);
+    const { count, why } = failuresOf(result);
     if (error) failed.push({ error: `${name}: ${error}` });
+    else if (count) failed.push({ error: `${name}: ${count} failed: ${why}` });
   }
   return { failed };
 };
@@ -155,13 +183,13 @@ const RUNNERS: Record<string, Runner> = {
   artists: {
     name: "Artists",
     about: "Who each artist is on MusicBrainz, with their article, links, connections and discography.",
-    start: (user, options) => start("artists", user, readArtists(HOW[options?.mode ?? "update"]), options),
+    start: lookups("artists", readArtists),
     follows: true,
   },
   albums: {
     name: "Albums",
     about: "Which release each album is, with its article and credits.",
-    start: (user, options) => start("albums", user, readAlbums(HOW[options?.mode ?? "update"]), options),
+    start: lookups("albums", readAlbums),
     follows: true,
   },
   similar: {
@@ -177,12 +205,13 @@ const RUNNERS: Record<string, Runner> = {
   fixes: {
     name: "Suggested fixes",
     about: "Years, genres and covers for the albums missing them. Nothing is changed until you accept it under Library.",
-    start: (user, options) => start("fixes", user, readFixes(HOW[options?.mode ?? "update"])),
+    start: lookups("fixes", readFixes),
   },
   search: {
     name: "Search index",
     about: "Tags and lyrics from new and changed files. Also runs by itself when someone searches.",
     start: startIndex,
+    incremental: true,
   },
 };
 
@@ -190,10 +219,11 @@ export interface RunnerStatus extends JobStatus {
   id: string;
   name: string;
   about: string;
+  incremental?: true;
 }
 
 export const runnerStatuses = (): RunnerStatus[] =>
-  Object.entries(RUNNERS).map(([id, { name, about }]) => ({ id, name, about, ...statusOf(id) }));
+  Object.entries(RUNNERS).map(([id, { name, about, incremental }]) => ({ id, name, about, incremental, ...statusOf(id) }));
 
 export const findRunner = (id: unknown): Runner | null =>
   typeof id === "string" && Object.hasOwn(RUNNERS, id) ? RUNNERS[id] : null;

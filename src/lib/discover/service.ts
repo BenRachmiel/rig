@@ -65,14 +65,14 @@ export const startPhotos = (user: User, { mode }: { mode?: RunMode } = {}) =>
   );
 
 /** Start a refresh in the background, for `user`. "busy" when one is already running; throws without a token. */
-export function startRefresh(user: User, { mode }: { mode?: RunMode } = {}): "started" | "busy" {
+export function startRefresh(user: User, { mode, photos = true }: { mode?: RunMode; photos?: boolean } = {}): "started" | "busy" {
   if (!LISTENBRAINZ_TOKEN) throw new Error("LISTENBRAINZ_TOKEN is not set");
   const token = LISTENBRAINZ_TOKEN;
   return start("similar", user, async ({ signal, progress }) => {
     const result = await crawl(await sampleLibrary(MUSIC_DIR, signal), await getState(), token, persist, Date.now(), progress, mode);
     await persist();
     signal.throwIfAborted();
-    startPhotos(user, { mode });
+    if (photos) startPhotos(user, { mode });
     return result;
   });
 }

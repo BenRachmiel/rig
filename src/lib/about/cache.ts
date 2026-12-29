@@ -15,6 +15,18 @@ export interface Answer<T = Found> {
 }
 
 /** `renewal` says there was an answer before, so that nothing kept elsewhere should be trusted for a new one. */
+export interface How {
+  /** Ask again, however fresh the answer. */
+  refresh?: boolean;
+  /** Nobody is waiting: behind those who are, but an old answer will not do. */
+  background?: boolean;
+  /** Leave every answer there is, however old, and ask again only after a miss. */
+  gaps?: boolean;
+}
+
+/** What that means to `cached`. */
+export const cacheOptions = ({ refresh, background, gaps }: How) => ({ refresh, wait: background, gaps });
+
 type Find<T> = (renewal: boolean) => Promise<T | null>;
 
 const running = new Map<string, Promise<Answer<unknown>>>();
