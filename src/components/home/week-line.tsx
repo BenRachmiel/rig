@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import Link from "next/link";
+import { BorderLabel } from "@/components/ui/border-label";
 import { useGlide } from "@/hooks/use-glide";
 import { useLoaded } from "@/hooks/use-loaded";
 import { albumIdHref } from "@/lib/album-path";
@@ -35,7 +36,7 @@ export function WeekLine() {
   if (error || data?.totals.plays === 0) return null;
   return (
     <div className="relative flex items-center rounded-lg border font-mono text-xs text-muted-foreground transition-colors hover:border-foreground/40">
-      <span className="absolute -top-2 left-3 bg-background px-1.5 uppercase tracking-wider text-foreground">Stats this week</span>
+      <BorderLabel>Stats this week</BorderLabel>
       {/* Empty but as high until loaded, so that what is below stays where it is */}
       {data ? <Line week={data} /> : <span className="py-3.5">&nbsp;</span>}
     </div>

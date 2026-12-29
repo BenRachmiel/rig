@@ -30,6 +30,7 @@ export function WaveformBars({ peaks, progress }: { peaks: Uint8Array | "pending
       data-waveform={peaks === "pending" ? "pending" : "ready"}
       className={cn("relative size-full", peaks === "pending" && "animate-[pulse_2.4s_ease-in-out_infinite] motion-reduce:animate-none")}
     >
+      <span className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-foreground/15" />
       {svg("text-foreground/25")}
       {peaks !== "pending" && svg("text-foreground", { clipPath: `inset(0 ${((1 - progress) * 100).toFixed(2)}% 0 0)` })}
     </div>

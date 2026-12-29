@@ -16,6 +16,20 @@ import type { SongID3 } from "@/types/api";
 const ART_PX = 128;
 export const BUTTON = "size-11 shrink-0 rounded-full flex items-center justify-center hover:bg-accent transition-colors";
 
+/** A place or a mode in a row of them, whose lit one has a mark on the edge under it. Goes in a link or a button as high as the row. */
+export function RowWord({ on, children }: { on: boolean; children: React.ReactNode }) {
+  return (
+    <span
+      className={cn(
+        "relative flex h-full items-center font-mono text-[11px] font-medium uppercase tracking-wider transition-colors",
+        on ? "text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground" : "text-muted-foreground",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
 /** Fills its parent. */
 export function SongCover({ song }: { song: SongID3 }) {
   return (
@@ -26,7 +40,8 @@ export function SongCover({ song }: { song: SongID3 }) {
   );
 }
 
-export function PlayButton() {
+/** The one filled control. `bare` where even that is too much. */
+export function PlayButton({ bare }: { bare?: boolean }) {
   const engine = usePlayback();
   // Not `isPlaying`: a track on its way can already be paused, with the old one still sounding
   const { wantsPlay } = engine;
@@ -34,10 +49,12 @@ export function PlayButton() {
   return (
     <button
       onClick={wantsPlay ? engine.pause : engine.resume}
-      className={cn(BUTTON, "focus-visible:outline-2 focus-visible:outline-ring", loading && "animate-pulse")}
+      className="flex size-11 shrink-0 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
       aria-label={wantsPlay ? "Pause" : "Play"}
     >
-      {wantsPlay ? <Pause className="size-5 fill-current" /> : <Play className="size-5 ml-0.5 fill-current" />}
+      <span className={cn("flex size-10 items-center justify-center rounded-lg", !bare && "bg-foreground text-background", loading && "animate-pulse")}>
+        {wantsPlay ? <Pause className="size-5 fill-current" /> : <Play className="size-5 ml-0.5 fill-current" />}
+      </span>
     </button>
   );
 }
