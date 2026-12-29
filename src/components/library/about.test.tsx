@@ -46,10 +46,38 @@ describe("About", () => {
   });
 
   it("sets the article's paragraphs apart, though they come one line break apart", async () => {
-    replies = [Response.json({ ...answer, about: { ...answer.about, article: { ...article, text: "First, on Airbag.\nSecond.\nThird." } } })];
+    replies = [Response.json({ ...answer, about: { ...answer.about, article: { ...article, text: 'First, on "Airbag".\nSecond.\nThird.' } } })];
     await act(async () => root.render(<About artist="Band" mentions={[{ name: "Airbag", kind: "track", play: vi.fn() }]} />));
     expect(document.querySelectorAll("[data-paragraph-gap]")).toHaveLength(2);
-    expect(text()).toContain("First, on Airbag.Second.Third.");
+    expect(document.querySelector('button[aria-label="Play Airbag"]')).not.toBeNull();
+    expect(text()).toContain('First, on "Airbag".Second.Third.');
+  });
+
+  /** Stands in for layout, which jsdom lacks. */
+  const tall = (height: number) => {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(height);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+  };
+  const fold = () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Continue reading");
+
+  it("offers to unfold only text that does not fit, however long", async () => {
+    tall(100);
+    replies = [Response.json({ ...answer, about: { ...answer.about, article: { ...article, text: "a ".repeat(400) } } })];
+    await render();
+    expect(fold()).toBeUndefined();
+    tall(200);
+    await act(async () => window.dispatchEvent(new Event("resize")));
+    expect(fold()).toBeDefined();
+  });
+
+  it("unfolds when the keyboard reaches a name below the fold", async () => {
+    tall(200);
+    // As a browser does it: the text has scrolled to the name before anything hears of the focus
+    vi.spyOn(HTMLElement.prototype, "scrollTop", "get").mockReturnValue(330);
+    replies = [Response.json({ ...answer, about: { ...answer.about, article: { ...article, text: 'Then "Airbag".' } } })];
+    await act(async () => root.render(<About artist="Band" mentions={[{ name: "Airbag", kind: "track", play: vi.fn() }]} />));
+    await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Play Airbag"]')!.focus());
+    expect(text()).toContain("Show less");
   });
 
   it("is only the ways elsewhere when there is no article", async () => {
