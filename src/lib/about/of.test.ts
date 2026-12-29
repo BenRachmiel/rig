@@ -1,8 +1,8 @@
 import fs from "node:fs/promises";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { closeDb } from "@/lib/db";
+import { closeDb, db } from "@/lib/db";
 import { getState } from "@/lib/discover/service";
-import { matchOf } from "./of";
+import { matchOf, readCredits } from "./of";
 
 const root = await vi.hoisted(async () => (await import("node:fs/promises")).mkdtemp((await import("node:os")).tmpdir() + "/of-"));
 vi.mock("@/lib/env", () => ({ DATA_DIR: root + "/data", MUSIC_DIR: root + "/music" }));
@@ -51,4 +51,13 @@ it("does not take the old artist for the one an admin corrected it to meanwhile"
   release();
   await early;
   expect((await matchOf("Band", null)).mbid).toBe("corrected");
+});
+
+it("serves credits looked up before editions were kept, while MusicBrainz is down", async () => {
+  db().prepare("INSERT INTO about VALUES (?, ?, ?)").run(JSON.stringify(["credits", "rg"]), Date.now(), "true");
+  db().exec("PRAGMA user_version = 4");
+  closeDb();
+  asked.mockRejectedValue(new Error("busy"));
+  await expect(readCredits("rg")).resolves.toMatchObject({ found: null });
+  await vi.waitFor(() => expect(asked).toHaveBeenCalled());
 });

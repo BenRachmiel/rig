@@ -24,6 +24,8 @@ export interface Edition {
 
 /** What MusicBrainz calls a release that is on no label. */
 const NO_LABEL = "[no label]";
+/** The most MusicBrainz lists at once. */
+const PAGE = 100;
 
 interface Release {
   date?: string;
@@ -100,12 +102,19 @@ export function editionOf({ date, country, "label-info": info = [] }: Release): 
 
 /** The credits and edition of a release group, read from its first official release. */
 export async function releaseOf(releaseGroup: string, turn: Turn = { order: nextTicket() }): Promise<{ credits: Credit[]; edition: Edition } | null> {
-  const { releases = [] } = (await fetchMusicBrainzInTurn(
-    `${MB_BASE}/release?release-group=${releaseGroup}&status=official&limit=100&fmt=json`,
-    turn,
-  )) as { releases?: { id: string; date?: string }[] };
-  // Dates are YYYY[-MM[-DD]], so they sort as text; undated ones go last
-  const [first] = [...releases].sort((a, b) => (a.date || "9").localeCompare(b.date || "9"));
+  const releases: { id: string; date?: string }[] = [];
+  for (;;) {
+    const page = (await fetchMusicBrainzInTurn(
+      `${MB_BASE}/release?release-group=${releaseGroup}&status=official&limit=${PAGE}&offset=${releases.length}&fmt=json`,
+      turn,
+    )) as { releases?: { id: string; date?: string }[]; "release-count"?: number };
+    releases.push(...(page.releases ?? []));
+    if (!page.releases?.length || releases.length >= (page["release-count"] ?? 0)) break;
+  }
+  // Dates are YYYY[-MM[-DD]], so they sort as text. Padded with what sorts after digits and dashes, a
+  // vague date follows the exact ones it could stand for, and undated ones go last
+  const when = ({ date }: { date?: string }) => (date ?? "").padEnd(10, "~");
+  const [first] = [...releases].sort((a, b) => (when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : 0));
   if (!first) return null;
   const release = (await fetchMusicBrainzInTurn(
     `${MB_BASE}/release/${first.id}?inc=recordings+labels+artist-rels+recording-level-rels+work-rels+work-level-rels&fmt=json`,

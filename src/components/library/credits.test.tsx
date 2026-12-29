@@ -31,6 +31,11 @@ it("shows the label, date and country, also without credits", async () => {
   expect(section("Credits")).toBeNull();
 });
 
+it("shows nothing at all when there is nothing to say", async () => {
+  await show({ credits: [], edition: { date: "", country: "XU", labels: [] } });
+  expect(text()).toBe("");
+});
+
 it("leaves out what is unknown", async () => {
   await show({ credits: [{ mbid: "a", name: "Ann", roles: ["producer"] }], edition: { date: "", country: "", labels: [] } });
   await vi.waitFor(() => expect(text()).toContain("Ann"));

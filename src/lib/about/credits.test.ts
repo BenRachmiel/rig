@@ -59,6 +59,19 @@ describe("releaseOf", () => {
     expect(asked[1]).toContain("/release/first?inc=recordings+labels+");
   });
 
+  it("prefers an exact date to a vague one of the same time, over every page", async () => {
+    const pages = [[{ id: "year", date: "1969" }, { id: "month", date: "1969-09" }], [{ id: "day", date: "1969-09-26" }]];
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (url: string) => {
+      asked.push(url);
+      if (!url.includes("release?")) return Response.json({});
+      return Response.json({ "release-count": 3, releases: pages[url.includes("offset=0&") ? 0 : 1] });
+    });
+    await releaseOf("rg", { pauseMs: 0 });
+    expect(asked[1]).toContain("offset=2&");
+    expect(asked[2]).toContain("/release/day?");
+  });
+
   it("has nothing for a group without releases", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ releases: [] }));
     await expect(releaseOf("rg", { pauseMs: 0 })).resolves.toBeNull();

@@ -1,7 +1,7 @@
 /** Credits, ties and releases as rows. The `about` table says how old they are. */
 import type { DatabaseSync } from "node:sqlite";
 import type { Connection, Release, Ties } from "./connections";
-import type { Credit, Edition } from "./credits";
+import type { Credit } from "./credits";
 import { transaction } from "@/lib/db";
 
 const personInto = (database: DatabaseSync) =>
@@ -31,15 +31,6 @@ export function creditsFor(database: DatabaseSync, releaseGroup: string): Credit
     credit.roles.push(role);
   }
   return [...people.values()];
-}
-
-export function saveEdition(database: DatabaseSync, releaseGroup: string, edition: Edition) {
-  database.prepare("INSERT OR REPLACE INTO edition VALUES (?, ?)").run(releaseGroup, JSON.stringify(edition));
-}
-
-export function editionFor(database: DatabaseSync, releaseGroup: string): Edition | null {
-  const row = database.prepare("SELECT found FROM edition WHERE release_group = ?").get(releaseGroup) as { found: string } | undefined;
-  return row ? JSON.parse(row.found) : null;
 }
 
 /** Which release an album folder is, or that it is none known. */
