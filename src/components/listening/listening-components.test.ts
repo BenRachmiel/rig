@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { demoListening } from "@/lib/listening-demo";
 import { genreSlices } from "./genre-chart";
 import { statTiles } from "./stat-cards";
-import { topRows, trackPlaces } from "./top-lists";
+import { topRows } from "./top-lists";
+import { trackPlaces } from "@/lib/track-places";
 import type { SongID3 } from "@/types/api";
 
 describe("genreSlices", () => {
@@ -52,6 +53,11 @@ describe("trackPlaces", () => {
   it("counts each disc on its own", () => {
     const places = trackPlaces([{ song: [song("a", 1, 1), song("b", 2, 1), song("c", 1, 2)] }]);
     expect([places.get("a"), places.get("c")]).toEqual(["1/2", "1/1"]);
+  });
+
+  it("counts a second copy of a file once", () => {
+    const places = trackPlaces([{ song: [song("a", 1), song("b", 2), song("a2", 1), song("b2", 2)] }]);
+    expect(places.get("b2")).toBe("2/2");
   });
 
   it("counts up to the highest number when files are missing, and skips unnumbered songs", () => {
