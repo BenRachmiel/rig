@@ -7,10 +7,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   redirects: async () => [{ source: "/listening", destination: "/stats", permanent: false }],
   headers: async () => [
+    { source: "/:path*", headers: [{ key: "X-Content-Type-Options", value: "nosniff" }] },
     {
-      source: "/:path*",
+      // All but /s/<token>, which other sites may embed and which sends its own policy
+      source: "/((?!s/[\\w-]{22}$).*)",
       headers: [
-        { key: "X-Content-Type-Options", value: "nosniff" },
         { key: "X-Frame-Options", value: "DENY" },
         { key: "Referrer-Policy", value: "same-origin" },
       ],

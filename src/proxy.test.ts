@@ -56,6 +56,11 @@ describe("a listener", () => {
     ["POST", "/api/reverb/scrobble"],
     ["POST", "/api/preamp/credentials"],
     ["DELETE", "/api/preamp/credentials/abc"],
+    ["GET", "/api/share"],
+    ["GET", "/api/share/preview"],
+    ["POST", "/api/share"],
+    ["PUT", "/api/share"],
+    ["DELETE", "/api/share"],
   ])("may %s %s", async (method, path) => {
     expect(await as(path, method)).toBe(200);
   });
@@ -83,6 +88,9 @@ describe("a listener", () => {
     ["GET", "/api/library/tags?file=_slskd/rip/01.mp3"],
     ["GET", "/api/library/cover?dir=_slskd/rip"],
     ["POST", "/api/something-new"],
+    ["GET", "/api/shares"],
+    ["DELETE", "/api/shares/abc"],
+    ["GET", "/api/share-all"],
   ])("may not %s %s", async (method, path) => {
     expect(await as(path, method)).toBe(403);
   });
@@ -90,6 +98,10 @@ describe("a listener", () => {
   it.each(["/discover", "/ingest", "/library-maintenance"])("is sent from %s to the library", async (path) => {
     expect(await as(path)).toBe(307);
   });
+});
+
+it("lets an admin remove anyone's public page", async () => {
+  expect(await request("/api/shares/abc", { method: "DELETE" })).toBe(200);
 });
 
 it("lets an admin look into the inbox", async () => {
@@ -100,6 +112,8 @@ describe("an account that is not active", () => {
   it.each(["carol", "dan"])("%s gets nothing but who they are", async (user) => {
     expect(await request("/api/library/browse", { user })).toBe(403);
     expect(await request("/api/reverb/stream", { user })).toBe(403);
+    expect(await request("/api/share", { user, method: "POST" })).toBe(403);
+    expect(await request("/api/share", { user, method: "DELETE" })).toBe(403);
     expect(await request("/api/me", { user })).toBe(200);
   });
 

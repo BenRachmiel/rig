@@ -116,6 +116,8 @@ spec:
             - --email-domain=*
             - --skip-auth-route=GET=^/rest/
             - --skip-auth-route=POST=^/rest/
+            # Public listening stats: a token and nothing else, to read only
+            - --skip-auth-route=GET=^/s/[A-Za-z0-9_-]{22}$
             {{- range .Values.oauthProxy.extraArgs }}
             - {{ . | quote }}
             {{- end }}

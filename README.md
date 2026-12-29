@@ -73,6 +73,8 @@ The model never touches files. Once you approve an album, Rig copies it, checks 
 
 **Listening** is built from the plays Preamp records, whichever Subsonic client they came from. **Library** answers questions about the collection: count songs, albums, artists, hours, size or plays, grouped by genre, artist, decade, month added and more, filtered and drawn as bars, a line or a list of songs. It starts from presets, and each question lives in its address, so it can be bookmarked. Admins can look at any user's plays, or everybody's.
 
+**Publicize…** puts your own totals, top artists, albums, tracks and genres on a page that anyone with its link can read without signing in, under a name you choose. It is a copy taken then, and changes only when you press **Refresh**. **Copy embed** gives an `<iframe>` for another site; the page takes `?theme=light|dark` and `?range=30d|1y|all`. Admins can remove anyone's page, and removing or disabling a user in Rig removes theirs. Doing that in Preamp's own UI does not.
+
 ### And the rest
 
 - **Home**: the way into Reverb, your week's listening in a line, and albums to jump back into, from a decade, and recently added.
@@ -138,7 +140,7 @@ docker pull ghcr.io/benrachmiel/rig/images/rig:latest
 
 An oauth2-proxy sidecar handles sign-in over OIDC. Point it at your provider (Dex, Keycloak, etc.) by setting the issuer URL, client ID and secrets in your values.
 
-Rig has no sign-in of its own, so never expose it without a proxy in front. If you bring your own, let `manifest.json`, `sw.js` and the icons through without authentication, or the app cannot be installed.
+Rig has no sign-in of its own, so never expose it without a proxy in front. If you bring your own, let `manifest.json`, `sw.js` and the icons through without authentication, or the app cannot be installed. Public listening pages also need `GET /s/<token>` let through, matched on the whole path.
 
 ## Configuration
 

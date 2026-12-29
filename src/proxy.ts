@@ -9,9 +9,9 @@ export const config = { matcher: ["/api/:path*", "/discover/:path*", "/ingest/:p
 
 const READS = new Set(["GET", "HEAD", "OPTIONS"]);
 // Listeners get what is named here; anything else is for admins, so a new route starts out closed.
-/** What any active user may change: their own stars, plays and credentials. */
-const OWN = /^\/api\/(reverb|preamp\/credentials)(\/|$)/;
-const LISTENER_READS = /^\/api\/(reverb|library\/(about|browse|cover|tags|scan|search)|preamp\/(credentials|listening|playcounts|stats|scan|whoami))(\/|$)/;
+/** What any active user may change: their own stars, plays, credentials and public page. Everyone's pages are /api/shares. */
+const OWN = /^\/api\/(reverb|preamp\/credentials|share)(\/|$)/;
+const LISTENER_READS = /^\/api\/(reverb|share|library\/(about|browse|cover|tags|scan|search)|preamp\/(credentials|listening|playcounts|stats|scan|whoami))(\/|$)/;
 const ADMIN_PAGES = /^\/(discover|ingest|library-maintenance)(\/|$)/;
 
 const needsAdmin = (method: string, path: string) =>
