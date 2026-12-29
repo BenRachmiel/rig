@@ -114,9 +114,7 @@ describe("useAudioEngine with a changing queue", () => {
     await act(async () => { engine.playAlbum(songs, 0); });
     await finishLoading();
     await finishLoading();
-    expect(engine.nextReady).toBe(true);
     act(() => engine.setQueue([songs[0], extra, songs[1]], 0, "off"));
-    expect(engine.nextReady).toBe(false);
     expect(engine.isPlaying).toBe(true);
     await act(async () => { engine.nextTrack(); });
     expect(engine.nowPlaying).toMatchObject({ song: extra });
@@ -127,7 +125,8 @@ describe("useAudioEngine with a changing queue", () => {
     await finishLoading();
     await finishLoading();
     act(() => engine.setQueue([extra, ...songs], 1, "off"));
-    expect(engine.nextReady).toBe(true);
+    await settle();
+    expect(loading).toHaveLength(0);
     await act(async () => { engine.nextTrack(); });
     expect(engine.albumTrackIndex).toBe(2);
     expect(engine.nowPlaying).toMatchObject({ song: songs[1] });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { SongContextMenu, songsOf } from "@/components/library/song-menu";
 import { albumIdHref } from "@/lib/album-path";
 import { findAlbumId } from "@/lib/library-api";
 import { reportError } from "@/lib/report-error";
@@ -15,8 +16,10 @@ export function AlbumLink({ artist, album }: { artist: string; album: string }) 
     );
 
   return (
-    <button type="button" className="hover:underline" onClick={open}>
-      {album}
-    </button>
+    <SongContextMenu kind="album" title={album} songs={songsOf(artist, album)}>
+      <button type="button" className="hover:underline" onClick={open}>
+        {album}
+      </button>
+    </SongContextMenu>
   );
 }

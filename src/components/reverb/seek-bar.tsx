@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { motion } from "motion/react";
 import { BufferBar } from "./buffer-bar";
 import { WaveformBars } from "./waveform-bars";
 import { keepTouches } from "@/lib/keep-touches";
@@ -14,19 +13,30 @@ interface SeekBarProps {
   duration: number;
   buffered: number;
   loading: boolean;
-  nextReady?: boolean;
-  /** The track's outline once it can be drawn; without one, or while loading, a plain line. */
   peaks?: Uint8Array | "pending";
   /** Times at the ends of the bar rather than under it. */
   inline?: boolean;
+  /** The line is the edge between two areas: bars at an even distance, and a time only where the pointer is. */
+  edge?: boolean;
   className?: string;
   onSeek: (time: number) => void;
 }
 
+/** From one bar of an edge to the next. */
+const EDGE_PITCH_PX = 6;
+
+/** The track's outline once it can be drawn; without one, or while loading, a plain line. */
+export function SeekLine({ peaks, pitch, progress, buffered, loading }: Pick<SeekBarProps, "peaks" | "progress" | "buffered" | "loading"> & { pitch?: number }) {
+  if (peaks && !loading) return <WaveformBars peaks={peaks} pitch={pitch} progress={progress} />;
+  return <BufferBar progress={progress} buffered={buffered} loading={loading} />;
+}
+
 /** A waveform or line with an invisible slider over it. A drag moves the audio when let go. */
-export function SeekBar({ progress, duration, buffered, loading, nextReady, peaks, inline, className, onSeek }: SeekBarProps) {
+export function SeekBar({ progress, duration, buffered, loading, peaks, inline, edge, className, onSeek }: SeekBarProps) {
   /** Where a drag has got to, or null when none is under way. */
   const [dragged, setDragged] = useState<number | null>(null);
+  /** Where a mouse is over the edge, 0–1. */
+  const [over, setOver] = useState<number | null>(null);
   const holdRef = useRef<{ time: number | null } | null>(null);
   const time = dragged ?? progress * duration;
 
@@ -54,42 +64,47 @@ export function SeekBar({ progress, duration, buffered, loading, nextReady, peak
   };
 
   const played = duration > 0 ? time / duration : 0;
+  const pointed = dragged !== null ? played : over;
   const clock = "font-mono text-xs tabular-nums text-muted-foreground";
 
   return (
-    <div className={cn("max-w-full", inline ? "flex items-center gap-3" : "flex flex-col gap-1", className)}>
+    <div className={cn("max-w-full", inline ? "flex items-center gap-3" : "flex flex-col gap-2", className)}>
       {inline && <span className={clock}>{formatTime(time)}</span>}
-      <div ref={keepTouches} className={cn("group relative flex items-center rounded ring-ring/50 has-focus-visible:ring-3", inline ? "flex-1 h-8" : "w-full h-10")}>
-        {peaks && !loading ? (
-          <WaveformBars peaks={peaks} progress={played} />
-        ) : (
-          <BufferBar progress={played} buffered={buffered} loading={loading} />
-        )}
+      <div ref={keepTouches} className={cn("group relative flex items-center rounded ring-ring/50 has-focus-visible:ring-3", inline ? "flex-1 h-8" : edge ? "h-8 w-full" : "w-full h-14")}>
+        <SeekLine peaks={peaks} pitch={edge ? EDGE_PITCH_PX : undefined} progress={played} buffered={buffered} loading={loading} />
         <input
           type="range"
           min={0}
           max={Math.floor(duration)}
           value={Math.floor(time)}
           onPointerDown={hold}
+          onPointerMove={(e) => {
+            if (!edge || e.pointerType !== "mouse") return;
+            const { left, width } = e.currentTarget.getBoundingClientRect();
+            setOver(Math.min(1, Math.max(0, (e.clientX - left) / width)));
+          }}
+          onPointerLeave={() => setOver(null)}
           onChange={(e) => change(Number(e.target.value))}
           aria-label="Seek"
           aria-valuetext={`${formatTime(time)} of ${formatTime(duration)}`}
-          className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-11 w-full opacity-0 cursor-pointer touch-none"
+          className={cn("absolute inset-x-0 top-1/2 -translate-y-1/2 w-full opacity-0 cursor-pointer touch-none", edge ? "h-8 pointer-coarse:h-11" : "h-11")}
         />
-        {nextReady !== undefined && (
-          <motion.span
-            className="absolute left-full top-1/2 -translate-y-1/2 ml-1.5 size-1 rounded-full bg-foreground"
-            animate={{ opacity: nextReady ? 0.6 : 0.12 }}
-            title={nextReady ? "Next track ready" : "Next track loading"}
-          />
+        {edge && pointed !== null && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute bottom-full -translate-x-1/2 rounded-[5px] bg-foreground px-[7px] font-mono text-xs leading-5 font-medium tabular-nums text-background"
+            style={{ left: `${pointed * 100}%` }}
+          >
+            {formatTime(pointed * duration)}
+          </span>
         )}
       </div>
       {inline ? (
         <span className={clock}>{formatTime(duration)}</span>
-      ) : (
+      ) : !edge && (
         <div className={cn("flex justify-between", clock)}>
-          <span>{formatTime(time)}</span>
-          <span>-{formatTime(duration - time)}</span>
+          <span className="text-foreground">{formatTime(time)}</span>
+          <span>{formatTime(duration)}</span>
         </div>
       )}
     </div>

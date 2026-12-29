@@ -16,6 +16,8 @@ export function FadeImage({ className, alt = "", ...props }: React.ComponentProp
       <img
         alt={alt}
         {...props}
+        // One that is on the page already is there at once
+        ref={(img) => { if (img?.complete && img.naturalWidth > 0) setState("loaded"); }}
         onLoad={() => setState("loaded")}
         onError={() => setState("failed")}
         className={cn(

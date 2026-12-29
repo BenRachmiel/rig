@@ -28,6 +28,7 @@ export function PublicView({ name, asOf, snapshot, initialRange = "30d", nameAs:
   const [range, setRange] = useState(initialRange);
   const artwork = useMemo(
     () => ({
+      playable: false,
       coverUrl: (id: string) => snapshot.covers[id],
       artistPhotos: async () => new Map(Object.entries(snapshot.photos)),
       placesOn: async () => new Map(Object.entries(snapshot.places)),

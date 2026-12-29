@@ -58,6 +58,8 @@ function readThemeColors(): ThemeColors {
   return { fg, bg, lut: buildOpacityLUT(fg) };
 }
 
+const STILL = new Float32Array(POINTS_PER_ROW);
+
 interface Row {
   points: Float32Array;
   birth: number;
@@ -234,6 +236,12 @@ export function Oscilloscope({ analyserNode, isPlaying, generation, quick, singl
 
         // Capture row snapshots
         if (!single && now - lastCapture.current >= CAPTURE_INTERVAL_MS) {
+          // Out of a field of still lines, rather than out of nothing
+          if (rowHead.current >= rows.current.length) {
+            for (let age = LIFETIME_MS; age > 0; age -= CAPTURE_INTERVAL_MS) rows.current.push({ points: STILL, birth: now - age });
+            fadeRef.current = 0;
+            fadeTarget.current = 1;
+          }
           lastCapture.current = now;
           rows.current.push({ points: new Float32Array(live), birth: now });
         }

@@ -21,7 +21,7 @@ const line = () => [...document.querySelectorAll("button")].find((b) => b.textCo
 async function render(synced: boolean) {
   vi.spyOn(reverbApi, "getLyrics").mockResolvedValue([{ synced, line: [{ start: 1000, value: "Sung" }] }] as never);
   await act(async () => root.render(
-    <Immersive song={song} position={1} isPlaying analyserNode={null} stage={null} controls={<p id="controls" />} swipe={{} as never} onSeek={onSeek} onClose={onClose} />,
+    <Immersive song={song} position={1} isPlaying analyserNode={null} stage={null} controls={<p id="controls" />} swipe={{} as never} onSeek={onSeek} onPlay={vi.fn()} onClose={onClose} />,
   ));
 }
 

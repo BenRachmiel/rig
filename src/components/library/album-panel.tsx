@@ -5,7 +5,7 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
 import { LoadFailed } from "@/components/library/load-failed";
-import { SongContextMenu, SongMenu } from "@/components/library/song-menu";
+import { albumMenu, SongContextMenu, SongMenu } from "@/components/library/song-menu";
 import { RowMark } from "@/components/library/row-mark";
 import { Button } from "@/components/ui/button";
 import { CoverWash } from "@/components/library/cover-wash";
@@ -90,6 +90,7 @@ function AlbumTracks({ album, counts, onClose }: PanelProps) {
     return () => { current = false; };
   }, [id, attempt]);
 
+  const title = <h3 className="text-lg font-semibold break-words">{album.name}</h3>;
   const play = (index: number) => indexed && loadAlbum(indexed.artist, indexed.name, index);
   const meta = indexed && [indexed.year || null, `${indexed.songCount} track${indexed.songCount !== 1 ? "s" : ""}`, formatTime(indexed.duration)]
     .filter(Boolean)
@@ -99,7 +100,7 @@ function AlbumTracks({ album, counts, onClose }: PanelProps) {
     <div className="flex flex-col gap-3">
       <div className="flex items-start gap-3">
         <div className="flex-1 min-w-0">
-          <h3 className="text-lg font-semibold break-words">{album.name}</h3>
+          {indexed ? <SongContextMenu {...albumMenu(indexed.id, album.name)}>{title}</SongContextMenu> : title}
           {meta && <p className="font-mono text-xs uppercase text-muted-foreground">{meta}</p>}
           <Link href={album.href} className="text-sm underline text-muted-foreground hover:text-foreground pointer-coarse:inline-block pointer-coarse:py-2">
             Album page

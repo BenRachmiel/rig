@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Heart, ListMusic, Play } from "lucide-react";
+import { SongContextMenu, type LoadSongs } from "@/components/library/song-menu";
 import { Button } from "@/components/ui/button";
 import { FadeImage } from "@/components/ui/fade-image";
 import { useReverbSession } from "@/contexts/reverb-session-context";
@@ -38,32 +39,36 @@ interface TileProps {
   title: string;
   subtitle: string;
   songs: SongID3[];
+  /** All of them, when `songs` may not be here yet. */
+  load?: LoadSongs;
   favorites?: boolean;
   ref?: React.Ref<HTMLDivElement>;
 }
 
-function Tile({ href, title, subtitle, songs, favorites, ref }: TileProps) {
+function Tile({ href, title, subtitle, songs, load = async () => songs, favorites, ref }: TileProps) {
   const { playSongs } = useReverbSession();
   return (
-    <div ref={ref} className="relative min-w-0">
-      <Link href={href} className="group flex flex-col gap-1.5">
-        <div className="relative aspect-square overflow-hidden rounded-lg border bg-muted">
-          <Mosaic songs={songs} favorites={favorites} />
-        </div>
-        <div className="min-w-0">
-          <p className="truncate text-sm group-hover:underline" title={title}>{title}</p>
-          <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
-        </div>
-      </Link>
-      {songs.length > 0 && (
-        // A square over the picture, so the button sits in its corner and is not nested in the link
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-square items-end justify-end p-2">
-          <Button size="icon" className="pointer-events-auto size-9 rounded-full shadow-lg pointer-coarse:size-11" onClick={() => playSongs(songs)} aria-label={`Play ${title}`}>
-            <Play className="fill-current" />
-          </Button>
-        </div>
-      )}
-    </div>
+    <SongContextMenu kind="playlist" title={title} songs={load} href={href}>
+      <div ref={ref} className="relative min-w-0">
+        <Link href={href} className="group flex flex-col gap-1.5">
+          <div className="relative aspect-square overflow-hidden rounded-lg border bg-muted">
+            <Mosaic songs={songs} favorites={favorites} />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate text-sm group-hover:underline" title={title}>{title}</p>
+            <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
+          </div>
+        </Link>
+        {songs.length > 0 && (
+          // A square over the picture, so the button sits in its corner and is not nested in the link
+          <div className="pointer-events-none absolute inset-x-0 top-0 flex aspect-square items-end justify-end p-2">
+            <Button size="icon" className="pointer-events-auto size-9 rounded-full shadow-lg pointer-coarse:size-11" onClick={() => playSongs(songs)} aria-label={`Play ${title}`}>
+              <Play className="fill-current" />
+            </Button>
+          </div>
+        )}
+      </div>
+    </SongContextMenu>
   );
 }
 
@@ -72,6 +77,7 @@ export const FavoritesTile = ({ songs }: { songs: SongID3[] }) => (
 );
 
 const NONE: SongID3[] = [];
+const songsOn = async (id: string) => (await reverbApi.getPlaylist(id)).entry;
 
 export function PlaylistTile({ playlist, mine }: { playlist: PlaylistSummary; mine: boolean }) {
   const tile = useRef<HTMLDivElement>(null);
@@ -88,7 +94,7 @@ export function PlaylistTile({ playlist, mine }: { playlist: PlaylistSummary; mi
   }, []);
   // Its count in the list changes with what is in it
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const load = useCallback(async () => (seen ? (await reverbApi.getPlaylist(playlist.id)).entry : NONE), [seen, playlist.id, playlist.songCount]);
+  const load = useCallback(async () => (seen ? songsOn(playlist.id) : NONE), [seen, playlist.id, playlist.songCount]);
   const songs = useLoaded(load).data ?? NONE;
   return (
     <Tile
@@ -97,6 +103,7 @@ export function PlaylistTile({ playlist, mine }: { playlist: PlaylistSummary; mi
       title={playlist.name}
       subtitle={[count(playlist.songCount), !mine && playlist.owner].filter(Boolean).join(" · ")}
       songs={songs}
+      load={() => songsOn(playlist.id)}
     />
   );
 }

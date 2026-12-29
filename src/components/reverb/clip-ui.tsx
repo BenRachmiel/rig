@@ -203,9 +203,6 @@ export function ClipUI({
 
         <Transport
           unit="clip"
-          isPlaying={isPlaying}
-          loading={loading}
-          onPauseToggle={onPauseToggle}
           onPrevious={handleBack}
           onNext={handleSkip}
           canGoBack={canGoBack}

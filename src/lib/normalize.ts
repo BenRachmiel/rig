@@ -13,7 +13,7 @@ const GAIN_MAX = 4.0;
 const clampGain = (g: number) => Math.min(GAIN_MAX, Math.max(GAIN_MIN, g));
 
 interface NormEntry {
-  /** The store's key: a gain cache key, or `<song id>:outline`. */
+  /** The store's key: a gain cache key, or that of `outlineKey`. */
   songId: string;
   gainValue?: number;
   peaks?: Uint8Array;
@@ -67,9 +67,12 @@ export const getStoredGain = async (songId: string): Promise<number | null> =>
 /** Store pre-computed gain for a song. */
 const storeGain = (songId: string, gainValue: number) => writeEntry({ songId, gainValue });
 
-export const getStoredPeaks = async (songId: string) => (await readEntry(`${songId}:outline`))?.peaks;
+/** Named for how many bars there are: those under `:outline` had fewer. */
+const outlineKey = (songId: string) => `${songId}:outline-288`;
 
-export const storePeaks = (songId: string, peaks: Uint8Array) => writeEntry({ songId: `${songId}:outline`, peaks });
+export const getStoredPeaks = async (songId: string) => (await readEntry(outlineKey(songId)))?.peaks;
+
+export const storePeaks = (songId: string, peaks: Uint8Array) => writeEntry({ songId: outlineKey(songId), peaks });
 
 let decoding: Promise<unknown> = Promise.resolve();
 

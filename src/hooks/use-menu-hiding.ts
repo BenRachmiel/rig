@@ -2,12 +2,14 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useNavStore } from "@/stores/nav-store";
 
-/** How far to scroll one way before the menu goes or comes back: less is a finger that trembles. */
-const TURN_PX = 16;
+/** How far to scroll one way before the console goes or comes back: less is a finger that trembles. */
+const TURN_PX = 24;
 /** Near the top it is always there. */
 const TOP_PX = 56;
+/** So near the end counts as there: the browser rounds. */
+const END_PX = 2;
 
-/** Puts the phone's bottom menu away while its page is scrolled down, and back when scrolled up. For the element that scrolls. */
+/** Puts the phone's console away while its page is scrolled down, and back when scrolled up or at its end. For the element that scrolls. */
 export function useMenuHiding<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const pathname = usePathname();
@@ -22,10 +24,11 @@ export function useMenuHiding<T extends HTMLElement>() {
     let turn = el.scrollTop;
     const onScroll = () => {
       // An iPhone scrolls past both ends and springs back
-      const top = Math.max(0, Math.min(el.scrollTop, el.scrollHeight - el.clientHeight));
+      const end = el.scrollHeight - el.clientHeight;
+      const top = Math.max(0, Math.min(el.scrollTop, end));
       const hidden = useNavStore.getState().menuHidden;
       turn = !byHand ? top : hidden ? Math.max(turn, top) : Math.min(turn, top);
-      const next = top > TOP_PX && (hidden ? turn - top < TURN_PX : top - turn > TURN_PX);
+      const next = top > TOP_PX && top < end - END_PX && (hidden ? turn - top < TURN_PX : top - turn > TURN_PX);
       if (next === hidden) return;
       turn = top;
       hideMenu(next);

@@ -2,8 +2,8 @@ import { Repeat, Repeat1, Shuffle } from "lucide-react";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { cn } from "@/lib/utils";
 
-const MODE = "size-11 rounded-full flex items-center justify-center transition-opacity";
-const tone = (on: boolean) => (on ? "opacity-100" : "opacity-40 hover:opacity-80");
+const MODE = "size-11 rounded-full flex items-center justify-center transition-colors";
+const tone = (on: boolean) => (on ? "text-foreground" : "text-muted-foreground hover:text-foreground");
 
 export function ShuffleButton() {
   const { state, dispatch } = useReverbSession();

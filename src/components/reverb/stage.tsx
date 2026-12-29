@@ -83,15 +83,20 @@ export function ReverbStage({ analyserNode, isPlaying, generation, quick, coverA
 }
 
 /** Cycles scope → wave → art → both. */
-export function ViewToggle() {
+export function useNextView() {
   const view = useSettingsStore((s) => s.reverbView);
   const set = useSettingsStore((s) => s.set);
-  const Icon = VIEW_ICONS[view];
   const next = REVERB_VIEWS[(REVERB_VIEWS.indexOf(view) + 1) % REVERB_VIEWS.length];
+  return { view, next, showNext: () => set("reverbView", next) };
+}
+
+export function ViewToggle() {
+  const { view, next, showNext } = useNextView();
+  const Icon = VIEW_ICONS[view];
 
   return (
     <motion.button
-      onClick={() => set("reverbView", next)}
+      onClick={showNext}
       whileTap={{ scale: 0.88 }}
       className="absolute top-1 left-1 z-30 size-11 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
       aria-label={`Display: ${view}. Switch to ${next}`}

@@ -1,6 +1,7 @@
 "use client";
 
 import { Play, Shuffle } from "lucide-react";
+import { SongContextMenu, SongMenu } from "@/components/library/song-menu";
 import { SongList } from "@/components/playback/song-list";
 import { Mosaic } from "@/components/playlists/playlist-tile";
 import { Button } from "@/components/ui/button";
@@ -27,16 +28,21 @@ export function SongPage({ title, kind, items, favorites, empty, onRemove, onMov
   const { playSongs } = useReverbSession();
   const playing = usePlaybackStore((s) => s.song?.id);
   const songs = items.map((i) => i.song);
+  const menu = { kind: "playlist" as const, title, songs: async () => songs, here: true };
   const seconds = songs.reduce((sum, s) => sum + s.duration, 0);
 
   return (
     <div className="page flex flex-col gap-6">
       <div className="flex flex-wrap items-end gap-4 md:gap-6">
-        <div className="relative size-28 shrink-0 overflow-hidden rounded-md border bg-muted shadow-2xl md:size-56">
-          <Mosaic songs={songs} favorites={favorites} />
-        </div>
+        <SongContextMenu {...menu}>
+          <div className="relative size-28 shrink-0 overflow-hidden rounded-md border bg-muted shadow-2xl md:size-56">
+            <Mosaic songs={songs} favorites={favorites} />
+          </div>
+        </SongContextMenu>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <h1 className="break-words text-2xl font-bold tracking-tight md:text-5xl">{title}</h1>
+          <SongContextMenu {...menu}>
+            <h1 className="self-start break-words text-2xl font-bold tracking-tight md:text-5xl">{title}</h1>
+          </SongContextMenu>
           <p className="font-mono text-xs uppercase text-muted-foreground">
             {[kind, `${songs.length} song${songs.length !== 1 ? "s" : ""}`, seconds > 0 && formatTime(seconds)].filter(Boolean).join(" · ")}
           </p>
@@ -50,6 +56,7 @@ export function SongPage({ title, kind, items, favorites, empty, onRemove, onMov
               Shuffle
             </Button>
             {actions}
+            <SongMenu {...menu} />
           </div>
         </div>
       </div>

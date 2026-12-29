@@ -16,8 +16,6 @@ export interface Settings {
   normalizationEnabled: boolean;
   /** Whether the ridgeline on the home page moves. */
   homeMotion: boolean;
-  /** The desktop sidebar as a rail of icons. */
-  sidebarCollapsed: boolean;
   reverbView: ReverbView;
   lyricsView: LyricsView;
   /** Width of the chat on the import page, in percent. */
@@ -34,7 +32,6 @@ export const useSettingsStore = create<SettingsStore>()(
       theme: "dark",
       normalizationEnabled: true,
       homeMotion: false,
-      sidebarCollapsed: false,
       reverbView: "scope",
       lyricsView: "lines",
       importChatShare: DEFAULT_CHAT_SHARE,

@@ -14,9 +14,10 @@ const HOLDS = [
 /**
  * Scrolls a line that is wider than its box slowly to its end and back, for as long as nobody points
  * at it, touches it or has it focused, and it is on screen. It can be scrolled by hand too, and goes on from there. Still when
- * the system asks for less motion.
+ * the system asks for less motion. With `once` it stays at the start when back there. `tail` is how much of the end
+ * is empty, for which alone it does not set off.
  */
-export function useGlide<T extends HTMLElement>() {
+export function useGlide<T extends HTMLElement>({ once = false, tail = 0 } = {}) {
   const ref = useRef<T>(null);
   useEffect(() => {
     const el = ref.current;
@@ -24,6 +25,7 @@ export function useGlide<T extends HTMLElement>() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let glide: ReturnType<typeof animate> | undefined;
     let forth = true;
+    let done = false;
     const holds = new Set<string>();
     const stop = () => {
       clearTimeout(timer);
@@ -31,9 +33,9 @@ export function useGlide<T extends HTMLElement>() {
     };
     const go = () => {
       stop();
-      if (holds.size) return;
+      if (holds.size || done) return;
       const end = el.scrollWidth - el.clientWidth;
-      if (end <= 0) return;
+      if (end <= tail) return;
       timer = setTimeout(() => {
         const from = el.scrollLeft;
         const to = forth ? end : 0;
@@ -43,6 +45,7 @@ export function useGlide<T extends HTMLElement>() {
           onUpdate: (left) => { el.scrollLeft = left; },
           onComplete: () => {
             forth = !forth;
+            done = once && forth;
             go();
           },
         });
@@ -74,6 +77,6 @@ export function useGlide<T extends HTMLElement>() {
       sight.disconnect();
       listeners.abort();
     };
-  }, []);
+  }, [once, tail]);
   return ref;
 }

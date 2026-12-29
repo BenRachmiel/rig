@@ -2,6 +2,8 @@
 
 import { useCallback } from "react";
 import Link from "next/link";
+import { albumMenu, SongContextMenu } from "@/components/library/song-menu";
+import { BorderLabel } from "@/components/ui/border-label";
 import { useGlide } from "@/hooks/use-glide";
 import { useLoaded } from "@/hooks/use-loaded";
 import { albumIdHref } from "@/lib/album-path";
@@ -35,7 +37,7 @@ export function WeekLine() {
   if (error || data?.totals.plays === 0) return null;
   return (
     <div className="relative flex items-center rounded-lg border font-mono text-xs text-muted-foreground transition-colors hover:border-foreground/40">
-      <span className="absolute -top-2 left-3 bg-background px-1.5 uppercase tracking-wider text-foreground">Stats this week</span>
+      <BorderLabel className="text-xs font-normal tracking-wider">Stats this week</BorderLabel>
       {/* Empty but as high until loaded, so that what is below stays where it is */}
       {data ? <Line week={data} /> : <span className="py-3.5">&nbsp;</span>}
     </div>
@@ -59,9 +61,11 @@ function Line({ week }: { week: ListeningStats }) {
           {album && (
             <>
               {" · "}
-              <Link href={albumIdHref(album.id)} className="relative z-10 -mx-2.5 -my-3.5 inline-block px-2.5 py-3.5 -outline-offset-8 text-foreground underline-offset-4 hover:underline">
-                Try out: {album.name} by {album.artist}
-              </Link>
+              <SongContextMenu {...albumMenu(album.id, album.name)}>
+                <Link href={albumIdHref(album.id)} className="relative z-10 -mx-2.5 -my-3.5 inline-block px-2.5 py-3.5 -outline-offset-8 text-foreground underline-offset-4 hover:underline">
+                  Try out: {album.name} by {album.artist}
+                </Link>
+              </SongContextMenu>
             </>
           )}
         </div>

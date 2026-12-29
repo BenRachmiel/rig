@@ -2,359 +2,290 @@
 
 import Link from "next/link";
 import { useRef, useEffect, useCallback, useState } from "react";
-import { ChevronsLeft, ChevronsRight, Heart, ChevronUp, ChevronDown, AudioLines, Captions, Maximize2 } from "lucide-react";
+import { animate, type MotionValue } from "motion/react";
+import { AudioLines, ChevronDown, ChevronsLeft, ChevronsRight, Heart, Undo2, X } from "lucide-react";
 import { useSwipeable, type SwipeEventData } from "react-swipeable";
-import { Immersive } from "./immersive";
-import { ReverbStage } from "./stage";
-import { SeekBar } from "./seek-bar";
-import { SongContextMenu } from "@/components/library/song-menu";
-import { SongList } from "@/components/playback/song-list";
-import { RepeatButton, ShuffleButton } from "./queue-modes";
-import { Transport } from "./transport";
-import { DESKTOP_QUERY, useMediaQuery } from "@/hooks/use-media-query";
-import { SyncedLyrics, useLyricsView } from "./synced-lyrics";
-import { StarRating } from "./star-rating";
-import { songLinks } from "@/lib/album-path";
+import type { QueueItem } from "@/app/reverb/reducer";
+import { QueueList, RowWord, SongCover, useSongOn } from "@/components/controls/parts";
+import { SongContextMenu, SongMenu } from "@/components/library/song-menu";
+import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { usePlayback } from "@/contexts/playback-context";
 import { useReverbSession } from "@/contexts/reverb-session-context";
-import { menuOpen } from "@/lib/menu-open";
-import { isPageShortcut } from "@/lib/shortcut";
 import { useFavorite } from "@/hooks/use-favorite";
+import { DESKTOP_QUERY, PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useRating } from "@/hooks/use-rating";
 import { useWaveform } from "@/hooks/use-waveform";
-import type { QueueItem } from "@/app/reverb/reducer";
+import { songLinks } from "@/lib/album-path";
+import { menuOpen } from "@/lib/menu-open";
+import { isPageShortcut } from "@/lib/shortcut";
+import { cn } from "@/lib/utils";
 import { LYRICS_VIEWS, useSettingsStore } from "@/stores/settings-store";
-import type { Scope } from "@/lib/track-analyser";
+import { Immersive } from "./immersive";
+import { RepeatButton, ShuffleButton } from "./queue-modes";
+import { SeekBar } from "./seek-bar";
+import { ReverbStage, useNextView } from "./stage";
+import { StarRating } from "./star-rating";
+import { SyncedLyrics, useLyricsView } from "./synced-lyrics";
+import { Transport } from "./transport";
 
 interface AlbumUIProps {
   queue: QueueItem[];
   currentTrackIndex: number;
-  progress: number;
-  position: number;
-  isPlaying: boolean;
-  isLoading?: boolean;
-  buffered?: number;
-  nextReady?: boolean;
-  onPauseToggle: () => void;
-  onNextTrack: () => void;
-  onPrevTrack: () => void;
-  onSelectTrack: (index: number) => void;
-  onRemove: (key: number) => void;
-  onMove: (key: number, before: number | null) => void;
-  onSeek: (time: number) => void;
-  onAbandon?: () => void;
-  analyserNode: Scope | null;
-  normalizationEnabled?: boolean;
-  onNormalizationToggle?: () => void;
-  immersive?: boolean;
-  onImmersive?: (immersive: boolean) => void;
-  /** Back to the page the player was opened from. */
-  onPutAway?: () => void;
+  immersive: boolean;
+  onImmersive: (immersive: boolean) => void;
+  /** How far down the player is, for a finger that pulls it. */
+  pulled: MotionValue<string | number>;
+  onClose: () => void;
+  /** Leave the queue for clips. */
+  onAbandon: () => void;
 }
 
-const TABS = ["lyrics", "queue"] as const;
-type PanelTab = (typeof TABS)[number];
+type Panel = "lyrics" | "queue";
 
-export function AlbumUI({
-  queue,
-  currentTrackIndex,
-  progress,
-  position,
-  isPlaying,
-  isLoading,
-  buffered = 0,
-  nextReady,
-  onPauseToggle,
-  onNextTrack,
-  onPrevTrack,
-  onSelectTrack,
-  onRemove,
-  onMove,
-  onSeek,
-  onAbandon,
-  analyserNode,
-  normalizationEnabled,
-  onNormalizationToggle,
-  immersive,
-  onImmersive,
-  onPutAway,
-}: AlbumUIProps) {
+/** No room for a column of everything: a phone, either way up. */
+const COMPACT_QUERY = `${PHONE_QUERY}, (max-height: 500px)`;
+/** Pulled down this far, or flicked at this speed (px a ms), it goes; else it springs back. */
+const PULL_PX = 120;
+const FLICK = 0.3;
+const SPRING_BACK = { type: "spring", stiffness: 500, damping: 40 } as const;
+const FLASH_MS = 400;
+const CORNER = "flex size-11 shrink-0 items-center justify-center";
+
+export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pulled, onClose, onAbandon }: AlbumUIProps) {
+  const engine = usePlayback();
+  const { wantsPlay, nextTrack, previousTrack, pause, resume, normalizationEnabled, setNormalizationEnabled } = engine;
+  const { state, end } = useReverbSession();
+  const compact = useMediaQuery(COMPACT_QUERY);
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const lyricsView = useLyricsView();
+  const side = lyricsView === "side" && !compact;
+  const { view, showNext } = useNextView();
+
+  /** Instead of the visual on a phone, with it on a desktop. */
+  const [panel, setPanel] = useState<Panel | null>(side ? "lyrics" : null);
   const [skipFlash, setSkipFlash] = useState<"prev" | "next" | null>(null);
-  const [expanded, setExpanded] = useState(false);
-  const [tab, setTab] = useState<PanelTab>("lyrics");
-  const [abandonConfirm, setAbandonConfirm] = useState(false);
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const abandonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => {
+    clearTimeout(flashTimer.current);
+  }, []);
 
-  const flashSkip = useCallback((dir: "prev" | "next") => {
-    if (flashTimer.current) clearTimeout(flashTimer.current);
+  const skip = useCallback((dir: "prev" | "next") => {
+    clearTimeout(flashTimer.current);
     setSkipFlash(dir);
-    flashTimer.current = setTimeout(() => setSkipFlash(null), 400);
-  }, []);
+    flashTimer.current = setTimeout(() => setSkipFlash(null), FLASH_MS);
+    if (dir === "next") nextTrack();
+    else previousTrack();
+  }, [nextTrack, previousTrack]);
 
-  useEffect(() => {
-    return () => {
-      if (flashTimer.current) clearTimeout(flashTimer.current);
-      if (abandonTimer.current) clearTimeout(abandonTimer.current);
-    };
-  }, []);
+  const showLyrics = useCallback(() => {
+    // Asked for here, whatever the setting says
+    if (lyricsView === "off") useSettingsStore.getState().set("lyricsView", LYRICS_VIEWS[0]);
+    setPanel("lyrics");
+  }, [lyricsView]);
+  const cycleLyrics = () => {
+    // Beside the controls needs room, and a phone has the other modes instead of "off"
+    const views = LYRICS_VIEWS.filter((v) => (desktop || v !== "side") && !(compact && v === "off"));
+    const next = views[(views.indexOf(lyricsView) + 1) % views.length];
+    useSettingsStore.getState().set("lyricsView", next);
+    if (next === "off" && panel === "lyrics") setPanel(null);
+    if (next === "side") setPanel("lyrics");
+  };
 
-  // Not from the panel, which scrolls and has menus at a long press
+  // Not from a panel, which scrolls, nor once a long press has opened a menu
   const meant = ({ event }: SwipeEventData) => !menuOpen() && !(event.target as Element).closest("[data-panel]");
+  const pulling = useRef(false);
+  const springBack = () => {
+    pulling.current = false;
+    animate(pulled, 0, SPRING_BACK);
+  };
   const swipeHandlers = useSwipeable({
-    onSwipedLeft: (e) => { if (meant(e)) { flashSkip("next"); onNextTrack(); } },
-    onSwipedRight: (e) => { if (meant(e)) { flashSkip("prev"); onPrevTrack(); } },
-    onSwipedUp: (e) => { if (meant(e) && !immersive) setExpanded(true); },
-    onSwipedDown: (e) => {
+    onSwiping: (e) => {
+      if (e.first) pulling.current = e.dir === "Down" && !immersive && meant(e);
+      if (pulling.current) pulled.set(Math.max(0, e.deltaY));
+    },
+    onSwiped: (e) => {
+      if (pulling.current) {
+        pulling.current = false;
+        if (e.deltaY > PULL_PX || (e.dir === "Down" && e.vxvy[1] > FLICK)) onClose();
+        else springBack();
+        return;
+      }
       if (!meant(e)) return;
-      if (immersive) onImmersive?.(false);
-      else if (expanded) setExpanded(false);
-      else onPutAway?.();
+      if (e.dir === "Left") skip("next");
+      if (e.dir === "Right") skip("prev");
+      if (e.dir === "Up" && !immersive && !panel) showLyrics();
+      if (e.dir === "Down" && immersive) onImmersive(false);
     },
   });
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (!isPageShortcut(e)) return;
-      switch (e.key) {
-        case "ArrowLeft": e.preventDefault(); flashSkip("prev"); onPrevTrack(); break;
-        case "ArrowRight": e.preventDefault(); flashSkip("next"); onNextTrack(); break;
-        case "ArrowUp": if (!immersive) { e.preventDefault(); setExpanded(true); } break;
-        case "ArrowDown": if (!immersive) { e.preventDefault(); setExpanded(false); } break;
-        case " ": e.preventDefault(); onPauseToggle(); break;
-        case "f": e.preventDefault(); onImmersive?.(!immersive); break;
-      }
+      if (!isPageShortcut(e) || e.defaultPrevented) return;
+      const act = {
+        ArrowLeft: () => skip("prev"),
+        ArrowRight: () => skip("next"),
+        " ": wantsPlay ? pause : resume,
+        f: () => onImmersive(!immersive),
+        // Immersive mode has its own ways out
+        ...(!immersive && { ArrowUp: panel ? undefined : showLyrics, ArrowDown: () => setPanel(null), Escape: onClose }),
+      }[e.key];
+      if (!act) return;
+      e.preventDefault();
+      act();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [onNextTrack, onPrevTrack, onPauseToggle, flashSkip, immersive, onImmersive]);
+  }, [skip, wantsPlay, pause, resume, immersive, onImmersive, panel, showLyrics, onClose]);
 
-  const shuffled = useReverbSession().state.unshuffled !== null;
-  const current = queue[currentTrackIndex];
-  const currentSong = current?.song;
-  const links = currentSong && songLinks(currentSong);
-  const [isStarred, handleToggleStar] = useFavorite(currentSong);
-  const seekLine = useWaveform(currentSong, buffered);
-  const songId = currentSong?.id;
-  const [currentRating, handleSetRating] = useRating(currentSong);
-
-  const lyricsView = useLyricsView();
-  const side = lyricsView === "side";
-  const desktop = useMediaQuery(DESKTOP_QUERY);
-  const tabs: readonly PanelTab[] = lyricsView === "off" ? TABS.filter((t) => t !== "lyrics") : TABS;
-  const shownTab = tabs.includes(tab) ? tab : tabs[0];
-  const cycleLyrics = () => {
-    // "side" doesn't exist on phones, so the cycle skips it there
-    const views = LYRICS_VIEWS.filter((v) => desktop || v !== "side");
-    useSettingsStore.getState().set("lyricsView", views[(views.indexOf(lyricsView) + 1) % views.length]);
-  };
-
-  const handleAbandon = useCallback(() => {
-    if (!onAbandon) return;
-    if (!abandonConfirm) {
-      setAbandonConfirm(true);
-      abandonTimer.current = setTimeout(() => setAbandonConfirm(false), 3000);
-      return;
-    }
-    if (abandonTimer.current) clearTimeout(abandonTimer.current);
-    setAbandonConfirm(false);
-    onAbandon();
-  }, [onAbandon, abandonConfirm]);
-
-  const panel = (
-    <>
-      <div role="tablist" className="flex justify-center gap-2 pt-2 shrink-0">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={t === shownTab}
-            onClick={() => setTab(t)}
-            className={`px-3 min-h-9 pointer-coarse:min-h-11 text-xs tracking-[0.2em] uppercase transition-colors ${
-              t === shownTab ? "text-foreground" : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-      {shownTab === "queue" ? (
-        <SongList queue shuffled={shuffled} name="the queue" items={queue} current={currentTrackIndex} onSelect={onSelectTrack} onRemove={onRemove} onMove={onMove} />
-      ) : (
-        songId && <SyncedLyrics key={songId} songId={songId} position={position} onSeek={onSeek} />
-      )}
-    </>
-  );
+  const item = queue[currentTrackIndex];
+  const { song } = item;
+  const links = songLinks(song);
+  const [starred, toggleStar] = useFavorite(song);
+  const [rating, rate] = useRating(song);
+  const line = useWaveform(song, engine.buffered);
+  const menu = useSongOn(song);
 
   const stage = (
-    <ReverbStage
-      analyserNode={analyserNode}
-      isPlaying={isPlaying}
-      generation={current?.key}
-      quick
-      coverArt={currentSong?.coverArt}
-    />
+    <ReverbStage analyserNode={engine.analyserNode} isPlaying={wantsPlay} generation={item.key} quick coverArt={song.coverArt} />
   );
-  const seek = currentSong && (
+  const seek = (
     <SeekBar
       className="w-full"
-      progress={progress}
-      duration={currentSong.duration}
-      buffered={seekLine.buffered}
-      loading={!!isLoading}
-      nextReady={nextReady}
-      peaks={seekLine.peaks}
-      onSeek={onSeek}
+      progress={engine.progress}
+      duration={song.duration}
+      buffered={line.buffered}
+      loading={engine.isBuffering || engine.isStalled}
+      peaks={line.peaks}
+      onSeek={engine.seek}
     />
   );
   const transport = (
-    <Transport
-      unit="track"
-      isPlaying={isPlaying}
-      loading={isLoading}
-      onPauseToggle={onPauseToggle}
-      onPrevious={onPrevTrack}
-      onNext={onNextTrack}
-      before={<ShuffleButton />}
-      after={<RepeatButton />}
-    />
+    <Transport unit="track" onPrevious={() => skip("prev")} onNext={() => skip("next")} before={<ShuffleButton />} after={<RepeatButton />} />
   );
 
-  if (immersive && currentSong) {
+  if (immersive) {
     return (
       <Immersive
-        song={currentSong}
-        position={position}
-        isPlaying={isPlaying}
-        analyserNode={analyserNode}
+        song={song}
+        position={engine.position}
+        isPlaying={wantsPlay}
+        analyserNode={engine.analyserNode}
         stage={stage}
         controls={<>{seek}{transport}</>}
         swipe={swipeHandlers}
-        onSeek={onSeek}
-        onClose={() => onImmersive?.(false)}
+        onSeek={engine.seek}
+        onPlay={resume}
+        onClose={() => onImmersive(false)}
       />
     );
   }
 
+  const shownPanel = panel && (
+    <div data-panel key={panel} className={cn("flex min-h-0 w-full flex-col animate-in fade-in duration-300", side ? "h-[60dvh] w-1/2 min-w-0" : "mx-auto flex-1 min-[861px]:max-w-lg")}>
+      {panel === "queue" ? <QueueList /> : <SyncedLyrics key={song.id} songId={song.id} position={engine.position} onSeek={engine.seek} asked />}
+    </div>
+  );
+  const controls = (
+    <div className="mx-auto flex w-full max-w-sm shrink-0 flex-col items-center gap-(--gap) max-[861px]:max-w-none">
+      <div className="flex w-full items-center gap-3.5">
+        <SongContextMenu {...menu}>
+          <div className="flex min-w-0 flex-1 items-center gap-3.5">
+            <div className="relative size-13 shrink-0 overflow-hidden rounded-lg border bg-muted"><SongCover song={song} /></div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[26px]/[30px] font-semibold tracking-[-0.02em]"><Link href={links.album} className="hover:underline">{song.title}</Link></p>
+              <p className="mt-0.5 truncate text-[15px]/5 text-muted-foreground">
+                <Link href={links.artist} className="hover:underline">{song.artist}</Link>
+                {" · "}
+                <Link href={links.album} className="hover:underline">{song.album}</Link>
+              </p>
+            </div>
+          </div>
+        </SongContextMenu>
+        <button onClick={toggleStar} aria-label="Favorite" aria-pressed={starred} className={cn(CORNER, "-mr-2.5")}>
+          <Heart className={cn("size-5.5", starred && "fill-foreground")} strokeWidth={1.75} />
+        </button>
+      </div>
+      {seek}
+      {transport}
+      <StarRating rating={rating} onChange={rate} />
+    </div>
+  );
+  const visual = (
+    <SongContextMenu {...menu}>
+      <div className={cn("min-h-0 w-full flex-1", side && panel && "max-h-[50dvh]")}>{stage}</div>
+    </SongContextMenu>
+  );
+
+  const mode = (label: React.ReactNode, onClick: () => void, on: boolean, name?: string) => (
+    <button onClick={onClick} aria-pressed={on} aria-label={name} className="flex h-full flex-1 justify-center rounded-lg max-[360px]:flex-auto focus-visible:outline-2 focus-visible:outline-ring">
+      <RowWord on={on}>{label}</RowWord>
+    </button>
+  );
+
   return (
     <div
       {...swipeHandlers}
-      className="relative flex flex-col items-center justify-center w-full h-full touch-pinch-zoom animate-in fade-in slide-in-from-bottom-2 duration-500"
+      // Taken over by the system, such as by its own gesture
+      onTouchCancel={() => { if (pulling.current) springBack(); }}
+      className="mx-auto flex size-full max-w-4xl flex-col px-3 pt-2 pb-3.5 [--gap:min(28px,3.3dvh)] min-[861px]:[--gap:min(16px,1.8dvh)]"
     >
-      {/* Skip direction indicator */}
-      <div className={`absolute inset-0 flex items-center justify-center z-20 pointer-events-none transition-opacity duration-500 ${skipFlash ? "opacity-100" : "opacity-0"}`}>
+      <div className={cn("pointer-events-none absolute inset-0 z-20 flex items-center justify-center transition-opacity duration-500", skipFlash ? "opacity-100" : "opacity-0")}>
         {skipFlash === "prev" && <ChevronsLeft className="size-10 text-foreground/70" />}
         {skipFlash === "next" && <ChevronsRight className="size-10 text-foreground/70" />}
       </div>
 
-      {/* Clear of the display toggle in the page's corner on phones */}
-      {onAbandon && (
-        <button
-          onClick={handleAbandon}
-          className="absolute top-1 left-6 min-[861px]:left-2 z-20 text-xs tracking-wider uppercase text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1 min-h-11 px-2"
-        >
-          {abandonConfirm ? "tap again to confirm" : "back to clips"}
-        </button>
-      )}
-      <div className="absolute top-1 right-0 z-20 min-h-11 flex items-center font-mono text-xs tabular-nums text-muted-foreground">
-        {currentTrackIndex + 1} / {queue.length}
-        {onImmersive && (
-          <button
-            onClick={() => onImmersive(true)}
-            className="-mr-4 flex size-11 items-center justify-center transition-colors hover:text-foreground"
-            aria-label="Immersive mode"
-            title="Immersive mode (F)"
-          >
-            <Maximize2 className="size-4" />
-          </button>
-        )}
-      </div>
-
-      <div className={side ? "flex items-center gap-10 w-full" : "contents"}>
-      <div className={side ? "flex flex-col items-center w-1/2 min-w-0 shrink-0" : "contents"}>
-      {/* Oscilloscope — transitions between heights */}
-      <div
-        className={`w-full shrink-0 transition-[height] duration-300 ease-in-out ${
-          expanded && !side ? "h-[25dvh]" : "h-[38dvh] min-[861px]:h-[50dvh]"
-        }`}
-      >
-        {stage}
-      </div>
-
-      {/* Controls */}
-      <div className="flex flex-col items-center gap-3 pt-3 w-full max-w-sm shrink-0">
-        {currentSong && links && (
-          <>
-            <div className="flex items-center gap-2 w-full">
-              <SongContextMenu songs={async () => [currentSong]} title={currentSong.title} play={() => { if (!isPlaying) onPauseToggle(); }}>
-                <div className="flex-1 min-w-0">
-                  <p className="text-xl font-semibold tracking-tight truncate"><Link href={links.album} className="hover:underline pointer-coarse:block pointer-coarse:py-1.5">{currentSong.title}</Link></p>
-                  <p className="text-sm text-muted-foreground truncate">
-                    <Link href={links.artist} className="hover:underline">{currentSong.artist}</Link>
-                    {" · "}
-                    <Link href={links.album} className="hover:underline">{currentSong.album}</Link>
-                  </p>
-                </div>
-              </SongContextMenu>
-              <button
-                onClick={handleToggleStar}
-                aria-label="Favorite"
-                aria-pressed={isStarred}
-                className="size-11 shrink-0 flex items-center justify-center"
-              >
-                <Heart className={`size-5 ${isStarred ? "fill-foreground" : ""}`} />
-              </button>
-            </div>
-            {seek}
-          </>
-        )}
-
-        {transport}
-
-        {/* Rating, lyrics and volume */}
-        <div className="flex items-center gap-6">
-          <button
-            onClick={cycleLyrics}
-            className="size-11 flex items-center justify-center"
-            title={`Lyrics: ${lyricsView}`}
-            aria-label={`Lyrics: ${lyricsView}. Switch display`}
-          >
-            <Captions className={`size-5 ${lyricsView === "off" ? "opacity-35" : "opacity-80"}`} />
-          </button>
-          <StarRating rating={currentRating} onChange={handleSetRating} />
-          {onNormalizationToggle && (
-            <button
-              onClick={onNormalizationToggle}
-              className="size-11 flex items-center justify-center transition-opacity"
-              title={normalizationEnabled ? "Volume normalization on" : "Volume normalization off"}
-              aria-label="Volume normalization"
-              aria-pressed={normalizationEnabled}
-            >
-              <AudioLines className={`size-5 ${normalizationEnabled ? "opacity-80" : "opacity-35"}`} />
-            </button>
+      <div className="flex h-11 shrink-0 items-center gap-2 pr-0.5 pl-3 font-mono text-[11px] tracking-[0.1em] text-muted-foreground uppercase tabular-nums">
+        <p className="flex-1">
+          {String(currentTrackIndex + 1).padStart(2, "0")} / {String(queue.length).padStart(2, "0")}
+          {panel === "lyrics" && ` · ${lyricsView}`}
+        </p>
+        <SongMenu {...menu} className="text-foreground [&_svg]:size-5">
+          <DropdownMenuSeparator />
+          <DropdownMenuCheckboxItem checked={normalizationEnabled} onCheckedChange={setNormalizationEnabled}>
+            <AudioLines />
+            Normalize the volume
+          </DropdownMenuCheckboxItem>
+          {state.pool.length > 0 && (
+            <DropdownMenuItem onClick={onAbandon}>
+              <Undo2 />
+              Back to clips
+            </DropdownMenuItem>
           )}
+          <DropdownMenuItem onClick={end}>
+            <X />
+            Stop and clear the queue
+          </DropdownMenuItem>
+        </SongMenu>
+      </div>
+
+      {side && panel ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center gap-10 pb-4 [--ext:1.5rem]">
+          <div className="flex h-full w-1/2 min-w-0 flex-col items-center justify-center gap-4">
+            {visual}
+            {controls}
+          </div>
+          {shownPanel}
         </div>
-      </div>
-
-      </div>
-
-      {/* Lyrics and queue: beside the controls on a desktop set to "side", in the drawer otherwise */}
-      {side && <div data-panel className="w-1/2 h-[60dvh] min-w-0 flex flex-col animate-in fade-in duration-300">{panel}</div>}
-      </div>
-
-      {expanded && !side && (
-        <div data-panel className="w-full max-w-lg min-h-0 h-[40dvh] flex flex-col animate-in fade-in duration-300">{panel}</div>
+      ) : (
+        // Only what is over the title changes: that and the controls stay where they are
+        <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-center [@media(max-height:500px)]:gap-6">
+          <div className={cn("flex min-h-0 w-full flex-1 flex-col [@media(max-height:500px)]:self-stretch", !panel && "px-3 pt-1", panel !== "queue" && "pb-(--gap)")}>{shownPanel ?? visual}</div>
+          {/* The line of the waveform goes on to the edges of the window */}
+          <div className="px-3 pb-[calc(1.72*var(--gap))] [--ext:1.5rem] min-[861px]:[--ext:50vw] [@media(max-height:500px)]:w-1/2 [@media(max-height:500px)]:pb-0 [@media(max-height:500px)]:[--ext:0px]">{controls}</div>
+        </div>
       )}
 
-      {/* The drawer has nothing to add when the panel is already beside the controls */}
-      {!side && (
-        <button
-          onClick={() => setExpanded(!expanded)}
-          className="px-8 py-3 text-muted-foreground hover:text-foreground transition-colors"
-          aria-label={expanded ? "Hide lyrics and queue" : "Show lyrics and queue"}
-        >
-          {expanded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
+      <div className="mx-auto flex h-11.5 w-full max-w-lg shrink-0 rounded-[14px] border border-foreground/15">
+        {mode(view, panel ? () => setPanel(null) : showNext, !panel, panel ? "Display" : `Display: ${view}. Switch`)}
+        {mode("Lyrics", panel === "lyrics" ? cycleLyrics : showLyrics, panel === "lyrics", panel === "lyrics" ? `Lyrics: ${lyricsView}. Switch` : undefined)}
+        {mode("Queue", () => setPanel("queue"), panel === "queue")}
+        <button onClick={() => onImmersive(true)} title="Immersive mode (F)" aria-label="Immersive mode" className="flex h-full flex-1 justify-center rounded-lg max-[360px]:flex-auto focus-visible:outline-2 focus-visible:outline-ring">
+          <RowWord on={false}>Immerse</RowWord>
         </button>
-      )}
+        <button onClick={onClose} aria-label="Close the player" title="Close the player (Esc)" className="flex w-14 items-center justify-center border-l border-foreground/15 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+          <ChevronDown className="size-5" strokeWidth={1.75} />
+        </button>
+      </div>
     </div>
   );
 }

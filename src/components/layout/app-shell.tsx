@@ -4,8 +4,8 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { NetBar } from "@/components/layout/net-bar";
-import { Sidebar } from "@/components/layout/sidebar";
 import { AccountNotice } from "@/components/layout/account-notice";
+import { useFullPlayer } from "@/hooks/use-full-player";
 import { useMe } from "@/hooks/use-me";
 import { useMenuHiding } from "@/hooks/use-menu-hiding";
 import { useScrollBack } from "@/hooks/use-scroll-back";
@@ -13,8 +13,11 @@ import { Toaster } from "@/components/ui/sonner";
 import { PlaybackProvider } from "@/contexts/playback-context";
 import { ReverbSessionProvider } from "@/contexts/reverb-session-context";
 import { AddToPlaylist } from "@/components/playlists/add-to-playlist";
-import { PlayerBar } from "@/components/playback/player-bar";
+import { Controls } from "@/components/controls/controls";
+import { FullPlayer } from "@/components/reverb/full-player";
 import { SettingsSheet } from "@/components/layout/settings-sheet";
+import { cn } from "@/lib/utils";
+import { usePlaybackStore } from "@/stores/playback-store";
 import { useSettingsStore } from "@/stores/settings-store";
 
 /** A public page is drawn bare: the shell asks the API who is there, plays, and installs a service worker. */
@@ -93,6 +96,8 @@ function SignedInShell({ children }: { children: React.ReactNode }) {
 
   const main = useMenuHiding<HTMLElement>();
   useScrollBack(main);
+  const song = usePlaybackStore((s) => s.song);
+  const { isOpen: playerOpen } = useFullPlayer();
   const me = useMe();
   if (me && me.status !== "active") return <AccountNotice me={me} />;
 
@@ -100,12 +105,18 @@ function SignedInShell({ children }: { children: React.ReactNode }) {
     <PlaybackProvider>
       <ReverbSessionProvider>
         <NetBar />
-        {/* On a phone it reaches under the bottom menu, and is there to see when that slides away */}
-        <div className="isolate flex flex-1 min-h-0 max-[861px]:-mb-14">
-          <Sidebar />
-          <main ref={main} className="flex-1 min-w-0 overflow-auto max-[861px]:pb-14">{children}</main>
+        {/* What the full player covers is not there for the Tab key or a screen reader either */}
+        <div className="contents" inert={playerOpen}>
+          {/* It reaches under the phone's console, and up to the fade into the desktop's line: its end can be scrolled clear of both */}
+          <main
+            ref={main}
+            className={cn("min-h-0 flex-1 overflow-auto pb-(--room) min-[861px]:pb-8", song ? "max-[861px]:[--room:var(--console-room)]" : "max-[861px]:[--room:var(--console-room-idle)]")}
+          >
+            {children}
+          </main>
+          <Controls />
         </div>
-        <PlayerBar />
+        <FullPlayer />
         <SettingsSheet />
         <AddToPlaylist />
         <Toaster position="top-center" />

@@ -131,7 +131,7 @@ export function TrackList({
           songs: songsOf(albumArtist, album, track.entry.path),
           title,
           play: () => loadAlbum(albumArtist, album, idx, false),
-          onAlbumPage: true,
+          here: true,
         };
         return (
           <SongContextMenu key={track.entry.path} {...menu}>

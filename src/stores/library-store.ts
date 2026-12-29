@@ -22,11 +22,14 @@ interface LibraryStore {
   query: string;
   artistFilter: string;
   scrollTop: number;
+  /** The search field is to have the focus once it is there. */
+  searchWanted: boolean;
   lists: Partial<Record<AlbumSort, AlbumList>>;
   setView: (view: LibraryView) => void;
   setQuery: (query: string) => void;
   setArtistFilter: (artistFilter: string) => void;
   setScrollTop: (scrollTop: number) => void;
+  wantSearch: (searchWanted: boolean) => void;
   loadMore: (sort: AlbumSort) => Promise<void>;
   /** Reload what is already shown, so edits and scans appear without losing your place. */
   refresh: (sort: AlbumSort) => Promise<void>;
@@ -56,11 +59,13 @@ export const useLibraryStore = create<LibraryStore>((set, get) => {
     query: "",
     artistFilter: "",
     scrollTop: 0,
+    searchWanted: false,
     lists: {},
     setView: (view) => set({ view }),
     setQuery: (query) => set({ query }),
     setArtistFilter: (artistFilter) => set({ artistFilter }),
     setScrollTop: (scrollTop) => set({ scrollTop }),
+    wantSearch: (searchWanted) => set({ searchWanted }),
     loadMore: (sort) => load(sort, PAGE_SIZE, get().lists[sort]?.albums.length ?? 0),
     refresh: (sort) => {
       const shown = get().lists[sort]?.albums.length ?? 0;

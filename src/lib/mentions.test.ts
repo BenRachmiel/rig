@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findMentions, type Mention } from "./mentions";
 
-const of = (kind: Mention["kind"], name: string): Mention => ({ name, kind, play: () => {} });
+const of = (kind: Mention["kind"], name: string): Mention => ({ name, kind, album: { artist: "Band", name: "Album" }, play: () => {} });
 const marked = (text: string, mentions: Mention[]) => findMentions(text, mentions).flatMap((p) => (typeof p === "string" ? [] : p.text));
 
 describe("findMentions", () => {

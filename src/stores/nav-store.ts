@@ -1,16 +1,19 @@
 import { create } from "zustand";
 import type { SongID3 } from "@/types/api";
 
-/** How the phone's bottom menu and the player above it move, together. */
-export const MENU_SLIDE = "transition-transform duration-300 ease-out motion-reduce:transition-none";
+/** What lies over the page, the second over the first. */
+export interface Layers {
+  player: boolean;
+  immersive: boolean;
+}
 
 interface NavStore {
-  /** The phone's bottom menu is out of the way. */
+  /** The phone's console is a pill, or gone with nothing on. */
   menuHidden: boolean;
   hideMenu: (menuHidden: boolean) => void;
-  /** The full player was opened from a page of ours, which is there to go back to. */
-  playerOpened: boolean;
-  playerOpen: (playerOpened: boolean) => void;
+  /** As the address has them: use `useFullPlayer`, which changes both. */
+  layers: Layers;
+  showLayers: (layers: Partial<Layers>) => void;
   settingsOpen: boolean;
   openSettings: () => void;
   closeSettings: () => void;
@@ -26,8 +29,8 @@ interface NavStore {
 export const useNavStore = create<NavStore>((set) => ({
   menuHidden: false,
   hideMenu: (menuHidden) => set({ menuHidden }),
-  playerOpened: false,
-  playerOpen: (playerOpened) => set({ playerOpened }),
+  layers: { player: false, immersive: false },
+  showLayers: (layers) => set((s) => ({ layers: { ...s.layers, ...layers } })),
   settingsOpen: false,
   openSettings: () => set({ settingsOpen: true }),
   closeSettings: () => set({ settingsOpen: false }),

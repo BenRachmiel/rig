@@ -4,7 +4,7 @@ import { memo } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { albumIdHref } from "@/lib/album-path";
-import { SongContextMenu, songsIn } from "@/components/library/song-menu";
+import { albumMenu, SongContextMenu } from "@/components/library/song-menu";
 import { FadeImage } from "@/components/ui/fade-image";
 import { reverbApi } from "@/lib/reverb-api";
 import type { AlbumSummary } from "@/types/api";
@@ -15,7 +15,7 @@ export const ALBUM_GRID = "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:gri
 /** Memoized: a page of them can hold thousands, each with its menu. */
 export const AlbumTile = memo(function AlbumTile({ album }: { album: AlbumSummary }) {
   return (
-    <SongContextMenu album songs={songsIn(album.id)} title={album.name}>
+    <SongContextMenu {...albumMenu(album.id, album.name)}>
       <Link href={albumIdHref(album.id)} className="group flex flex-col gap-1.5 min-w-0">
         <motion.div
           whileHover={{ y: -3 }}

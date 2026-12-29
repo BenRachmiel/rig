@@ -1,9 +1,11 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
+import { albumMenu, artistMenu, songsIn, type Thing } from "@/components/library/song-menu";
 import type { DashboardStats } from "@/lib/listening";
 import { formatHour, formatListenTime, peakHour } from "@/lib/listening-format";
 import { cn } from "@/lib/utils";
+import { Playable } from "./playable";
 import { CoverArt } from "./wrapped-art";
 import { CountUp } from "./wrapped-count";
 import { formatCount, hourBars, topGenres } from "./wrapped-helpers";
@@ -13,15 +15,18 @@ const HUGE = 100_000;
 
 function Card({
   index,
+  thing,
   className,
   children,
 }: {
   index: number;
+  /** What it is about, for its menu. */
+  thing?: Thing;
   className?: string;
   children: React.ReactNode;
 }) {
   const reduce = useReducedMotion();
-  return (
+  const card = (
     <motion.article
       initial={reduce ? false : { opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
@@ -35,6 +40,7 @@ function Card({
       {children}
     </motion.article>
   );
+  return thing ? <Playable {...thing}>{card}</Playable> : card;
 }
 
 const Label = ({ children }: { children: React.ReactNode }) => (
@@ -59,8 +65,10 @@ function MediaCard({
   title,
   subtitle,
   detail,
+  thing,
 }: {
   index: number;
+  thing: Thing;
   label: string;
   albumId: string;
   title: string;
@@ -68,7 +76,7 @@ function MediaCard({
   detail: string;
 }) {
   return (
-    <Card index={index} className="lg:col-span-4 lg:justify-center">
+    <Card index={index} thing={thing} className="lg:col-span-4 lg:justify-center">
       <Backdrop albumId={albumId} name={title} />
       <div className="lg:hidden">
         <Label>{label}</Label>
@@ -144,7 +152,7 @@ export function WrappedHero({ stats }: { stats: DashboardStats }) {
       </Card>
 
       {artist && (
-        <Card index={i++} className="lg:col-span-3 lg:row-span-2">
+        <Card index={i++} thing={artistMenu(artist.name)} className="lg:col-span-3 lg:row-span-2">
           <Backdrop albumId={artist.albumId} name={artist.name} />
           <Label>Top artist</Label>
           <div className="flex flex-col gap-4">
@@ -172,6 +180,7 @@ export function WrappedHero({ stats }: { stats: DashboardStats }) {
           title={song.title}
           subtitle={song.artist}
           detail={plays(song.plays)}
+          thing={{ songs: songsIn(song.albumId, song.id), title: song.title }}
         />
       )}
 
@@ -183,6 +192,7 @@ export function WrappedHero({ stats }: { stats: DashboardStats }) {
           title={album.name}
           subtitle={album.artist}
           detail={plays(album.plays)}
+          thing={albumMenu(album.id, album.name)}
         />
       )}
 
@@ -229,13 +239,14 @@ export function WrappedHero({ stats }: { stats: DashboardStats }) {
           <Label>Albums played</Label>
           <div className="grid grid-cols-3 gap-1.5 lg:grid-cols-6 lg:mt-3">
             {topAlbums.slice(0, 9).map((a) => (
-              <CoverArt
-                key={a.id}
-                albumId={a.id}
-                name={a.name}
-                size={192}
-                className="aspect-square w-full rounded-lg ring-1 ring-white/10 lg:nth-[n+7]:hidden"
-              />
+              <Playable key={a.id} {...albumMenu(a.id, a.name)}>
+                <CoverArt
+                  albumId={a.id}
+                  name={a.name}
+                  size={192}
+                  className="aspect-square w-full rounded-lg ring-1 ring-white/10 lg:nth-[n+7]:hidden"
+                />
+              </Playable>
             ))}
           </div>
         </Card>

@@ -8,11 +8,12 @@ import {
 import { downloadTrack } from "@/lib/track-download";
 import type { SongID3 } from "@/types/api";
 
-export const BARS = 96;
+/** Enough for the line across a desktop window. Shorter ones are drawn with fewer. */
+export const BARS = 288;
 /** Longer than this (a DJ mix) is too much to decode, the sooner on a phone; the line stays. */
 export const maxWaveformSeconds = () => (globalThis.matchMedia?.(DESKTOP_QUERY).matches === false ? 10 : 20) * 60;
 
-/** Per song id: its outline, 0–255 per bar, or "pending" while the track is fetched and read. */
+/** Per song id: how loud it is along the way, 0–255 (see `computePeaks`; `outline` makes bars of it), or "pending" while the track is fetched and read. */
 export const useWaveforms = create<Partial<Record<string, Uint8Array | "pending">>>(() => ({}));
 
 /** This share of the slices, the quietest, draw at the minimum height. */
@@ -22,10 +23,32 @@ const LOWEST = 0.08;
 /** Above 1, pulls the middle down, which sets the loud passages apart. */
 const CONTRAST = 1.3;
 
+/** Each as a share of the way from the quietest few to the loudest. */
+function spread(loudness: Float64Array): Float64Array {
+  const sorted = loudness.slice().sort();
+  const floor = sorted[Math.floor(sorted.length * QUIET_SHARE)];
+  const top = sorted[sorted.length - 1];
+  return loudness.map((v) => {
+    if (!top) return 0;
+    return top > floor ? Math.max(0, v - floor) / (top - floor) : 1;
+  });
+}
+
+/** The heights, 0–255, of at most `count` bars. Spread anew, as an average of several slices differs less from the next. */
+export function outline(peaks: Uint8Array, count: number): Uint8Array {
+  const bars = Math.min(count, peaks.length);
+  const from = (i: number) => Math.floor((i * peaks.length) / bars);
+  const averages = Float64Array.from({ length: bars }, (_, i) => {
+    const slice = peaks.subarray(from(i), from(i + 1));
+    return slice.reduce((sum, v) => sum + v, 0) / slice.length;
+  });
+  return Uint8Array.from(spread(averages), (share) => Math.round(255 * (LOWEST + (1 - LOWEST) * share ** CONTRAST)));
+}
+
 /**
- * The average loudness (RMS) of each of `BARS` equal slices, stretched over the track's own range so
- * that the loudest is 255 and the quietest few stand low. The single loudest sample of a slice would
- * not do: nearly every slice of a mastered track reaches the same peak.
+ * The average loudness (RMS) of each of `BARS` equal slices, 0–255 over the track's own range. The
+ * single loudest sample of a slice would not do: nearly every slice of a mastered track reaches the
+ * same peak.
  */
 export function computePeaks(audio: Pick<AudioBuffer, "numberOfChannels" | "length" | "getChannelData">): Uint8Array {
   const squares = new Float64Array(BARS);
@@ -40,14 +63,7 @@ export function computePeaks(audio: Pick<AudioBuffer, "numberOfChannels" | "leng
   }
   // A clip shorter than the bars leaves some of them without a sample
   const loudness = squares.map((sum, i) => (samples[i] ? Math.sqrt(sum / samples[i]) : 0));
-  const sorted = loudness.slice().sort();
-  const floor = sorted[Math.floor(BARS * QUIET_SHARE)];
-  const top = sorted[BARS - 1];
-  return Uint8Array.from(loudness, (v) => {
-    if (!top) return 0;
-    const share = top > floor ? Math.max(0, v - floor) / (top - floor) : 1;
-    return Math.round(255 * (LOWEST + (1 - LOWEST) * share ** CONTRAST));
-  });
+  return Uint8Array.from(spread(loudness), (share) => Math.round(255 * share));
 }
 
 export async function restorePeaks(songId: string): Promise<void> {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { artistMenu, SongContextMenu } from "@/components/library/song-menu";
 import { Button } from "@/components/ui/button";
 import { useLoaded } from "@/hooks/use-loaded";
 import type { Credit, Edition } from "@/lib/about/credits";
@@ -92,7 +93,9 @@ export function Credits({ artist, album, renewed }: { artist: string; album: str
               {(all ? credits : credits.slice(0, FOLD_PEOPLE)).map((c) => (
                 <li key={c.mbid} className="flex items-baseline justify-between gap-3 border-b py-2 text-sm">
                   {c.folder ? (
-                    <Link href={libraryHref(c.folder)} className="shrink-0 underline underline-offset-4">{c.name}</Link>
+                    <SongContextMenu {...artistMenu(c.folder)}>
+                      <Link href={libraryHref(c.folder)} className="shrink-0 underline underline-offset-4">{c.name}</Link>
+                    </SongContextMenu>
                   ) : (
                     <a href={musicBrainzArtistUrl(c.mbid)} target="_blank" rel="noreferrer" className="shrink-0 hover:underline">{c.name}</a>
                   )}

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArtistPhoto } from "@/components/library/artist-photo";
+import { artistMenu, SongContextMenu } from "@/components/library/song-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import { libraryHref } from "@/lib/album-path";
 import type { LibraryEntry } from "@/types/api";
 
 const GRID = "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-x-4";
@@ -37,14 +39,12 @@ export function ArtistsList({ artists, filter, photos }: ArtistsListProps) {
   return (
     <div className={GRID}>
       {shown.map((a) => (
-        <Link
-          key={a.name}
-          href={`/library/${encodeURIComponent(a.name)}`}
-          className="flex items-center gap-2.5 border-b py-1.5 text-sm hover:bg-accent transition-colors"
-        >
-          <ArtistPhoto coverArt={photos.get(a.name)} px={PHOTO_PX} className="size-10" />
-          <span className="truncate">{a.name}</span>
-        </Link>
+        <SongContextMenu key={a.name} {...artistMenu(a.name)}>
+          <Link href={libraryHref(a.name)} className="flex items-center gap-2.5 border-b py-1.5 text-sm hover:bg-accent transition-colors">
+            <ArtistPhoto coverArt={photos.get(a.name)} px={PHOTO_PX} className="size-10" />
+            <span className="truncate">{a.name}</span>
+          </Link>
+        </SongContextMenu>
       ))}
     </div>
   );
