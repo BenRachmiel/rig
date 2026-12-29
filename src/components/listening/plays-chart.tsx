@@ -3,7 +3,7 @@
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
-import type { ListeningStats } from "@/lib/listening-api";
+import type { ListeningStats } from "@/lib/listening";
 import { formatBucket } from "@/lib/listening-format";
 
 const config = { plays: { label: "Plays", color: "var(--chart-1)" } } satisfies ChartConfig;

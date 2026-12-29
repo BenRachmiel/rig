@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import { LoadFailed } from "@/components/library/load-failed";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -9,26 +10,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { localDay } from "@/lib/listening-format";
+import { clock } from "@/lib/listening-api";
+import { localDay, longDate } from "@/lib/listening-format";
+import { pagePath } from "@/lib/public-path";
 import { reportError } from "@/lib/report-error";
-import { clock, embedSnippet, pageUrl, shareApi } from "@/lib/share-api";
+import { embedSnippet, pageUrl, shareApi } from "@/lib/share-api";
 import { MAX_PUBLIC_NAME, type SharePage, type Snapshot } from "@/types/public-stats";
 import { PublicView } from "./public-view";
 
 const copy = (text: string, what: string) =>
   navigator.clipboard.writeText(text).then(() => toast.success(`${what} copied`), reportError("Could not copy"));
-
-/** Why something could not be fetched, and a way to ask again. */
-function Failed({ what, onRetry }: { what: string; onRetry: () => void }) {
-  return (
-    <div role="alert" className="flex flex-wrap items-center gap-2">
-      <p className="min-w-0 flex-1 text-sm break-words text-destructive">{what}</p>
-      <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
-        Retry
-      </Button>
-    </div>
-  );
-}
 
 interface PublicizeDialogProps {
   /** The page being changed; none when publicizing anew. */
@@ -114,8 +105,9 @@ function PublicizeDialog({ page, onClose, onPublished, onFailed }: PublicizeDial
             {snapshot ? (
               <PublicView name={name.trim() || "Your name"} nameAs="p" asOf={localDay(clock())} snapshot={snapshot} />
             ) : error ? (
-              <Failed
-                what={`Could not load the preview: ${error}`}
+              <LoadFailed
+                what="the preview"
+                detail={error}
                 onRetry={() => {
                   setPreview(null);
                   setAttempt((n) => n + 1);
@@ -156,6 +148,8 @@ export function ShareControls() {
         (r) => {
           setPage(r.page);
           setCheckError(undefined);
+          // Nothing left to edit
+          if (!r.page) setEditing((was) => (was ? undefined : was));
         },
         (e: Error) => setCheckError(e.message),
       ),
@@ -166,7 +160,7 @@ export function ShareControls() {
   if (checkError !== undefined) {
     return (
       <div className="mb-4 border-y py-3">
-        <Failed what={`Could not check your public page: ${checkError}`} onRetry={check} />
+        <LoadFailed what="your public page" detail={checkError} onRetry={check} />
       </div>
     );
   }
@@ -195,10 +189,10 @@ export function ShareControls() {
         <>
           <p className="mr-auto min-w-0 text-sm break-words">
             Public as{" "}
-            <a href={`/s/${page.token}`} target="_blank" className="font-medium underline underline-offset-3">
+            <a href={pagePath(page.token)} target="_blank" className="font-medium underline underline-offset-3">
               {page.name}
             </a>
-            <span className="text-muted-foreground"> · as of {page.asOf}</span>
+            <span className="text-muted-foreground"> · as of {longDate(page.asOf)}</span>
           </p>
           <Button variant="secondary" size="sm" onClick={() => copyFor(page.token, "Link", (url) => url)}>Copy link</Button>
           <Button variant="secondary" size="sm" onClick={() => copyFor(page.token, "Embed code", embedSnippet)}>Copy embed</Button>

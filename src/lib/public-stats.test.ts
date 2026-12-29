@@ -24,6 +24,7 @@ const answer = {
 
 const art = () => new Response("jpeg", { headers: { "content-type": "image/jpeg" } });
 const subsonic = (body: object) => Response.json({ "subsonic-response": body });
+const failure = (code: number) => subsonic({ status: "failed", error: { code, message: "internal error" } });
 const library = (url: string) => {
   if (url.includes("getCoverArt")) return art();
   if (url.includes("getArtists")) return subsonic({ artists: { index: [{ artist: [{ name: "Artist", coverArt: "ar-1" }] }] } });
@@ -54,8 +55,8 @@ describe("a snapshot", () => {
       ...["7d", "30d", "90d", "1y", "all"].map((r) => `/admin/listening?range=${r}&tz=60&zone=Europe%2FParis`),
       "/rest/getArtists?f=json",
       "/rest/getAlbum?id=al-1&f=json",
-      "/rest/getCoverArt?id=al-1&size=256",
-      "/rest/getCoverArt?id=ar-1&size=256",
+      "/rest/getCoverArt?id=al-1&size=256&f=json",
+      "/rest/getCoverArt?id=ar-1&size=256&f=json",
     ]);
     expect(preamp.mock.calls.every(([, init]) => JSON.stringify(init!.headers) === '{"remote-user":"sub-1"}')).toBe(true);
   });
@@ -81,8 +82,13 @@ describe("a snapshot", () => {
   });
 
   it("goes without the place of a song whose album is gone", async () => {
-    preamp.mockImplementation(async (url) => (url.includes("getAlbum") ? subsonic({ status: "failed" }) : answering(answer)(url)));
+    preamp.mockImplementation(async (url) => (url.includes("getAlbum") ? failure(70) : answering(answer)(url)));
     expect((await snapshot()).snapshot.places).toEqual({});
+  });
+
+  it.each(["getArtists", "getAlbum", "getCoverArt"])("is not taken when %s fails, though preamp says 200", async (endpoint) => {
+    preamp.mockImplementation(async (url) => (url.includes(endpoint) ? failure(0) : answering(answer)(url)));
+    await expect(snapshot()).rejects.toThrow("internal error");
   });
 
   it("holds nothing about when unless asked to", async () => {
@@ -96,7 +102,7 @@ describe("a snapshot", () => {
 
   it.each([
     ["that is missing", () => new Response("not found", { status: 404 })],
-    ["preamp refuses", () => Response.json({ "subsonic-response": { status: "failed" } })],
+    ["preamp says is not found", () => failure(70)],
     ["that could run something", () => new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } })],
     ["too big to keep", () => new Response("x".repeat(100_001), { headers: { "content-type": "image/png" } })],
   ])("goes without a cover %s", async (_, cover) => {

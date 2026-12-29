@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { listeningHighlights } from "./listening-highlights";
-import type { ListeningStats } from "./listening-api";
+import type { ListeningStats } from "./listening";
 
 const point = (bucket: string, plays: number) => ({ bucket, plays, seconds: plays * 200 });
 const stats = (bucket: "day" | "month", plays: number[]): Pick<ListeningStats, "bucket" | "series" | "totals"> => ({

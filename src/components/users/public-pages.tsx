@@ -7,6 +7,8 @@ import { reportError } from "@/lib/report-error";
 import { shareApi } from "@/lib/share-api";
 import type { User } from "@/types/api";
 import type { ListedPage } from "@/types/public-stats";
+import { longDate } from "@/lib/listening-format";
+import { pagePath } from "@/lib/public-path";
 
 /** Every public listening page, for admins to see and remove. `users` changing asks again. */
 export function PublicPages({ users }: { users: User[] }) {
@@ -28,10 +30,10 @@ export function PublicPages({ users }: { users: User[] }) {
         {pages.map((page) => (
           <li key={page.token} className="flex flex-wrap items-center gap-3 py-4">
             <div className="flex-1 min-w-40">
-              <a href={`/s/${page.token}`} target="_blank" className="font-medium break-words underline underline-offset-3">
+              <a href={pagePath(page.token)} target="_blank" className="font-medium break-words underline underline-offset-3">
                 {page.name}
               </a>
-              <div className="text-xs text-muted-foreground">{owner(page)} · as of {page.asOf}</div>
+              <div className="text-xs text-muted-foreground">{owner(page)} · as of {longDate(page.asOf)}</div>
             </div>
             <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setRemoving(page)}>
               Remove

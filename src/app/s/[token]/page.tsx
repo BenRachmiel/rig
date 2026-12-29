@@ -3,7 +3,7 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import { PublicView } from "@/components/listening/public-view";
 import { db } from "@/lib/db";
-import { LISTENING_RANGES } from "@/lib/listening-api";
+import { LISTENING_RANGES } from "@/lib/listening";
 import { coverPath } from "@/lib/public-path";
 import { readPublic } from "@/lib/public-stats";
 

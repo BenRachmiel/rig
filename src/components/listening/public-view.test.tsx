@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { demoListening } from "@/lib/listening-demo";
-import { LISTENING_RANGES } from "@/lib/listening-api";
+import { LISTENING_RANGES } from "@/lib/listening";
 import type { Snapshot } from "@/types/public-stats";
 import { PublicView } from "./public-view";
 

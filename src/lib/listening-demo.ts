@@ -1,4 +1,4 @@
-import type { ListeningRange, ListeningStats } from "./listening-api";
+import type { ListeningRange, ListeningStats } from "./listening";
 
 /** Sample data for designing the stats UI before any plays exist (`/listening?demo`). */
 

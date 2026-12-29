@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
-import { listeningApi, type ListeningRange, type ListeningStats } from "@/lib/listening-api";
+import { listeningApi } from "@/lib/listening-api";
+import type { ListeningRange, ListeningStats } from "@/lib/listening";
 import { demoListening } from "@/lib/listening-demo";
 import { ListeningDashboard } from "./listening-dashboard";
 import { RangeTabs } from "./range-tabs";

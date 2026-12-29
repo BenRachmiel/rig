@@ -98,6 +98,20 @@ describe("ShareControls", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
+  it("closes the editor of a page removed elsewhere", async () => {
+    replies = [
+      Response.json({ page }),
+      preview(),
+      Response.json({ error: "Your stats are not public" }, { status: 404 }),
+      Response.json({ page: null }),
+    ];
+    await open();
+    await press("Edit");
+    await press("Save");
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.body.textContent).toContain("Your listening stats are private");
+  });
+
   it("names the switch by its label alone", async () => {
     replies = [Response.json({ page: null }), preview()];
     await open();

@@ -5,10 +5,11 @@ import { ApiError, badRequest } from "@/lib/api-error";
 import { photosByName } from "@/lib/artist-photos";
 import { transaction } from "@/lib/db";
 import { PREAMP_ADMIN_URL } from "@/lib/env";
-import { LISTENING_RANGES, type DashboardStats, type ListeningStats } from "@/lib/listening-api";
+import { LISTENING_RANGES, type DashboardStats, type ListeningStats } from "@/lib/listening";
 import { localDay, type Clock } from "@/lib/listening-format";
+import { readJson, RequestError } from "@/lib/read-json";
 import { trackPlaces } from "@/lib/track-places";
-import type { ArtistSummary } from "@/types/api";
+import type { AlbumWithSongsID3, ArtistSummary } from "@/types/api";
 import { MAX_PUBLIC_NAME, type ListedPage, type SharePage, type Snapshot } from "@/types/public-stats";
 
 const TOKEN_BYTES = 16;
@@ -27,7 +28,7 @@ export function clockOf({ tz, zone }: Record<string, unknown>): Clock {
 async function ask(path: string, headers: Record<string, string>): Promise<Response> {
   const res = await fetch(`${PREAMP_ADMIN_URL}${path}`, { headers, cache: "no-store" });
   // 404 is an album without art
-  if (!res.ok && !(res.status === 404 && path.startsWith("/rest/"))) {
+  if (!res.ok && !(res.status === 404 && path.startsWith("/rest/getCoverArt"))) {
     throw new ApiError(`preamp answered ${res.status}: ${await res.text()}`, 502);
   }
   return res;
@@ -81,8 +82,26 @@ function toPublic(
   };
 }
 
+/** Subsonic's "the requested data was not found". */
+const NOT_FOUND = 70;
+
+/** Nothing where preamp says there is no such thing; any other failure stands. */
+const ifFound = <T>(answer: Promise<T>): Promise<T | undefined> =>
+  answer.catch((error) => {
+    if (error instanceof RequestError && error.code === NOT_FOUND) return undefined;
+    throw error;
+  });
+
+/** What is read here of preamp's Subsonic answers; each has the one that was asked for. */
+interface SubsonicBody {
+  artists?: { index?: { artist: ArtistSummary[] }[] };
+  album?: AlbumWithSongsID3;
+}
+
+/** A Subsonic answer, or a RequestError: preamp reports failures as HTTP 200. */
 async function subsonic(path: string, headers: Record<string, string>) {
-  return (await (await ask(`/rest/${path}`, headers)).json())["subsonic-response"];
+  const body = await readJson<{ "subsonic-response": SubsonicBody }>(await ask(`/rest/${path}`, headers));
+  return body["subsonic-response"];
 }
 
 /** Only kinds of picture that cannot run anything: they are served from rig's own origin. */
@@ -100,10 +119,12 @@ export interface Taken {
 }
 
 async function thumbnail(id: string, headers: Record<string, string>): Promise<Image | null> {
-  const res = await ask(`/rest/getCoverArt?id=${encodeURIComponent(id)}&size=${COVER_PX}`, headers);
+  const res = await ask(`/rest/getCoverArt?id=${encodeURIComponent(id)}&size=${COVER_PX}&f=json`, headers);
+  if (res.status === 404) return null;
   const type = res.headers.get("content-type") ?? "";
-  // preamp's Subsonic errors come back as HTTP 200
-  if (!res.ok || !PICTURE.test(type)) return null;
+  // An error in place of the picture
+  if (type.startsWith("application/json")) await ifFound(readJson(res));
+  if (!PICTURE.test(type)) return null;
   const bytes = Buffer.from(await res.arrayBuffer());
   return bytes.length > MAX_COVER_BYTES ? null : { type, bytes };
 }
@@ -128,7 +149,7 @@ export async function takeSnapshot(
   ) as Snapshot["ranges"];
 
   const byName = photosByName(
-    ((await subsonic("getArtists?f=json", headers)).artists.index ?? []).flatMap((i: { artist: ArtistSummary[] }) => i.artist),
+    ((await subsonic("getArtists?f=json", headers)).artists!.index ?? []).flatMap((i) => i.artist),
   );
   const photos = Object.fromEntries(
     answers.flatMap(([, { topArtists }]) =>
@@ -142,10 +163,10 @@ export async function takeSnapshot(
   const albums = new Set(answers.flatMap(([, { topSongs }]) => topSongs.map((s) => s.albumId)));
   // An album gone since it was played has no answer, and its songs no place
   const found = await Promise.all(
-    [...albums].map(async (id) => (await subsonic(`getAlbum?id=${encodeURIComponent(id)}&f=json`, headers)).album),
+    [...albums].map(async (id) => (await ifFound(subsonic(`getAlbum?id=${encodeURIComponent(id)}&f=json`, headers)))?.album),
   );
   const places = Object.fromEntries(
-    [...trackPlaces(found.filter(Boolean))].flatMap(([id, place]): [string, string][] =>
+    [...trackPlaces(found.filter((album) => album !== undefined))].flatMap(([id, place]): [string, string][] =>
       song.ids.has(id) ? [[song.ids.get(id)!, place]] : [],
     ),
   );

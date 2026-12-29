@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { ListeningRange } from "@/lib/listening-api";
+import type { ListeningRange } from "@/lib/listening";
 import { longDate } from "@/lib/listening-format";
 import type { Snapshot } from "@/types/public-stats";
 import { Artwork } from "./artwork";

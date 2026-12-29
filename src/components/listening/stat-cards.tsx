@@ -1,5 +1,5 @@
 import { Card, CardContent } from "@/components/ui/card";
-import type { ListeningStats } from "@/lib/listening-api";
+import type { ListeningStats } from "@/lib/listening";
 import { listeningHighlights } from "@/lib/listening-highlights";
 import { formatBucket } from "@/lib/listening-format";
 

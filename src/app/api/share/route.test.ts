@@ -123,6 +123,22 @@ describe("what becomes of an account", () => {
   });
 });
 
+describe("an account deleted while its stats are read", () => {
+  it.each([
+    ["publicizing", () => POST(as("frank", { name: "Frank" }))],
+    ["refreshing", () => PUT(as("frank"))],
+  ])("gets no page from %s", async (_, act) => {
+    Object.assign(me, { id: "5", status: "active" });
+    onStats = () => {};
+    await POST(as("frank", { name: "Frank" }));
+    onStats = () => {
+      me.id = "6";
+    };
+    expect((await act()).status).toBe(409);
+    expect(await pageOf(await GET(as("frank")))).toBeNull();
+  });
+});
+
 describe("showing when", () => {
   it("is off unless asked for, and kept by a refresh", async () => {
     Object.assign(me, { id: "5", status: "active" });

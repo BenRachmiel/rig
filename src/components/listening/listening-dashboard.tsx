@@ -1,4 +1,4 @@
-import type { DashboardStats } from "@/lib/listening-api";
+import type { DashboardStats } from "@/lib/listening";
 import { cn } from "@/lib/utils";
 import { GenreChart } from "./genre-chart";
 import { HourChart } from "./hour-chart";

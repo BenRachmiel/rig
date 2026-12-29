@@ -1,4 +1,4 @@
-import type { DashboardStats, ListeningRange } from "@/lib/listening-api";
+import type { DashboardStats, ListeningRange } from "@/lib/listening";
 
 /** Everything a public page can say, frozen when its owner asked. What is not here is never published. */
 export interface Snapshot {
@@ -22,7 +22,7 @@ export const MAX_PUBLIC_NAME = 40;
 export interface SharePage {
   token: string;
   name: string;
-  /** YYYY-MM-DD, UTC. */
+  /** YYYY-MM-DD on the owner's clock. */
   asOf: string;
   showWhen: boolean;
 }

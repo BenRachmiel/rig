@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FadeImage } from "@/components/ui/fade-image";
 import { useLoaded } from "@/hooks/use-loaded";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { DashboardStats } from "@/lib/listening-api";
+import type { DashboardStats } from "@/lib/listening";
 import { Artwork } from "./artwork";
 
 type Kind = "artists" | "albums" | "songs";

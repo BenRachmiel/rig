@@ -3,7 +3,7 @@
 import { Cell, Pie, PieChart } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
-import type { DashboardStats } from "@/lib/listening-api";
+import type { DashboardStats } from "@/lib/listening";
 
 const SLICES = 5;
 const config = { plays: { label: "Plays" } } satisfies ChartConfig;

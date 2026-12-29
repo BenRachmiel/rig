@@ -18,9 +18,13 @@ async function account(request: Request) {
   return { headers, subject, ...me };
 }
 
-/** Asked again right before storing: reading the stats takes long enough to be shut out meanwhile. */
-async function stillActive(request: Request) {
+/**
+ * Asked again right before storing: reading the stats takes long enough to be shut out meanwhile, or
+ * deleted, when asking makes a new account under the same name.
+ */
+async function stillActive(request: Request, id: string) {
   const me = await account(request);
+  if (me.id !== id) throw new ApiError("Your account was replaced meanwhile", 409);
   if (me.status !== "active") throw new ApiError(`Your account is ${me.status}`, 403);
   return me;
 }
@@ -36,10 +40,10 @@ export const GET = route(async (request: Request) => {
 export const POST = route(async (request: Request) => {
   const body = await bodyOf(request);
   const name = publicName(body.name);
-  const { headers } = await account(request);
+  const { headers, id } = await account(request);
   const clock = clockOf(body);
   const taken = await failAs(502, () => takeSnapshot(headers, body.showWhen === true, clock));
-  const { subject, id } = await stillActive(request);
+  const { subject } = await stillActive(request, id);
   // An edit must not bring back, under a new link, a page removed meanwhile
   if (body.token !== undefined && pageOf(db(), subject)?.token !== body.token) throw notPublic();
   return Response.json({ page: publish(db(), { subject, id }, name, taken, clock) });
@@ -48,12 +52,12 @@ export const POST = route(async (request: Request) => {
 /** Refresh, keeping the choice made when publicizing. */
 export const PUT = route(async (request: Request) => {
   const body = await bodyOf(request);
-  const { headers, subject } = await account(request);
+  const { headers, subject, id } = await account(request);
   const current = pageOf(db(), subject);
   if (!current) throw notPublic();
   const clock = clockOf(body);
   const taken = await failAs(502, () => takeSnapshot(headers, current.showWhen, clock));
-  await stillActive(request);
+  await stillActive(request, id);
   const page = refresh(db(), subject, current.token, taken, clock);
   if (!page) throw notPublic();
   return Response.json({ page });

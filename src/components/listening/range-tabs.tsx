@@ -1,7 +1,7 @@
 "use client";
 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LISTENING_RANGES, type ListeningRange } from "@/lib/listening-api";
+import { LISTENING_RANGES, type ListeningRange } from "@/lib/listening";
 
 export function RangeTabs({ value, onChange }: { value: ListeningRange; onChange: (range: ListeningRange) => void }) {
   return (

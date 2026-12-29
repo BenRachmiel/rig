@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import type { DashboardStats } from "@/lib/listening-api";
+import type { DashboardStats } from "@/lib/listening";
 import { formatHour, formatListenTime, peakHour } from "@/lib/listening-format";
 import { cn } from "@/lib/utils";
 import { CoverArt } from "./wrapped-art";

@@ -1,11 +1,9 @@
 /** Rig's public listening stats. For the browser. */
 import { fetchJson } from "@/lib/fetch-json";
-import { localTimeZone, localTzMinutes } from "@/lib/listening-api";
+import { clock } from "@/lib/listening-api";
+import { pagePath } from "@/lib/public-path";
 import { jsonBody } from "@/lib/read-json";
 import type { ListedPage, SharePage, Snapshot } from "@/types/public-stats";
-
-/** The browser's clock, as preamp's parameters. */
-export const clock = () => ({ tz: String(localTzMinutes()), zone: localTimeZone() });
 
 export const shareApi = {
   mine: () => fetchJson<{ page: SharePage | null }>("/api/share"),
@@ -20,7 +18,7 @@ export const shareApi = {
   remove: (token: string) => fetchJson<null>(`/api/shares/${encodeURIComponent(token)}`, { method: "DELETE" }),
 };
 
-export const pageUrl = (origin: string, token: string) => `${origin}/s/${token}`;
+export const pageUrl = (origin: string, token: string) => `${origin}${pagePath(token)}`;
 
 // Without a script the frame cannot size itself, so it is given a height and scrolls
 export const embedSnippet = (url: string) =>

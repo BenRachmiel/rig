@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { demoListening } from "@/lib/listening-demo";
-import type { ListeningStats } from "@/lib/listening-api";
+import type { ListeningStats } from "@/lib/listening";
 import { WrappedHero } from "./wrapped-hero";
 
 const html = (stats: ListeningStats) => renderToStaticMarkup(<WrappedHero stats={stats} />);
