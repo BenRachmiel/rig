@@ -2,7 +2,7 @@
 
 import { useRef, useCallback, useState, useEffect } from "react";
 import { toast } from "sonner";
-import type { Clip } from "@/app/reverb/reducer";
+import type { Clip, Repeat } from "@/app/reverb/reducer";
 import type { SongID3 } from "@/types/api";
 import { reverbApi } from "@/lib/reverb-api";
 import { useSettingsStore } from "@/stores/settings-store";
@@ -148,6 +148,13 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   const clipRef = useRef<Clip | null>(null);
   const albumSongsRef = useRef<SongID3[]>([]);
   const albumIndexRef = useRef(0);
+  const repeatRef = useRef<Repeat>("off");
+  /** The track after this one: when it ends by itself, or when the listener asks for the next. */
+  const nextIndex = useCallback((asked = false) => {
+    if (repeatRef.current === "one" && !asked) return albumIndexRef.current;
+    const next = albumIndexRef.current + 1;
+    return repeatRef.current !== "off" && next >= albumSongsRef.current.length ? 0 : next;
+  }, []);
   const modeRef = useRef<"clip" | "album" | "idle">("idle");
   const loadGenRef = useRef(0);
   /** Generation whose audio is still being fetched, or -1. */
@@ -244,7 +251,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         if (!isActive(el)) return;
         if (modeRef.current === "album") {
           listensRef.current.tick(el.currentTime);
-          const next = albumIndexRef.current + 1;
+          const next = nextIndex();
           if (isSounding(el) && prebufferRef.current?.index === next && el.duration - el.currentTime <= HANDOVER_S) {
             playTrackRef.current(next);
             return;
@@ -312,7 +319,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       audioCtxRef.current?.close();
       releaseWakeLock();
     };
-  }, [releaseWakeLock, crossfadeIfDue]);
+  }, [releaseWakeLock, crossfadeIfDue, nextIndex]);
 
   useEffect(() => {
     if (!isPlaying) {
@@ -652,7 +659,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
   /** Prebuffer the next album track on the inactive audio element. */
   const prebufferNext = useCallback(async () => {
-    const nextIdx = albumIndexRef.current + 1;
+    const nextIdx = nextIndex();
     if (nextIdx >= albumSongsRef.current.length) return;
 
     const gen = ++prebufferGenRef.current;
@@ -673,7 +680,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     } catch {
       // Prebuffer failed — will load on demand when track is requested
     }
-  }, [getInactive, knownGain]);
+  }, [getInactive, knownGain, nextIndex]);
 
   const playAlbumTrack = useCallback(
     async (index: number, paused = false) => {
@@ -710,7 +717,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       setBuffered(0);
 
       const setOnEnded = (el: HTMLAudioElement) => {
-        el.onended = () => playTrackRef.current(albumIndexRef.current + 1);
+        el.onended = () => playTrackRef.current(nextIndex());
       };
 
       if (prebuffered && prebuffered.index === index) {
@@ -753,7 +760,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
         const result = await loadTrack(el, song, reverbApi.streamUrl(song.id), false, gen);
         if (result === "stale") return;
         if (result === "error") {
-          if (++loadErrorsRef.current < MAX_LOAD_ERRORS) playTrackRef.current(index + 1);
+          if (++loadErrorsRef.current < MAX_LOAD_ERRORS) playTrackRef.current(nextIndex(true));
           else {
             getInactive()?.pause();
             toast.error(LOAD_ERRORS_MESSAGE);
@@ -777,13 +784,13 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
       prebufferNext();
     },
-    [getActive, getInactive, getActiveGain, getActiveNormGain, resetGains, loadTrack, measureInBackground, startProgressTracking, stopProgressTracking, prebufferNext, requestPause],
+    [getActive, getInactive, getActiveGain, getActiveNormGain, resetGains, loadTrack, measureInBackground, startProgressTracking, stopProgressTracking, prebufferNext, requestPause, nextIndex],
   );
 
   useEffect(() => { playTrackRef.current = playAlbumTrack; }, [playAlbumTrack]);
 
   const playAlbum = useCallback(
-    async (songs: SongID3[], startIndex: number, paused = false) => {
+    async (songs: SongID3[], startIndex: number, paused = false, repeat: Repeat = "off") => {
       ensureAudioContext();
       if (audioCtxRef.current?.state === "suspended") {
         await audioCtxRef.current.resume();
@@ -798,12 +805,33 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
       modeRef.current = "album";
       albumSongsRef.current = songs;
+      repeatRef.current = repeat;
       resetGains();
 
       await playAlbumTrack(startIndex, paused);
     },
     [ensureAudioContext, getInactive, resetGains, playAlbumTrack],
   );
+
+  /** Change what comes after the track that is on, without disturbing it. `index` is where that track is now. */
+  const setQueue = useCallback((songs: SongID3[], index: number, repeat: Repeat) => {
+    const before = albumSongsRef.current[nextIndex()]?.id;
+    albumSongsRef.current = songs;
+    albumIndexRef.current = index;
+    repeatRef.current = repeat;
+    setAlbumTrackIndex(index);
+    if (modeRef.current !== "album") return;
+    const next = nextIndex();
+    if (prebufferRef.current && songs[next]?.id === before) {
+      prebufferRef.current.index = next;
+      return;
+    }
+    prebufferRef.current = null;
+    setNextReady(false);
+    ++prebufferGenRef.current;
+    // While the track itself still loads, what follows is fetched once it is in
+    if (loadingRef.current !== loadGenRef.current) prebufferNext();
+  }, [nextIndex, prebufferNext]);
 
   const pause = useCallback(() => {
     requestPause(true);
@@ -867,7 +895,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     setProgress(el.currentTime / el.duration);
   }, [getActive]);
 
-  const nextTrack = useCallback(() => playAlbumTrack(albumIndexRef.current + 1), [playAlbumTrack]);
+  const nextTrack = useCallback(() => playAlbumTrack(nextIndex(true)), [playAlbumTrack, nextIndex]);
 
   const previousTrack = useCallback(async () => {
     // While loading, the element's position is still the old track's
@@ -896,6 +924,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     playClip,
     playAlbum,
     playAlbumTrack,
+    setQueue,
     nextTrack,
     previousTrack,
     seek,

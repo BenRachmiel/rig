@@ -4,39 +4,45 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Captions, Heart, Maximize2, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
+import { Captions, Heart, ListMusic, Maximize2, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { usePlayback } from "@/contexts/playback-context";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useFavorite } from "@/hooks/use-favorite";
 import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useWaveform } from "@/hooks/use-waveform";
 import { SeekBar } from "@/components/reverb/seek-bar";
+import { QueueList } from "@/components/reverb/queue-list";
+import { RepeatButton, ShuffleButton } from "@/components/reverb/queue-modes";
 import { SyncedLyrics } from "@/components/reverb/synced-lyrics";
 import { FadeImage } from "@/components/ui/fade-image";
+import { songLinks } from "@/lib/album-path";
 import { reverbApi } from "@/lib/reverb-api";
 import { cn } from "@/lib/utils";
 import type { SongID3 } from "@/types/api";
 import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 
 const ART_PX = 128;
+const POPOVER = "absolute bottom-full right-6 mb-2 z-40 w-96 h-96 flex flex-col rounded-lg border border-border bg-popover";
+const NAME_LINK = "hover:text-foreground hover:underline pointer-coarse:py-1";
+type Panel = "lyrics" | "queue";
 const BUTTON = "size-11 shrink-0 rounded-full flex items-center justify-center hover:bg-accent transition-colors";
 
 /** The album that is on, docked under every page but Reverb, which is the full player. */
 export function PlayerBar() {
   const pathname = usePathname();
   const { song } = usePlayback();
-  const [lyrics, setLyrics] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
   // Outside the bar, so that it is still drawn, with the last song, while it leaves
   return (
     <AnimatePresence>
-      {!pathname.startsWith("/reverb") && song && <Bar key="player" song={song} lyrics={lyrics} setLyrics={setLyrics} />}
+      {!pathname.startsWith("/reverb") && song && <Bar key="player" song={song} panel={panel} setPanel={setPanel} />}
     </AnimatePresence>
   );
 }
 
-function Bar({ song, lyrics, setLyrics }: { song: SongID3; lyrics: boolean; setLyrics: (on: boolean) => void }) {
+function Bar({ song, panel, setPanel }: { song: SongID3; panel: Panel | null; setPanel: (panel: Panel | null) => void }) {
   const engine = usePlayback();
-  const { state, dispatch, end } = useReverbSession();
+  const { state, dispatch, unqueue, move, end } = useReverbSession();
   const isMobile = useMediaQuery(PHONE_QUERY);
   // Not `isPlaying`: a track on its way can already be paused, with the old one still sounding
   const { wantsPlay } = engine;
@@ -45,19 +51,26 @@ function Bar({ song, lyrics, setLyrics }: { song: SongID3; lyrics: boolean; setL
     dispatch({ type: "ANNOTATE", songId, change }),
   );
 
+  const links = songLinks(song);
+  const toggle = (which: Panel) => setPanel(panel === which ? null : which);
+
   const loading = engine.isBuffering || engine.isStalled;
 
   const art = (
-    <Link href="/reverb" className={cn("flex items-center gap-3 min-w-0", isMobile ? "flex-1" : "w-44 lg:w-64 shrink-0")}>
-      <div className="relative size-10 min-[861px]:size-14 rounded-md shrink-0 overflow-hidden bg-muted">
+    <div className={cn("flex items-center gap-3 min-w-0", isMobile ? "flex-1" : "w-44 lg:w-64 shrink-0")}>
+      <Link href="/reverb" aria-label="Open full player" title="Open full player" className="relative size-11 min-[861px]:size-14 rounded-md shrink-0 overflow-hidden bg-muted">
         <CoverPlaceholder />
         {song.coverArt && <FadeImage key={song.coverArt} src={reverbApi.coverArtUrl(song.coverArt, ART_PX)} alt="" />}
-      </div>
+      </Link>
       <div className="min-w-0">
-        <p className="text-sm truncate">{song.title}</p>
-        <p className="text-xs text-muted-foreground truncate">{song.artist} · {song.album}</p>
+        <p className="text-sm truncate"><Link href={links.album} className={NAME_LINK}>{song.title}</Link></p>
+        <p className="text-xs text-muted-foreground truncate">
+          <Link href={links.artist} className={NAME_LINK}>{song.artist}</Link>
+          {" · "}
+          <Link href={links.album} className={NAME_LINK}>{song.album}</Link>
+        </p>
       </div>
-    </Link>
+    </div>
   );
 
   const transport = (
@@ -125,16 +138,29 @@ function Bar({ song, lyrics, setLyrics }: { song: SongID3; lyrics: boolean; setL
               {transport}
               {seek}
               <div className="flex items-center shrink-0">
-                <button onClick={() => setLyrics(!lyrics)} className={BUTTON} aria-label="Lyrics" aria-pressed={lyrics}>
-                  <Captions className={cn("size-4", !lyrics && "text-muted-foreground")} />
+                <button onClick={() => toggle("lyrics")} className={BUTTON} aria-label="Lyrics" aria-pressed={panel === "lyrics"}>
+                  <Captions className={cn("size-4", panel !== "lyrics" && "text-muted-foreground")} />
+                </button>
+                <button onClick={() => toggle("queue")} className={BUTTON} aria-label="Queue" aria-pressed={panel === "queue"}>
+                  <ListMusic className={cn("size-4", panel !== "queue" && "text-muted-foreground")} />
                 </button>
                 <Link href="/reverb" className={BUTTON} aria-label="Open full player" title="Open full player">
                   <Maximize2 className="size-4 text-muted-foreground" />
                 </Link>
                 {close}
               </div>
-              {lyrics && (
-                <div className="absolute bottom-full right-6 mb-2 z-40 w-96 h-96 flex flex-col rounded-lg border border-border bg-popover">
+              {panel === "queue" && (
+                <div className={POPOVER}>
+                  <div className="flex items-center border-b pl-4">
+                    <h2 className="flex-1 text-sm font-medium">Queue</h2>
+                    <ShuffleButton />
+                    <RepeatButton />
+                  </div>
+                  <QueueList queue={state.queue} current={state.albumTrackIndex} onSelect={engine.playAlbumTrack} onRemove={unqueue} onMove={move} />
+                </div>
+              )}
+              {panel === "lyrics" && (
+                <div className={POPOVER}>
                   <SyncedLyrics key={song.id} songId={song.id} position={engine.position} onSeek={engine.seek} view="scroll" />
                 </div>
               )}

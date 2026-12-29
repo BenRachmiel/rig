@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { PlayerBar } from "./player-bar";
 
-const engine = { song: { id: "1", title: "One", duration: 100 } as object | null, progress: 0, position: 0, buffered: 0, wantsPlay: false, pause: vi.fn() };
+const engine = { song: { id: "1", title: "One", artist: "AC/DC", album: "X", albumId: "a1", path: "/music/ACDC/X/01 - One.mp3", duration: 100 } as object | null, progress: 0, position: 0, buffered: 0, wantsPlay: false, pause: vi.fn() };
 vi.mock("next/navigation", () => ({ usePathname: () => "/library" }));
 vi.mock("@/contexts/playback-context", () => ({ usePlayback: () => engine }));
 vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ state: { annotations: {} }, end: vi.fn() }) }));
@@ -23,6 +23,19 @@ it("offers pause for a track that is on its way but not yet sounding", async () 
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Pause"]')!.click());
   expect(engine.pause).toHaveBeenCalled();
   engine.wantsPlay = false;
+  act(() => root.unmount());
+});
+
+it("leads to the full player, the album and the artist", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  await act(async () => root.render(<PlayerBar />));
+  const href = (text: string) => [...container.querySelectorAll("a")].find((a) => a.textContent === text)?.getAttribute("href");
+  expect(container.querySelector('[aria-label="Open full player"]')?.getAttribute("href")).toBe("/reverb");
+  expect(href("One")).toBe("/library-album/a1");
+  expect(href("AC/DC")).toBe("/library/ACDC");
   act(() => root.unmount());
 });
 

@@ -6,6 +6,15 @@ export interface Clip {
   duration: number;
 }
 
+/** A place in the queue. The key tells apart a song queued twice. */
+export interface QueueItem {
+  key: number;
+  song: SongID3;
+}
+
+export const REPEATS = ["off", "all", "one"] as const;
+export type Repeat = (typeof REPEATS)[number];
+
 export type Phase = "idle" | "loading" | "clip" | "album_loading" | "album";
 
 /** A star or rating set this session, newer than what the album was loaded with. */
@@ -22,8 +31,17 @@ export interface ReverbState {
   previousClip: Clip | null;
   /** The listener asked for the current clip, so it should start at once. */
   quick: boolean;
+  /** What the queue was started from, when that was an album. */
   album: AlbumWithSongsID3 | null;
+  queue: QueueItem[];
+  /** Where in the queue playback is. */
   albumTrackIndex: number;
+  /** The queue in its own order while it is shuffled, else null. */
+  unshuffled: QueueItem[] | null;
+  repeat: Repeat;
+  nextKey: number;
+  /** Replaced whenever a queue starts from scratch, so that a change to one that is on can be told apart. */
+  start: object | null;
   needsRefill: boolean;
   /** The last refill failed. What is queued still plays. */
   refillFailed: boolean;
@@ -44,6 +62,12 @@ export type ReverbAction =
   | { type: "COMMIT" }
   | { type: "ALBUM_LOADED"; album: AlbumWithSongsID3 }
   | { type: "TRACK_CHANGE"; index: number }
+  | { type: "PLAY_SONGS"; songs: SongID3[]; startIndex?: number; shuffle?: boolean }
+  | { type: "ENQUEUE"; songs: SongID3[]; next?: boolean }
+  | { type: "UNQUEUE"; key: number }
+  | { type: "MOVE"; key: number; before: number | null }
+  | { type: "SHUFFLE" }
+  | { type: "REPEAT" }
   | { type: "ANNOTATE"; songId: string; change: Annotation }
   | { type: "RESTART" }
   | { type: "RESET" }
@@ -74,7 +98,12 @@ export const initialState: ReverbState = {
   previousClip: null,
   quick: false,
   album: null,
+  queue: [],
   albumTrackIndex: 0,
+  unshuffled: null,
+  repeat: "off",
+  nextKey: 0,
+  start: null,
   needsRefill: false,
   refillFailed: false,
   awaitingClip: false,
@@ -83,6 +112,29 @@ export const initialState: ReverbState = {
 };
 
 const REFILL_THRESHOLD = 5;
+
+/** The queue part of the state, started from these songs. */
+const startQueue = (songs: SongID3[], index = 0) => ({
+  queue: songs.map((song, key) => ({ key, song })),
+  albumTrackIndex: index,
+  unshuffled: null,
+  nextKey: songs.length,
+  start: {},
+});
+
+function shuffled<T>(items: T[]): T[] {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+const insertAfter = (items: QueueItem[], key: number, added: QueueItem[]) => {
+  const at = items.findIndex((i) => i.key === key) + 1;
+  return [...items.slice(0, at), ...added, ...items.slice(at)];
+};
 
 export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbState {
   switch (action.type) {
@@ -163,13 +215,79 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
         ...state,
         phase: "album",
         album: action.album,
-        albumTrackIndex: 0,
+        ...startQueue(action.album.song),
       };
     }
 
     case "TRACK_CHANGE": {
       if (state.phase !== "album") return state;
       return { ...state, albumTrackIndex: action.index };
+    }
+
+    case "PLAY_SONGS": {
+      if (action.songs.length === 0) return state;
+      const started: ReverbState = {
+        ...initialState,
+        annotations: state.annotations,
+        repeat: state.repeat,
+        phase: "album",
+        ...startQueue(action.songs, action.startIndex),
+      };
+      if (!action.shuffle) return started;
+      // Shuffled from the start, so any song may come first
+      const queue = shuffled(started.queue);
+      return { ...started, queue, unshuffled: started.queue };
+    }
+
+    case "ENQUEUE": {
+      if (state.phase !== "album") return state;
+      const added = action.songs.map((song, i) => ({ key: state.nextKey + i, song }));
+      const current = state.queue[state.albumTrackIndex].key;
+      const add = (items: QueueItem[]) => (action.next ? insertAfter(items, current, added) : [...items, ...added]);
+      return {
+        ...state,
+        queue: add(state.queue),
+        unshuffled: state.unshuffled && add(state.unshuffled),
+        nextKey: state.nextKey + added.length,
+      };
+    }
+
+    case "UNQUEUE": {
+      const at = state.queue.findIndex((i) => i.key === action.key);
+      if (at < 0 || at === state.albumTrackIndex) return state;
+      const without = (items: QueueItem[]) => items.filter((i) => i.key !== action.key);
+      return {
+        ...state,
+        queue: without(state.queue),
+        unshuffled: state.unshuffled && without(state.unshuffled),
+        albumTrackIndex: state.albumTrackIndex - (at < state.albumTrackIndex ? 1 : 0),
+      };
+    }
+
+    case "MOVE": {
+      const item = state.queue.find((i) => i.key === action.key);
+      if (!item || action.key === action.before) return state;
+      const current = state.queue[state.albumTrackIndex].key;
+      const rest = state.queue.filter((i) => i !== item);
+      const at = action.before === null ? rest.length : rest.findIndex((i) => i.key === action.before);
+      if (at < 0) return state;
+      const queue = [...rest.slice(0, at), item, ...rest.slice(at)];
+      return { ...state, queue, albumTrackIndex: queue.findIndex((i) => i.key === current) };
+    }
+
+    case "SHUFFLE": {
+      if (state.phase !== "album") return state;
+      const current = state.queue[state.albumTrackIndex];
+      if (state.unshuffled) {
+        const queue = state.unshuffled;
+        return { ...state, queue, unshuffled: null, albumTrackIndex: queue.findIndex((i) => i.key === current.key) };
+      }
+      const queue = [current, ...shuffled(state.queue.filter((i) => i !== current))];
+      return { ...state, queue, unshuffled: state.queue, albumTrackIndex: 0 };
+    }
+
+    case "REPEAT": {
+      return { ...state, repeat: REPEATS[(REPEATS.indexOf(state.repeat) + 1) % REPEATS.length] };
     }
 
     case "ANNOTATE": {
@@ -191,6 +309,8 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
           phase: "clip",
           currentClip: clip,
           album: null,
+          queue: [],
+          unshuffled: null,
           albumTrackIndex: 0,
         };
       }
@@ -204,9 +324,11 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
     case "DIRECT_ALBUM": {
       return {
         ...initialState,
+        annotations: state.annotations,
+        repeat: state.repeat,
         phase: "album",
         album: action.album,
-        albumTrackIndex: action.startIndex ?? 0,
+        ...startQueue(action.album.song, action.startIndex),
       };
     }
 

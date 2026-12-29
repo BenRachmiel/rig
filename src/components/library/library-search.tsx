@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Search, X, Music, Disc3, User } from "lucide-react";
+import { SongMenu } from "@/components/library/song-menu";
+import { reverbApi } from "@/lib/reverb-api";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { TextHits } from "@/components/library/text-hits";
@@ -112,10 +114,10 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
           {results.albums.length > 0 && (
             <ResultSection icon={Disc3} title="Albums">
               {results.albums.map((a) => (
+                <div key={a.id} className="flex items-center border-b">
                 <Link
-                  key={a.id}
                   href={`/library-album/${encodeURIComponent(a.id)}`}
-                  className="flex items-center justify-between border-b px-3 py-2 hover:bg-accent transition-colors"
+                  className="flex min-w-0 flex-1 items-center justify-between px-3 py-2 hover:bg-accent transition-colors"
                 >
                   <div className="flex flex-col min-w-0">
                     <span className="text-sm truncate">{a.name}</span>
@@ -125,6 +127,8 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
                     </span>
                   </div>
                 </Link>
+                <SongMenu songs={async () => (await reverbApi.getAlbum(a.id)).song} title={a.name} />
+                </div>
               ))}
             </ResultSection>
           )}
@@ -132,10 +136,10 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
           {results.songs.length > 0 && (
             <ResultSection icon={Music} title="Songs">
               {results.songs.map((s) => (
+                <div key={s.id} className="flex items-center border-b">
                 <Link
-                  key={s.id}
                   href={`/library-album/${encodeURIComponent(s.albumId)}`}
-                  className="flex items-center justify-between border-b px-3 py-2 hover:bg-accent transition-colors"
+                  className="flex min-w-0 flex-1 items-center justify-between px-3 py-2 hover:bg-accent transition-colors"
                 >
                   <div className="flex flex-col min-w-0">
                     <span className="text-sm truncate">{s.title}</span>
@@ -144,6 +148,8 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
                     </span>
                   </div>
                 </Link>
+                <SongMenu songs={async () => (await reverbApi.getAlbum(s.albumId)).song.filter((o) => o.id === s.id)} title={s.title} />
+                </div>
               ))}
             </ResultSection>
           )}

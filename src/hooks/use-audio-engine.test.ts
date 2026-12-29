@@ -107,6 +107,55 @@ const finishLoading = async () => {
 // createGain order in ensureAudioContext: crossfade A, crossfade B, normalization A, normalization B
 const normGainA = () => gains[2].gain;
 
+describe("useAudioEngine with a changing queue", () => {
+  const extra = { id: "3", title: "Three" } as SongID3;
+
+  it("plays what was put after the current track, not what was fetched ahead", async () => {
+    await act(async () => { engine.playAlbum(songs, 0); });
+    await finishLoading();
+    await finishLoading();
+    expect(engine.nextReady).toBe(true);
+    act(() => engine.setQueue([songs[0], extra, songs[1]], 0, "off"));
+    expect(engine.nextReady).toBe(false);
+    expect(engine.isPlaying).toBe(true);
+    await act(async () => { engine.nextTrack(); });
+    expect(engine.nowPlaying).toMatchObject({ song: extra });
+  });
+
+  it("keeps what was fetched ahead when it still comes next", async () => {
+    await act(async () => { engine.playAlbum(songs, 0); });
+    await finishLoading();
+    await finishLoading();
+    act(() => engine.setQueue([extra, ...songs], 1, "off"));
+    expect(engine.nextReady).toBe(true);
+    await act(async () => { engine.nextTrack(); });
+    expect(engine.albumTrackIndex).toBe(2);
+    expect(engine.nowPlaying).toMatchObject({ song: songs[1] });
+  });
+
+  it("goes round when repeating, and past a repeated track when asked", async () => {
+    await act(async () => { engine.playAlbum(songs, 1, false, "all"); });
+    await finishLoading();
+    await act(async () => { engine.nextTrack(); });
+    expect(engine.albumTrackIndex).toBe(0);
+    expect(callbacks.onAlbumEnd).not.toHaveBeenCalled();
+    act(() => engine.setQueue(songs, 0, "one"));
+    await finishLoading();
+    await act(async () => { engine.nextTrack(); });
+    expect(engine.albumTrackIndex).toBe(1);
+  });
+
+  it("starts a repeated track again when it ends", async () => {
+    await act(async () => { engine.playAlbum(songs, 0, false, "one"); });
+    await settle();
+    const [el] = loading;
+    await finishLoading();
+    await act(async () => { el.onended?.(new Event("ended")); });
+    expect(engine.albumTrackIndex).toBe(0);
+    expect(callbacks.onAlbumEnd).not.toHaveBeenCalled();
+  });
+});
+
 describe("useAudioEngine while a track loads", () => {
   it("plays once loaded", async () => {
     await act(async () => { engine.playAlbum(songs, 0); });

@@ -10,7 +10,7 @@ import { ViewToggle } from "@/components/reverb/stage";
 
 export default function ReverbPage() {
   const engine = usePlayback();
-  const { state, dispatch, commit, retry } = useReverbSession();
+  const { state, dispatch, commit, retry, unqueue, move } = useReverbSession();
   const reactivityRef = useAudioReactivity(engine.analyserNode, engine.isPlaying);
 
   const handlePauseToggle = useCallback(() => {
@@ -105,10 +105,10 @@ export default function ReverbPage() {
         )}
 
         {/* Album */}
-        {state.phase === "album" && state.album && (
+        {state.phase === "album" && (
           <div className="w-full flex-1 min-h-0 animate-in fade-in slide-in-from-bottom-2 duration-500">
             <AlbumUI
-              album={state.album}
+              queue={state.queue}
               currentTrackIndex={engine.albumTrackIndex}
               progress={engine.progress}
               position={engine.position}
@@ -120,6 +120,8 @@ export default function ReverbPage() {
               onNextTrack={engine.nextTrack}
               onPrevTrack={engine.previousTrack}
               onSelectTrack={engine.playAlbumTrack}
+              onRemove={unqueue}
+              onMove={move}
               onSeek={engine.seek}
               onAbandon={handleAbandon}
               annotations={state.annotations}

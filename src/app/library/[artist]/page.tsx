@@ -1,6 +1,8 @@
 "use client";
 
 import { Suspense, use, useCallback, useEffect, useState } from "react";
+import { Play, Shuffle } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useSearchParams } from "next/navigation";
 import { About } from "@/components/library/about";
 import { LoadFailed } from "@/components/library/load-failed";
@@ -107,6 +109,18 @@ function Artist({ name }: { name: string }) {
             {!failed && `${albums.length} album${albums.length !== 1 ? "s" : ""}`}
             {tracks > 0 && ` · ${tracks} track${tracks !== 1 ? "s" : ""}`}
           </p>
+          {songs.length > 0 && (
+            <div className="mt-3 flex gap-2">
+              <Button size="sm" className="rounded-full px-4 pointer-coarse:min-h-11" onClick={() => session.playSongs(songs.map((t) => t.song))}>
+                <Play className="mr-1.5 h-3.5 w-3.5 fill-current" />
+                Play all
+              </Button>
+              <Button variant="outline" size="sm" className="rounded-full px-4 pointer-coarse:min-h-11" onClick={() => session.playSongs(songs.map((t) => t.song), { shuffle: true })}>
+                <Shuffle className="mr-1.5 h-3.5 w-3.5" />
+                Shuffle
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 

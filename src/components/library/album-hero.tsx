@@ -17,6 +17,7 @@ import { rymSearchUrl } from "@/lib/links";
 import { reportError } from "@/lib/report-error";
 import { cn, formatTime } from "@/lib/utils";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
+import { SongMenuItems, songsOf } from "@/components/library/song-menu";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
 import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 import { CoverWash } from "@/components/library/cover-wash";
@@ -102,6 +103,7 @@ export function AlbumHero({
     [basePath],
   );
 
+  const album = { artist: albumArtistOf(tags) ?? artistName, name: tags?.album ?? albumName };
   const seconds = tracks.reduce((sum, t) => sum + (t.tags?.duration ?? 0), 0);
   const meta = [initialYear, initialGenre, tracks.length > 0 && `${tracks.length} track${tracks.length !== 1 ? "s" : ""}`, seconds > 0 && formatTime(seconds)]
     .filter(Boolean)
@@ -138,7 +140,7 @@ export function AlbumHero({
         <div className="flex flex-wrap items-center gap-2 mt-1.5">
           {/* By tag, which is what preamp indexes; folder names can differ */}
           <AlbumPlayButton
-            album={{ artist: albumArtistOf(tags) ?? artistName, name: tags?.album ?? albumName }}
+            album={album}
             size="sm"
             className="rounded-full px-4 pointer-coarse:min-h-11"
             disabled={tracks.length === 0}
@@ -182,7 +184,8 @@ export function AlbumHero({
             >
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44">
+            <DropdownMenuContent align="end" className="w-48">
+              {tracks.length > 0 && <SongMenuItems songs={songsOf(album.artist, album.name)} />}
               <DropdownMenuItem render={<a href={rymSearchUrl(artistName, albumName)} target="_blank" rel="noopener noreferrer" />}>
                 <ExternalLink className="h-4 w-4" />
                 Search RYM

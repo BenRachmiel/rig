@@ -375,3 +375,50 @@ describe("reverbReducer", () => {
     });
   });
 });
+
+describe("the queue", () => {
+  const songs = ["a", "b", "c", "d"].map((id) => fakeSong({ id }));
+  const started = reverbReducer(initialState, { type: "PLAY_SONGS", songs, startIndex: 1 });
+  const ids = (s: ReverbState) => s.queue.map((i) => i.song.id).join("");
+  const on = (s: ReverbState) => s.queue[s.albumTrackIndex].song.id;
+
+  it("adds songs next or last", () => {
+    const next = reverbReducer(started, { type: "ENQUEUE", songs: [fakeSong({ id: "x" }), fakeSong({ id: "y" })], next: true });
+    expect(ids(next)).toBe("abxycd");
+    expect(ids(reverbReducer(next, { type: "ENQUEUE", songs: [fakeSong({ id: "a" })] }))).toBe("abxycda");
+  });
+
+  it("gives every place its own key, for a song queued twice", () => {
+    const twice = reverbReducer(started, { type: "ENQUEUE", songs });
+    expect(new Set(twice.queue.map((i) => i.key)).size).toBe(8);
+  });
+
+  it("stays on the same track when others are removed or moved", () => {
+    const removed = reverbReducer(started, { type: "UNQUEUE", key: 0 });
+    expect([ids(removed), on(removed)]).toEqual(["bcd", "b"]);
+    const moved = reverbReducer(started, { type: "MOVE", key: 3, before: 0 });
+    expect([ids(moved), on(moved)]).toEqual(["dabc", "b"]);
+    const last = reverbReducer(started, { type: "MOVE", key: 1, before: null });
+    expect([ids(last), on(last)]).toEqual(["acdb", "b"]);
+  });
+
+  it("does not remove the track that is on", () => {
+    expect(reverbReducer(started, { type: "UNQUEUE", key: 1 })).toBe(started);
+  });
+
+  it("shuffles behind the track that is on, and puts the order back", () => {
+    const shuffled = reverbReducer(started, { type: "SHUFFLE" });
+    expect(shuffled.albumTrackIndex).toBe(0);
+    expect(on(shuffled)).toBe("b");
+    expect(ids(shuffled).split("").sort().join("")).toBe("abcd");
+    const added = reverbReducer(shuffled, { type: "ENQUEUE", songs: [fakeSong({ id: "x" })], next: true });
+    const back = reverbReducer(reverbReducer(added, { type: "UNQUEUE", key: 3 }), { type: "SHUFFLE" });
+    expect([ids(back), on(back), back.unshuffled]).toEqual(["abxc", "b", null]);
+  });
+
+  it("keeps repeat for the next album", () => {
+    const repeating = reverbReducer(started, { type: "REPEAT" });
+    expect(repeating.repeat).toBe("all");
+    expect(reverbReducer(repeating, { type: "DIRECT_ALBUM", album: fakeAlbum() }).repeat).toBe("all");
+  });
+});

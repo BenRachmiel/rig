@@ -1,3 +1,12 @@
+import { cleanFilename } from "@/lib/folder-name";
+import type { SongID3 } from "@/types/api";
+
+/** Where a song's album and artist are. The artist is the folder's, since only folders have a page. */
+export function songLinks({ albumId, artist, path }: SongID3): { album: string; artist: string } {
+  const folder = path?.split("/").filter(Boolean).at(-3);
+  return { album: `/library-album/${encodeURIComponent(albumId)}`, artist: libraryHref(folder ?? cleanFilename(artist)) };
+}
+
 /**
  * The album page URL for one of preamp's file paths. Tags can differ from folder names, and
  * preamp's mount point can differ from ours, so only the last two folders count.

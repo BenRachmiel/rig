@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { AlbumUI } from "./album-ui";
 import { reverbApi } from "@/lib/reverb-api";
-import type { AlbumWithSongsID3 } from "@/types/api";
+import type { SongID3 } from "@/types/api";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 vi.mock("./stage", () => ({ ReverbStage: () => null }));
@@ -13,13 +13,12 @@ vi.mock("@/stores/settings-store", async () => {
   return { LYRICS_VIEWS: ["off", "lines"], useSettingsStore: create(() => ({ lyricsView: "off" })) };
 });
 
-const album = {
-  name: "X", artist: "A", songCount: 2,
-  song: [
+vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ state: { unshuffled: null, repeat: "off" }, dispatch: vi.fn() }) }));
+
+const queue = ([
     { id: "1", title: "One", artist: "A", duration: 100, starred: "2026-01-01T00:00:00Z", userRating: 3 },
     { id: "2", title: "Two", artist: "A", duration: 100 },
-  ],
-} as AlbumWithSongsID3;
+] as SongID3[]).map((song, key) => ({ key, song }));
 
 let container: HTMLDivElement;
 let root: Root;
@@ -38,11 +37,14 @@ afterEach(() => {
 describe("AlbumUI", () => {
   const onAnnotate = vi.fn();
   const onSelectTrack = vi.fn();
+  const onRemove = vi.fn();
+  const onMove = vi.fn();
   const noop = () => {};
   const render = (annotations = {}) => act(() => root.render(
     <AlbumUI
-      album={album} currentTrackIndex={0} progress={0} position={0} isPlaying analyserNode={null}
+      queue={queue} currentTrackIndex={0} progress={0} position={0} isPlaying analyserNode={null}
       onPauseToggle={noop} onNextTrack={noop} onPrevTrack={noop} onSeek={noop}
+      onRemove={onRemove} onMove={onMove}
       onSelectTrack={onSelectTrack} annotations={annotations} onAnnotate={onAnnotate}
     />,
   ));
@@ -69,13 +71,22 @@ describe("AlbumUI", () => {
     expect(onAnnotate.mock.calls).toEqual([["1", { starred: false }], ["1", { starred: true }]]);
   });
 
-  it("lists the tracks in the drawer and plays the one chosen", () => {
+  it("lists the queue in the drawer: plays, removes and moves", () => {
     render();
-    act(() => button("Show lyrics and tracks").click());
-    const rows = container.querySelectorAll<HTMLButtonElement>("ol button");
+    act(() => button("Show lyrics and queue").click());
+    const rows = container.querySelectorAll<HTMLButtonElement>("ol li > button:first-child");
     expect(rows).toHaveLength(2);
     expect(rows[0].getAttribute("aria-current")).toBe("true");
     act(() => rows[1].click());
     expect(onSelectTrack).toHaveBeenCalledExactlyOnceWith(1);
+    // The one that is on stays
+    expect(button("Remove One from the queue")).toBeNull();
+    act(() => button("Remove Two from the queue").click());
+    expect(onRemove).toHaveBeenCalledExactlyOnceWith(1);
+    const grip = button("Move Two, with the up and down arrow keys");
+    act(() => { grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
+    expect(onMove).not.toHaveBeenCalled();
+    act(() => { grip.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    expect(onMove).toHaveBeenCalledExactlyOnceWith(1, 0);
   });
 });

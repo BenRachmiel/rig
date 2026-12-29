@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { reverbReducer, initialState, type ReverbAction, type ReverbState } from "@/app/reverb/reducer";
 import { usePlayback } from "@/contexts/playback-context";
 import { reverbApi } from "@/lib/reverb-api";
+import type { SongID3 } from "@/types/api";
 
 export interface AlbumName {
   artist: string;
@@ -19,6 +20,13 @@ type Pending = AlbumName & { startIndex?: number };
 export const sameAlbum = (a: AlbumName | null | undefined, b: AlbumName) =>
   !!a && a.artist.toLowerCase() === b.artist.toLowerCase() && a.name.toLowerCase() === b.name.toLowerCase();
 
+/** The album of the track that is on, whatever the queue was started from. */
+export function albumOn({ phase, album, queue, albumTrackIndex }: ReverbState): AlbumName | null {
+  const song = phase === "album" ? queue[albumTrackIndex]?.song : undefined;
+  if (!song) return null;
+  return song.albumId === album?.id ? album : { artist: song.artist, name: song.album };
+}
+
 export interface ReverbSession {
   state: ReverbState;
   dispatch: (action: ReverbAction) => void;
@@ -29,6 +37,13 @@ export interface ReverbSession {
    * the album, else that track of it), it pauses or resumes; without `toggle` it never pauses.
    */
   loadAlbum: (artist: string, album: string, startIndex?: number, toggle?: boolean) => void;
+  /** Play these songs, replacing whatever is on. */
+  playSongs: (songs: SongID3[], options?: { startIndex?: number; shuffle?: boolean }) => void;
+  /** Add songs to the end of the queue, or right after the track that is on. With nothing on, play them. */
+  enqueue: (songs: SongID3[], next?: boolean) => void;
+  unqueue: (key: number) => void;
+  /** Put a place in the queue before another, or last. */
+  move: (key: number, before: number | null) => void;
   /** The album being fetched to be played. */
   pending: Pending | null;
   /** Repeat the load that ended in `state.error`. */
@@ -64,14 +79,19 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
   /** What became of that album meanwhile: paused by the listener, or finished. */
   const pausedRef = useRef(false);
   const endedRef = useRef(false);
+  /** Songs queued while an album was loading, to follow it. */
+  const queuedRef = useRef<{ songs: SongID3[]; next?: boolean }[]>([]);
   const cancelLoad = useCallback(() => {
     ++loadRef.current;
+    queuedRef.current = [];
     keptRef.current = false;
     setLoading(null);
   }, [setLoading]);
+  /** The queue start that has been handed to the engine. */
+  const startRef = useRef<object | null>(null);
   const onReverb = usePathname().startsWith("/reverb");
 
-  const { setCallbacks, clearCallbacks, stop, playAlbumTrack, pause, resume, wantsPlay, pauseRequested } = engine;
+  const { setCallbacks, clearCallbacks, stop, playAlbumTrack, setQueue, pause, resume, wantsPlay, pauseRequested } = engine;
 
   // Only a change while something is loading counts: picking an album while paused asks to play
   useEffect(() => {
@@ -117,13 +137,19 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
 
   const loadAlbum = useCallback((artist: string, album: string, startIndex?: number, toggle = true) => {
     const wanted = { artist, name: album, startIndex };
-    if (state.phase === "album" && sameAlbum(state.album, wanted)) {
+    // A chosen track counts as on only where the queue still has it
+    const chosen = startIndex === undefined ? undefined : state.album?.song[startIndex]?.id;
+    const at = state.queue[state.albumTrackIndex]?.song.id === chosen
+      ? state.albumTrackIndex
+      : state.queue.findIndex((i) => i.song.id === chosen);
+    const listed = startIndex === undefined || (sameAlbum(state.album, wanted) && at >= 0);
+    if (sameAlbum(albumOn(state), wanted) && listed) {
       // Back to what is on: whatever else was on its way is no longer wanted
       const ran = pendingRef.current && endedRef.current;
       if (pendingRef.current) cancelLoad();
       // One that ran out meanwhile starts over, as resuming would only replay its last track
-      if (ran) playAlbumTrack(startIndex ?? 0);
-      else if (startIndex !== undefined && startIndex !== state.albumTrackIndex) playAlbumTrack(startIndex);
+      if (ran) playAlbumTrack(startIndex === undefined ? 0 : at);
+      else if (startIndex !== undefined && at !== state.albumTrackIndex) playAlbumTrack(at);
       else if (!wantsPlay) resume();
       else if (toggle) pause();
       return;
@@ -131,6 +157,7 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
     // Asked for again while loading; a track of it chosen meanwhile starts over, to begin there
     if (sameAlbum(pendingRef.current, wanted) && startIndex === undefined) return;
 
+    queuedRef.current = [];
     const load = ++loadRef.current;
     // An album that is on plays until the next one can, so that there is no silence in between
     const keep = state.phase === "album";
@@ -157,8 +184,11 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
         if (loadRef.current !== load) return;
         keptRef.current = false;
         setLoading(null);
-        if (found) dispatch({ type: "DIRECT_ALBUM", album: found, startIndex });
-        else fail(`not found by "${artist}"`);
+        if (found) {
+          dispatch({ type: "DIRECT_ALBUM", album: found, startIndex });
+          for (const { songs, next } of queuedRef.current) dispatch({ type: "ENQUEUE", songs, next });
+          queuedRef.current = [];
+        } else fail(`not found by "${artist}"`);
       },
       (e) => {
         if (loadRef.current !== load) return;
@@ -167,7 +197,26 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
         fail(message(e, "Failed to load album"));
       },
     );
-  }, [stop, end, cancelLoad, playAlbumTrack, pause, resume, wantsPlay, setLoading, state.phase, state.album, state.albumTrackIndex]);
+  }, [stop, end, cancelLoad, playAlbumTrack, pause, resume, wantsPlay, setLoading, state]);
+
+  const playSongs = useCallback<ReverbSession["playSongs"]>((songs, options) => {
+    if (songs.length === 0) return;
+    ++sessionRef.current;
+    cancelLoad();
+    pausedRef.current = false;
+    directLoadRef.current = null;
+    if (state.phase !== "album") stop();
+    dispatch({ type: "PLAY_SONGS", songs, ...options });
+  }, [cancelLoad, stop, state.phase]);
+
+  const enqueue = useCallback<ReverbSession["enqueue"]>((songs, next) => {
+    if (pendingRef.current) queuedRef.current.push({ songs, next });
+    else if (state.phase === "album") dispatch({ type: "ENQUEUE", songs, next });
+    else playSongs(songs);
+  }, [state.phase, playSongs]);
+
+  const unqueue = useCallback((key: number) => dispatch({ type: "UNQUEUE", key }), []);
+  const move = useCallback((key: number, before: number | null) => dispatch({ type: "MOVE", key, before }), []);
 
   // Leaving the album that was kept on (back to clips) also drops the one that was to follow it
   useEffect(() => {
@@ -220,12 +269,15 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
   }, [state.phase]);
 
   useEffect(() => {
-    if (state.phase === "album" && state.album) {
-      engine.playAlbum(state.album.song, state.albumTrackIndex, pausedRef.current);
-      pausedRef.current = false;
-    }
+    if (state.phase !== "album") return;
+    const songs = state.queue.map((i) => i.song);
+    if (startRef.current === state.start) return setQueue(songs, state.albumTrackIndex, state.repeat);
+    startRef.current = state.start;
+    engine.playAlbum(songs, state.albumTrackIndex, pausedRef.current, state.repeat);
+    pausedRef.current = false;
+    // The engine moves along the queue by itself
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.album]);
+  }, [state.start, state.queue, state.repeat]);
 
   const canRetryAlbum = state.currentClip !== null;
   const retry = useCallback(() => {
@@ -236,8 +288,8 @@ export function ReverbSessionProvider({ children }: { children: React.ReactNode 
   }, [canRetryAlbum, commit, loadAlbum]);
 
   const value = useMemo(
-    () => ({ state, dispatch, commit, loadAlbum, pending, retry, end }),
-    [state, commit, loadAlbum, pending, retry, end],
+    () => ({ state, dispatch, commit, loadAlbum, playSongs, enqueue, unqueue, move, pending, retry, end }),
+    [state, commit, loadAlbum, playSongs, enqueue, unqueue, move, pending, retry, end],
   );
   return <ReverbSessionContext value={value}>{children}</ReverbSessionContext>;
 }

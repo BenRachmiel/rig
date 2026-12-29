@@ -15,6 +15,7 @@ const engine = {
   playClip: vi.fn(),
   playAlbum: vi.fn(),
   playAlbumTrack: vi.fn(),
+  setQueue: vi.fn(),
   stop: vi.fn(),
   pause: vi.fn(),
   resume: vi.fn(),
@@ -54,7 +55,7 @@ describe("ReverbSessionProvider", () => {
   it("changes track without reloading the album that is on", async () => {
     path = "/library";
     render();
-    const find = vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ name: "X", artist: "A", song: songs } as never);
+    const find = vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ id: "a", name: "X", artist: "A", song: songs } as never);
     await act(async () => session.loadAlbum("A", "X", 0));
     engine.stop.mockClear();
     find.mockClear();
@@ -65,7 +66,7 @@ describe("ReverbSessionProvider", () => {
   });
 
   it.each([undefined, 0])("pauses, not restarts, what is asked for while on (track %s)", async (index) => {
-    vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ name: "X", artist: "A", song: songs } as never);
+    vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ id: "a", name: "X", artist: "A", song: songs } as never);
     await act(async () => session.loadAlbum("A", "X", 0));
     act(() => session.loadAlbum("a", "x", index));
     expect(engine.pause).toHaveBeenCalledOnce();
@@ -75,7 +76,7 @@ describe("ReverbSessionProvider", () => {
   it("plays on until the next album is ready, and through the old one ending", async () => {
     path = "/library";
     render();
-    const find = vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ name: "X", artist: "A", song: songs } as never);
+    const find = vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ id: "a", name: "X", artist: "A", song: songs } as never);
     await act(async () => session.loadAlbum("A", "X"));
     let finish!: (a: never) => void;
     find.mockReturnValue(new Promise((r) => { finish = r; }));
@@ -84,7 +85,7 @@ describe("ReverbSessionProvider", () => {
     act(() => callbacks.onAlbumEnd());
     expect(engine.stop).not.toHaveBeenCalled();
     expect(session).toMatchObject({ pending: { artist: "A", name: "Y" }, state: { phase: "album" } });
-    await act(async () => finish({ name: "Y", artist: "A", song: songs } as never));
+    await act(async () => finish({ id: "a", name: "Y", artist: "A", song: songs } as never));
     expect(session).toMatchObject({ pending: null, state: { album: { name: "Y" } } });
   });
 
@@ -95,20 +96,20 @@ describe("ReverbSessionProvider", () => {
     act(() => session.loadAlbum("A", "X"));
     act(() => session.loadAlbum("A", "X"));
     expect(find).toHaveBeenCalledTimes(1);
-    find.mockResolvedValue({ name: "X", artist: "A", song: songs } as never);
+    find.mockResolvedValue({ id: "a", name: "X", artist: "A", song: songs } as never);
     await act(async () => session.loadAlbum("A", "X", 2));
     expect(session.state).toMatchObject({ phase: "album", albumTrackIndex: 2 });
   });
 
   /** An album on, and another on its way. */
   async function switching() {
-    const find = vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ name: "X", artist: "A", song: songs } as never);
+    const find = vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ id: "a", name: "X", artist: "A", song: songs } as never);
     await act(async () => session.loadAlbum("A", "X"));
     let finish!: (a: never) => void;
     let fail!: (e: Error) => void;
     find.mockReturnValue(new Promise((ok, no) => { finish = ok; fail = no; }));
     act(() => session.loadAlbum("A", "Y"));
-    const y = { name: "Y", artist: "A", song: songs } as never;
+    const y = { id: "a", name: "Y", artist: "A", song: songs } as never;
     return { arrive: () => act(async () => finish(y)), fail: () => act(async () => fail(new Error("down"))) };
   }
 
@@ -117,7 +118,7 @@ describe("ReverbSessionProvider", () => {
     engine.pauseRequested = true;
     render();
     await next.arrive();
-    expect(engine.playAlbum).toHaveBeenLastCalledWith(songs, 0, true);
+    expect(engine.playAlbum).toHaveBeenLastCalledWith(songs, 0, true, "off");
     engine.pauseRequested = false;
   });
 
@@ -151,7 +152,7 @@ describe("ReverbSessionProvider", () => {
   });
 
   it("never pauses for a link that says play", async () => {
-    vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ name: "X", artist: "A", song: songs } as never);
+    vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ id: "a", name: "X", artist: "A", song: songs } as never);
     await act(async () => session.loadAlbum("A", "X"));
     act(() => session.loadAlbum("A", "X", 0, false));
     expect(engine.pause).not.toHaveBeenCalled();
@@ -254,5 +255,38 @@ describe("ReverbSessionProvider", () => {
     await act(async () => finish(songs));
     expect(session.state.phase).toBe("idle");
     expect(engine.playClip).not.toHaveBeenCalled();
+  });
+
+  it("hands a changed queue to the engine without starting over", async () => {
+    act(() => session.playSongs(songs.slice(0, 2)));
+    expect(engine.playAlbum).toHaveBeenCalledExactlyOnceWith(songs.slice(0, 2), 0, false, "off");
+    act(() => session.enqueue([songs[2]], true));
+    expect(engine.setQueue).toHaveBeenLastCalledWith([songs[0], songs[2], songs[1]], 0, "off");
+    expect(engine.playAlbum).toHaveBeenCalledOnce();
+  });
+
+  it("plays what is queued with nothing on", () => {
+    act(() => session.enqueue(songs));
+    expect(engine.playAlbum).toHaveBeenCalledExactlyOnceWith(songs, 0, false, "off");
+  });
+
+  it("keeps what is queued while an album loads, to follow it", async () => {
+    path = "/library";
+    render();
+    let finish!: (a: never) => void;
+    vi.spyOn(reverbApi, "findAlbum").mockReturnValue(new Promise((r) => { finish = r; }));
+    act(() => session.loadAlbum("A", "X"));
+    const extra = { ...songs[0], id: "9" };
+    act(() => session.enqueue([extra]));
+    await act(async () => finish({ id: "a", name: "X", artist: "A", song: songs } as never));
+    expect(session.state.queue.map((i) => i.song.id)).toEqual(["1", "2", "3", "9"]);
+  });
+
+  it("finds an album's track wherever the queue has it", async () => {
+    vi.spyOn(reverbApi, "findAlbum").mockResolvedValue({ id: "a", name: "X", artist: "A", song: songs } as never);
+    await act(async () => session.loadAlbum("A", "X"));
+    act(() => session.move(2, 1));
+    act(() => session.loadAlbum("A", "X", 1));
+    expect(engine.playAlbumTrack).toHaveBeenCalledExactlyOnceWith(2);
   });
 });

@@ -67,7 +67,7 @@ describe("AlbumShelf", () => {
 describe("AlbumPanel", () => {
   it("lists the tracks and plays from the one clicked", async () => {
     await render(<AlbumPanel album={albums[0]} onClose={() => {}} />);
-    click([...document.querySelectorAll("li button")][1] as HTMLElement);
+    click([...document.querySelectorAll("li > button:first-child")][1] as HTMLElement);
     expect(loadAlbum).toHaveBeenCalledWith("TP", "Who? Me", 1);
   });
 
