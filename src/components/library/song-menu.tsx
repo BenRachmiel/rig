@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, Disc3, Heart, ListEnd, ListMusic, ListPlus, ListStart, MoreHorizontal, Play, Shuffle, Star, User } from "lucide-react";
+import { ChevronRight, Disc3, Heart, ListEnd, ListMusic, ListPlus, ListStart, MoreHorizontal, Pause, Play, Shuffle, Star, User } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ContextMenu, ContextMenuContent } from "@/components/ui/context-menu";
@@ -47,6 +47,8 @@ export interface Thing {
   here?: boolean;
   /** What a click on the song does, so that the rest of its list follows. Without it, only these songs play. */
   play?: () => void;
+  /** It is sounding, and `play` pauses it. */
+  playing?: boolean;
 }
 
 export const albumMenu = (id: string, title: string) => ({ kind: "album" as const, title, songs: songsIn(id) });
@@ -64,7 +66,7 @@ const STARS = [1, 2, 3, 4, 5];
 const TRAILING = "ml-auto min-w-0 truncate text-xs text-muted-foreground pointer-coarse:text-[12.5px]";
 
 /** What can be done with a song, or with all of an album's, an artist's or a playlist's. */
-function SongMenuItems({ kind = "song", title, songs, href, here, play }: Thing) {
+function SongMenuItems({ kind = "song", title, songs, href, here, play, playing }: Thing) {
   const { enqueue, playSongs } = useReverbSession();
   const addToPlaylist = useNavStore((s) => s.addToPlaylist);
   // As the menu was opened: the track that is on can change under it
@@ -111,8 +113,8 @@ function SongMenuItems({ kind = "song", title, songs, href, here, play }: Thing)
   return (
     <>
       <DropdownMenuItem onClick={play ?? (() => start())}>
-        <Play />
-        Play
+        {playing ? <Pause /> : <Play />}
+        {playing ? "Pause" : "Play"}
       </DropdownMenuItem>
       {!early && (
         <DropdownMenuItem onClick={() => start({ shuffle: true })}>

@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { motion } from "motion/react";
 import { BufferBar } from "./buffer-bar";
 import { WaveformBars } from "./waveform-bars";
 import { keepTouches } from "@/lib/keep-touches";
@@ -14,7 +13,6 @@ interface SeekBarProps {
   duration: number;
   buffered: number;
   loading: boolean;
-  nextReady?: boolean;
   peaks?: Uint8Array | "pending";
   /** Times at the ends of the bar rather than under it. */
   inline?: boolean;
@@ -34,7 +32,7 @@ export function SeekLine({ peaks, pitch, progress, buffered, loading }: Pick<See
 }
 
 /** A waveform or line with an invisible slider over it. A drag moves the audio when let go. */
-export function SeekBar({ progress, duration, buffered, loading, nextReady, peaks, inline, edge, className, onSeek }: SeekBarProps) {
+export function SeekBar({ progress, duration, buffered, loading, peaks, inline, edge, className, onSeek }: SeekBarProps) {
   /** Where a drag has got to, or null when none is under way. */
   const [dragged, setDragged] = useState<number | null>(null);
   /** Where a mouse is over the edge, 0–1. */
@@ -99,13 +97,6 @@ export function SeekBar({ progress, duration, buffered, loading, nextReady, peak
           >
             {formatTime(pointed * duration)}
           </span>
-        )}
-        {nextReady !== undefined && (
-          <motion.span
-            className="absolute left-full top-1/2 -translate-y-1/2 ml-1.5 size-1 rounded-full bg-foreground"
-            animate={{ opacity: nextReady ? 0.6 : 0.12 }}
-            title={nextReady ? "Next track ready" : "Next track loading"}
-          />
         )}
       </div>
       {inline ? (

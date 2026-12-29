@@ -20,7 +20,7 @@ import { isPageShortcut, isSearchKey, isTaken } from "@/lib/shortcut";
 import { cn, formatTime } from "@/lib/utils";
 import { useNavStore } from "@/stores/nav-store";
 import type { SongID3 } from "@/types/api";
-import { PlayButton, QueueList, QueueModes, RowWord, SkipButton, SongCover, SongSeek } from "./parts";
+import { PlayButton, QueueList, QueueModes, RowWord, SkipButton, SongCover, SongSeek, useSongOn } from "./parts";
 import { PlaceButton } from "./place-button";
 import { usePlaces } from "./places";
 import { Rise, RiseAction } from "./rise";
@@ -85,7 +85,7 @@ export function DesktopBar() {
           </AnimatePresence>
         </div>
         {/* What is in it sits a little high, for the marks on the edge under it */}
-        <div className="grid h-[54px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-7 px-6 pb-[5px] max-xl:gap-x-5">
+        <div className="grid h-[54px] grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-7 px-6 pb-[5px] max-xl:gap-x-5 max-[1100px]:grid-cols-[auto_auto_minmax(0,1fr)]">
           <Places searching={panel === "search"} onSearch={() => toggle("search")} />
           <div className="flex min-w-[132px] justify-center">
             <AnimatePresence>
@@ -113,7 +113,7 @@ export function DesktopBar() {
             label="Lyrics"
             detail={song.title}
             actions={<RiseAction onClick={close} aria-label="Close">Esc</RiseAction>}
-            className="right-6 h-[min(26rem,calc(100dvh-9rem))] w-[400px]"
+            className="right-6 h-[min(26rem,calc(100dvh-9rem))] w-[400px] has-data-no-lyrics:h-auto"
           >
             <SyncedLyrics key={song.id} songId={song.id} position={engine.position} onSeek={engine.seek} view="scroll" />
           </Rise>
@@ -131,13 +131,13 @@ function Places({ searching, onSearch }: { searching: boolean; onSearch: () => v
   const keys = mac ? "⌘ K" : "Ctrl K";
   const search = { onClick: onSearch, "aria-expanded": searching, "aria-keyshortcuts": mac ? "Meta+K" : "Control+K" };
   const place = ({ href, label, here }: (typeof main)[number], className?: string) => (
-    <PlaceButton key={href} href={href} aria-current={here ? "page" : undefined} className={cn("group -mb-[5px] h-[54px] shrink-0 px-[11px]", className)}>
+    <PlaceButton key={href} href={href} aria-current={here ? "page" : undefined} className={cn("group relative -mb-[5px] h-[54px] shrink-0 cursor-pointer px-[11px] outline-none before:absolute before:inset-x-0.5 before:inset-y-[11px] before:rounded-md focus-visible:before:outline-2 focus-visible:before:outline-ring", className)}>
       <RowWord on={here} className="pb-[5px]">{label}</RowWord>
     </PlaceButton>
   );
   return (
     <nav className="flex min-w-0 items-center">
-      <PlaceButton href="/" aria-label="rig" className="mr-2.5 flex shrink-0 items-center gap-2 text-[17px] font-bold tracking-tight pointer-coarse:h-11">
+      <PlaceButton href="/" aria-label="rig" className="mr-2.5 flex shrink-0 cursor-pointer items-center gap-2 text-[17px] font-bold tracking-tight pointer-coarse:h-11">
         <Mark className="size-6" />
         <span className="max-[1360px]:hidden">rig</span>
       </PlaceButton>
@@ -163,7 +163,7 @@ function Song({ song, panel, onToggle }: { song: SongID3; panel?: Panel | null; 
   const { open } = useFullPlayer();
   const [starred, toggleStar] = useFavorite(song);
   const links = songLinks(song);
-  const menu = { songs: async () => [song], title: song.title, play: engine.resume };
+  const menu = useSongOn(song);
   const loading = engine.isBuffering || engine.isStalled;
   return (
     <>

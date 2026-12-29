@@ -163,10 +163,9 @@ describe("on a phone", () => {
     vi.useFakeTimers();
     engine.song = queue[1].song;
     await render();
-    const name = () => [...pill()!.querySelectorAll("span")].find((el) => el.textContent === "TwoAC/DC")!.className.split(" ").includes("hidden");
-    expect(name()).toBe(false);
+    expect(pill()!.textContent).toContain("TwoAC/DC");
     await act(async () => { vi.advanceTimersByTime(3000); });
-    expect(name()).toBe(true);
+    expect(pill()!.textContent).not.toContain("TwoAC/DC");
   });
 
   it("brings the menu back for the keyboard", () => {
@@ -303,6 +302,17 @@ it("pauses and plays with Space, unless it is typed", async () => {
   await line.press(" ");
   expect(engine.pause).toHaveBeenCalledOnce();
   engine.wantsPlay = false;
+  line.leave();
+});
+
+it("gives the keyboard to what rises, and back to the button that raised it", async () => {
+  const line = await desktop();
+  const button = line.container.querySelector<HTMLElement>('[aria-label="Queue"]')!;
+  button.focus();
+  await act(async () => button.click());
+  expect(document.activeElement).toBe(line.container.querySelector("section"));
+  await line.press("Escape", {}, document.activeElement!);
+  expect(document.activeElement).toBe(button);
   line.leave();
 });
 

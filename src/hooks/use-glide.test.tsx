@@ -13,17 +13,17 @@ vi.mock("motion/react", () => ({
   },
 }));
 
-const Line = ({ once }: { once?: boolean }) => <div ref={useGlide<HTMLDivElement>({ once })} />;
+const Line = (options: { once?: boolean; tail?: number }) => <div ref={useGlide<HTMLDivElement>(options)} />;
 let root: Root;
 let see: (isIntersecting: boolean) => void;
 let resize: () => void;
 const box = () => document.querySelector<HTMLElement>("div > div")!;
 
-async function render({ width = 500, reduced = false, once = false } = {}) {
+async function render({ width = 500, reduced = false, ...options }: { width?: number; reduced?: boolean; once?: boolean; tail?: number } = {}) {
   vi.stubGlobal("matchMedia", () => ({ matches: reduced }));
   vi.spyOn(Element.prototype, "scrollWidth", "get").mockReturnValue(width);
   vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(300);
-  await act(async () => root.render(<Line once={once} />));
+  await act(async () => root.render(<Line {...options} />));
   vi.advanceTimersByTime(3000);
 }
 
@@ -109,7 +109,7 @@ it("rests while off screen", async () => {
   expect(glides).toHaveLength(2);
 });
 
-it.each([["everything fits", { width: 300 }], ["less motion is asked for", { reduced: true }]])("stays still when %s", async (_, options) => {
+it.each([["everything fits", { width: 300 }], ["only the empty end does not fit", { width: 328, tail: 28 }], ["less motion is asked for", { reduced: true }]])("stays still when %s", async (_, options) => {
   await render(options);
   expect(glides).toHaveLength(0);
 });

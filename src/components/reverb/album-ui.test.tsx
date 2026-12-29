@@ -20,7 +20,7 @@ vi.mock("@/stores/settings-store", async () => {
 });
 
 const session = vi.hoisted(() => ({
-  state: { queue: [] as object[], albumTrackIndex: 0, unshuffled: null, repeat: "off", annotations: {} },
+  state: { pool: [] as object[], queue: [] as object[], albumTrackIndex: 0, unshuffled: null, repeat: "off", annotations: {} },
   dispatch: vi.fn(), unqueue: vi.fn(), move: vi.fn(), end: vi.fn(),
 }));
 vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => session }));
@@ -116,6 +116,21 @@ describe("AlbumUI", () => {
     expect(lyrics()).toBe("lines");
     act(() => mode("Lyrics").click());
     expect(lyrics()).toBe("scroll");
+  });
+
+  it("has a menu that pauses what is on, and leads back to clips once there were any", async () => {
+    render();
+    const menu = async () => {
+      await act(async () => button("More for One").click());
+      return [...document.querySelectorAll("[role^=menuitem]")].map((item) => item.textContent);
+    };
+    const first = await menu();
+    expect(first[0]).toBe("Pause");
+    expect(first).not.toContain("Back to clips");
+    session.state.pool = [{}];
+    render();
+    expect([...document.querySelectorAll("[role^=menuitem]")].map((item) => item.textContent)).toContain("Back to clips");
+    session.state.pool = [];
   });
 
   it("answers the keyboard", () => {

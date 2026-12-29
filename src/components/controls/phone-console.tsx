@@ -71,7 +71,7 @@ export function PhoneConsole() {
               className={cn("-mb-px flex h-11 transition-opacity group-has-data-scrub/console:opacity-30", !song && "h-11.5")}
             >
               {main.map(({ href, label, here }) => (
-                <Link key={href} href={href} onClick={closeIndex} aria-current={here ? "page" : undefined} className={cn("flex flex-1 justify-center", KEY)}>
+                <Link key={href} href={href} onClick={closeIndex} aria-current={here ? "page" : undefined} className={cn("flex flex-1 justify-center max-[360px]:flex-auto", KEY)}>
                   <RowWord on={here}>{label}</RowWord>
                 </Link>
               ))}

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRef, useEffect, useCallback, useState } from "react";
 import { animate, type MotionValue } from "motion/react";
-import { AudioLines, Captions, ChevronDown, ChevronsLeft, ChevronsRight, Heart, Undo2, X } from "lucide-react";
+import { AudioLines, ChevronDown, ChevronsLeft, ChevronsRight, Heart, Undo2, X } from "lucide-react";
 import { useSwipeable, type SwipeEventData } from "react-swipeable";
 import type { QueueItem } from "@/app/reverb/reducer";
-import { QueueList, RowWord, SongCover } from "@/components/controls/parts";
+import { QueueList, RowWord, SongCover, useSongOn } from "@/components/controls/parts";
 import { SongContextMenu, SongMenu } from "@/components/library/song-menu";
 import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { usePlayback } from "@/contexts/playback-context";
@@ -23,7 +23,7 @@ import { LYRICS_VIEWS, useSettingsStore } from "@/stores/settings-store";
 import { Immersive } from "./immersive";
 import { RepeatButton, ShuffleButton } from "./queue-modes";
 import { SeekBar } from "./seek-bar";
-import { ReverbStage, useNextView, ViewToggle } from "./stage";
+import { ReverbStage, useNextView } from "./stage";
 import { StarRating } from "./star-rating";
 import { SyncedLyrics, useLyricsView } from "./synced-lyrics";
 import { Transport } from "./transport";
@@ -49,13 +49,12 @@ const PULL_PX = 120;
 const FLICK = 0.3;
 const SPRING_BACK = { type: "spring", stiffness: 500, damping: 40 } as const;
 const FLASH_MS = 400;
-const CONFIRM_MS = 3000;
 const CORNER = "flex size-11 shrink-0 items-center justify-center";
 
 export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pulled, onClose, onAbandon }: AlbumUIProps) {
   const engine = usePlayback();
   const { wantsPlay, nextTrack, previousTrack, pause, resume, normalizationEnabled, setNormalizationEnabled } = engine;
-  const { end } = useReverbSession();
+  const { state, end } = useReverbSession();
   const compact = useMediaQuery(COMPACT_QUERY);
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const lyricsView = useLyricsView();
@@ -65,12 +64,9 @@ export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pull
   /** Instead of the visual on a phone, with it on a desktop. */
   const [panel, setPanel] = useState<Panel | null>(side ? "lyrics" : null);
   const [skipFlash, setSkipFlash] = useState<"prev" | "next" | null>(null);
-  const [abandonConfirm, setAbandonConfirm] = useState(false);
   const flashTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const abandonTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => {
     clearTimeout(flashTimer.current);
-    clearTimeout(abandonTimer.current);
   }, []);
 
   const skip = useCallback((dir: "prev" | "next") => {
@@ -147,13 +143,7 @@ export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pull
   const [starred, toggleStar] = useFavorite(song);
   const [rating, rate] = useRating(song);
   const line = useWaveform(song, engine.buffered);
-
-  const abandon = () => {
-    clearTimeout(abandonTimer.current);
-    if (abandonConfirm) return onAbandon();
-    setAbandonConfirm(true);
-    abandonTimer.current = setTimeout(() => setAbandonConfirm(false), CONFIRM_MS);
-  };
+  const menu = useSongOn(song);
 
   const stage = (
     <ReverbStage analyserNode={engine.analyserNode} isPlaying={wantsPlay} generation={item.key} quick coverArt={song.coverArt} />
@@ -165,7 +155,6 @@ export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pull
       duration={song.duration}
       buffered={line.buffered}
       loading={engine.isBuffering || engine.isStalled}
-      nextReady={compact ? undefined : engine.nextReady}
       peaks={line.peaks}
       onSeek={engine.seek}
     />
@@ -191,18 +180,17 @@ export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pull
     );
   }
 
-  const menu = { songs: async () => [song], title: song.title, play: resume };
   const shownPanel = panel && (
-    <div data-panel key={panel} className={cn("flex min-h-0 w-full flex-col animate-in fade-in duration-300", compact ? "flex-1" : side ? "h-[60dvh] w-1/2 min-w-0" : "max-w-lg flex-[3]")}>
+    <div data-panel key={panel} className={cn("flex min-h-0 w-full flex-col animate-in fade-in duration-300", side ? "h-[60dvh] w-1/2 min-w-0" : "mx-auto flex-1 min-[861px]:max-w-lg")}>
       {panel === "queue" ? <QueueList /> : <SyncedLyrics key={song.id} songId={song.id} position={engine.position} onSeek={engine.seek} asked />}
     </div>
   );
   const controls = (
-    <div className="flex w-full max-w-sm shrink-0 flex-col items-center gap-(--gap) max-[861px]:max-w-none">
+    <div className="mx-auto flex w-full max-w-sm shrink-0 flex-col items-center gap-(--gap) max-[861px]:max-w-none">
       <div className="flex w-full items-center gap-3.5">
         <SongContextMenu {...menu}>
           <div className="flex min-w-0 flex-1 items-center gap-3.5">
-            {compact && <div className="relative size-13 shrink-0 overflow-hidden rounded-lg border bg-muted"><SongCover song={song} /></div>}
+            <div className="relative size-13 shrink-0 overflow-hidden rounded-lg border bg-muted"><SongCover song={song} /></div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[26px]/[30px] font-semibold tracking-[-0.02em]"><Link href={links.album} className="hover:underline">{song.title}</Link></p>
               <p className="mt-0.5 truncate text-[15px]/5 text-muted-foreground">
@@ -219,35 +207,17 @@ export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pull
       </div>
       {seek}
       {transport}
-      <div className={cn("flex items-center gap-4", compact && "mt-1")}>
-        {!compact && (
-          <button onClick={cycleLyrics} className={CORNER} title={`Lyrics: ${lyricsView}`} aria-label={`Lyrics: ${lyricsView}. Switch display`}>
-            <Captions className={cn("size-5", lyricsView === "off" ? "opacity-35" : "opacity-80")} />
-          </button>
-        )}
-        <StarRating rating={rating} onChange={rate} />
-        {!compact && (
-          <button
-            onClick={() => setNormalizationEnabled(!normalizationEnabled)}
-            className={CORNER}
-            title={normalizationEnabled ? "Volume normalization on" : "Volume normalization off"}
-            aria-label="Volume normalization"
-            aria-pressed={normalizationEnabled}
-          >
-            <AudioLines className={cn("size-5", normalizationEnabled ? "opacity-80" : "opacity-35")} />
-          </button>
-        )}
-      </div>
+      <StarRating rating={rating} onChange={rate} />
     </div>
   );
   const visual = (
     <SongContextMenu {...menu}>
-      <div className={cn("min-h-0 w-full", compact ? "flex-1" : panel && !side ? "flex-[2]" : "max-h-[50dvh] flex-1")}>{stage}</div>
+      <div className={cn("min-h-0 w-full flex-1", side && panel && "max-h-[50dvh]")}>{stage}</div>
     </SongContextMenu>
   );
 
   const mode = (label: React.ReactNode, onClick: () => void, on: boolean, name?: string) => (
-    <button onClick={onClick} aria-pressed={on} aria-label={name} className="flex h-full flex-1 justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+    <button onClick={onClick} aria-pressed={on} aria-label={name} className="flex h-full flex-1 justify-center rounded-lg max-[360px]:flex-auto focus-visible:outline-2 focus-visible:outline-ring">
       <RowWord on={on}>{label}</RowWord>
     </button>
   );
@@ -265,17 +235,9 @@ export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pull
       </div>
 
       <div className="flex h-11 shrink-0 items-center gap-2 pr-0.5 pl-3 font-mono text-[11px] tracking-[0.1em] text-muted-foreground uppercase tabular-nums">
-        {!compact && (
-          <>
-            <div className="relative -top-1 -left-1 size-11"><ViewToggle /></div>
-            <button onClick={abandon} className="min-h-11 px-2 uppercase transition-colors hover:text-foreground">
-              {abandonConfirm ? "tap again to confirm" : "back to clips"}
-            </button>
-          </>
-        )}
-        <p className={compact ? "flex-1" : "ml-auto"}>
+        <p className="flex-1">
           {String(currentTrackIndex + 1).padStart(2, "0")} / {String(queue.length).padStart(2, "0")}
-          {compact && panel === "lyrics" && ` · ${lyricsView}`}
+          {panel === "lyrics" && ` · ${lyricsView}`}
         </p>
         <SongMenu {...menu} className="text-foreground [&_svg]:size-5">
           <DropdownMenuSeparator />
@@ -283,10 +245,12 @@ export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pull
             <AudioLines />
             Normalize the volume
           </DropdownMenuCheckboxItem>
-          <DropdownMenuItem onClick={onAbandon}>
-            <Undo2 />
-            Back to clips
-          </DropdownMenuItem>
+          {state.pool.length > 0 && (
+            <DropdownMenuItem onClick={onAbandon}>
+              <Undo2 />
+              Back to clips
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={end}>
             <X />
             Stop and clear the queue
@@ -294,18 +258,20 @@ export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pull
         </SongMenu>
       </div>
 
-      {compact ? (
-        <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-center [@media(max-height:500px)]:gap-6">
-          <div className={cn("flex min-h-0 w-full flex-1 flex-col [@media(max-height:500px)]:self-stretch", !panel && "px-3 pt-1", panel !== "queue" && "pb-(--gap)")}>{shownPanel ?? visual}</div>
-          <div className="px-3 pb-[calc(1.72*var(--gap))] [--ext:1.5rem] [@media(max-height:500px)]:w-1/2 [@media(max-height:500px)]:pb-0 [@media(max-height:500px)]:[--ext:0px]">{controls}</div>
-        </div>
-      ) : (
-        <div className={cn("flex min-h-0 flex-1 items-center justify-center pb-4 [--ext:1.5rem]", side && panel ? "gap-10" : "flex-col gap-4")}>
-          <div className={side && panel ? "flex h-full w-1/2 min-w-0 flex-col items-center justify-center gap-4" : "contents"}>
+      {side && panel ? (
+        <div className="flex min-h-0 flex-1 items-center justify-center gap-10 pb-4 [--ext:1.5rem]">
+          <div className="flex h-full w-1/2 min-w-0 flex-col items-center justify-center gap-4">
             {visual}
             {controls}
           </div>
           {shownPanel}
+        </div>
+      ) : (
+        // Only what is over the title changes: that and the controls stay where they are
+        <div className="flex min-h-0 flex-1 flex-col [@media(max-height:500px)]:flex-row [@media(max-height:500px)]:items-center [@media(max-height:500px)]:gap-6">
+          <div className={cn("flex min-h-0 w-full flex-1 flex-col [@media(max-height:500px)]:self-stretch", !panel && "px-3 pt-1", panel !== "queue" && "pb-(--gap)")}>{shownPanel ?? visual}</div>
+          {/* The line of the waveform goes on to the edges of the window */}
+          <div className="px-3 pb-[calc(1.72*var(--gap))] [--ext:1.5rem] min-[861px]:[--ext:50vw] [@media(max-height:500px)]:w-1/2 [@media(max-height:500px)]:pb-0 [@media(max-height:500px)]:[--ext:0px]">{controls}</div>
         </div>
       )}
 
@@ -313,7 +279,7 @@ export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pull
         {mode(view, panel ? () => setPanel(null) : showNext, !panel, panel ? "Display" : `Display: ${view}. Switch`)}
         {mode("Lyrics", panel === "lyrics" ? cycleLyrics : showLyrics, panel === "lyrics", panel === "lyrics" ? `Lyrics: ${lyricsView}. Switch` : undefined)}
         {mode("Queue", () => setPanel("queue"), panel === "queue")}
-        <button onClick={() => onImmersive(true)} title="Immersive mode (F)" aria-label="Immersive mode" className="flex h-full flex-1 justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
+        <button onClick={() => onImmersive(true)} title="Immersive mode (F)" aria-label="Immersive mode" className="flex h-full flex-1 justify-center rounded-lg max-[360px]:flex-auto focus-visible:outline-2 focus-visible:outline-ring">
           <RowWord on={false}>Immerse</RowWord>
         </button>
         <button onClick={onClose} aria-label="Close the player" title="Close the player (Esc)" className="flex w-14 items-center justify-center border-l border-foreground/15 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">

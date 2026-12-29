@@ -6,13 +6,15 @@ import { useFullPlayer } from "@/hooks/use-full-player";
 import { useGlide } from "@/hooks/use-glide";
 import { formatTime } from "@/lib/utils";
 import type { SongID3 } from "@/types/api";
-import { PlayButton, SkipButton } from "./parts";
+import { PlayButton, SkipButton, useSongOn } from "./parts";
 import { ScrubView, useScrub } from "./scrub";
 import { SkipCover, useSkip } from "./skip-cover";
 import { SongTrace } from "./song-trace";
 import { useSongTouch } from "./use-song-touch";
 
 const COVER_PX = 40;
+/** The fade at the end of the names (`1.75rem`), clear of which they end. */
+const FADE_PX = 28;
 
 /** The song that is on, over the keys of the console. */
 export function PhoneDisplay({ song, lift }: { song: SongID3; lift: MotionValue<number> }) {
@@ -26,7 +28,7 @@ export function PhoneDisplay({ song, lift }: { song: SongID3; lift: MotionValue<
   const time = (seconds: number) => (engine.isBuffering ? "-:--" : formatTime(seconds));
   return (
     <div ref={display} data-thing className="relative flex h-14 items-center pr-1.5 animate-in fade-in duration-300">
-      <SongContextMenu songs={async () => [song]} title={song.title} play={engine.resume}>
+      <SongContextMenu {...useSongOn(song)}>
         {/* All of it opens the player: the album and the artist are a tap further there, or in the menu */}
         <button
           onClick={open}
@@ -55,7 +57,7 @@ export function PhoneDisplay({ song, lift }: { song: SongID3; lift: MotionValue<
 
 /** Longer than its line, it fades at the edge, and passes by once. */
 function Names({ song }: { song: SongID3 }) {
-  const glide = useGlide<HTMLSpanElement>({ once: true });
+  const glide = useGlide<HTMLSpanElement>({ once: true, tail: FADE_PX });
   return (
     <span ref={glide} className="block overflow-hidden animate-in fade-in duration-300 [mask-image:linear-gradient(to_right,black_calc(100%-1.75rem),transparent)]">
       <span className="flex w-max min-w-full items-baseline gap-2 pr-7 text-[13px] leading-5 whitespace-nowrap text-muted-foreground">

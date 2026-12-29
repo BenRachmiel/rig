@@ -183,8 +183,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
   const [isStalled, setIsStalled] = useState(false);
   /** Fraction (0–1) of the current track or clip downloaded from the start of the playhead's range. */
   const [buffered, setBuffered] = useState(0);
-  /** The next album track is loaded and will start without a wait. */
-  const [nextReady, setNextReady] = useState(false);
   const normalizationEnabled = useSettingsStore((s) => s.normalizationEnabled);
   const normalizationRef = useRef(normalizationEnabled);
   useEffect(() => { normalizationRef.current = normalizationEnabled; }, [normalizationEnabled]);
@@ -604,7 +602,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
       modeRef.current = "clip";
       prebufferRef.current = null;
-      setNextReady(false);
       ++prebufferGenRef.current;
       clipRef.current = clip;
       crossfadeFiredRef.current = false;
@@ -675,7 +672,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       if (prebufferGenRef.current !== gen) return;
 
       prebufferRef.current = { index: nextIdx, gainValue };
-      setNextReady(true);
     } catch {
       // Prebuffer failed — will load on demand when track is requested
     }
@@ -712,7 +708,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       clearPositionState();
       const prebuffered = prebufferRef.current;
       prebufferRef.current = null;
-      setNextReady(false);
       setBuffered(0);
 
       const setOnEnded = (el: HTMLAudioElement) => {
@@ -803,7 +798,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       getInactive()?.pause();
       // A track prebuffered for the previous album must not stand in for one of this album's
       prebufferRef.current = null;
-      setNextReady(false);
       ++prebufferGenRef.current;
 
       modeRef.current = "album";
@@ -828,7 +822,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
       return;
     }
     prebufferRef.current = null;
-    setNextReady(false);
     ++prebufferGenRef.current;
     // While the track itself still loads, what follows is fetched once it is in
     if (loadingRef.current !== loadGenRef.current) prebufferNext();
@@ -876,7 +869,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     stopProgressTracking();
     resetGains();
     prebufferRef.current = null;
-    setNextReady(false);
     setIsStalled(false);
     setBuffered(0);
     ++prebufferGenRef.current;
@@ -939,7 +931,6 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
     isNormalizing,
     isStalled,
     buffered,
-    nextReady,
     progress,
     position,
     albumTrackIndex,

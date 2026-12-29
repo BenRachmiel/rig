@@ -44,6 +44,12 @@ export function SongCover({ song }: { song: Pick<SongID3, "coverArt"> }) {
   );
 }
 
+/** What the menu of the song that is on is given. */
+export function useSongOn(song: SongID3) {
+  const { wantsPlay, pause, resume } = usePlayback();
+  return { songs: async () => [song], title: song.title, playing: wantsPlay, play: wantsPlay ? pause : resume };
+}
+
 /** The one filled control. `bare` where even that is too much, `large` in the full player. */
 export function PlayButton({ bare, large }: { bare?: boolean; large?: boolean }) {
   const engine = usePlayback();

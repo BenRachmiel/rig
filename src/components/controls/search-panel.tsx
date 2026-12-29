@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useId, useRef, useState } from "react";
+import { memo, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { Captions, Music, Search, Settings, User } from "lucide-react";
 import { useLibrarySearch } from "@/components/library/search-results";
@@ -57,7 +57,6 @@ interface SearchPanelProps {
 
 /** Everywhere there is to go, and everything in the library, from one field and the keyboard. */
 export const SearchPanel = memo(function SearchPanel({ onClose, onLyrics }: SearchPanelProps) {
-  const input = useRef<HTMLInputElement>(null);
   const list = useId();
   const mac = useMac();
   const [typed, setTyped] = useState("");
@@ -70,15 +69,6 @@ export const SearchPanel = memo(function SearchPanel({ onClose, onLyrics }: Sear
   const recent = useLoaded(loadRecent);
   const { results, found, searching, upToDate } = useLibrarySearch(query);
   const text = useTextHits(query, results?.songs ?? []);
-
-  // Whatever had the keyboard gets it back, unless something else was given it
-  useEffect(() => {
-    const before = document.activeElement;
-    input.current?.focus();
-    return () => {
-      if (document.activeElement === document.body && before instanceof HTMLElement) before.focus({ preventScroll: true });
-    };
-  }, []);
 
   const places: Entry[] = [
     ...[...main, ...rest].map(({ href, label, hint, icon: Icon, here }) => ({ id: href, name: label, about: hint, image: <Icon />, href, place: true, here })),
@@ -163,7 +153,6 @@ export const SearchPanel = memo(function SearchPanel({ onClose, onLyrics }: Sear
       <label className="flex h-[50px] shrink-0 items-center gap-3 border-b px-2.5 text-muted-foreground">
         <Search className="size-[18px] shrink-0 stroke-[1.75]" />
         <input
-          ref={input}
           value={typed}
           onChange={(e) => { setTyped(e.target.value); setPicked(null); }}
           onKeyDown={onKeyDown}

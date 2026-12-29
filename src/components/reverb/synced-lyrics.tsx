@@ -68,7 +68,7 @@ export function SyncedLyrics({ songId, position, onSeek, view: given, asked = !!
           <div className="size-1 rounded-full bg-foreground/20 animate-pulse" />
         </div>
       )}
-      {lyrics === null && asked && <p className="text-sm text-muted-foreground">No lyrics for this track</p>}
+      {lyrics === null && asked && <p data-no-lyrics className="text-sm text-muted-foreground">No lyrics for this track</p>}
       {shown && lyrics && (view === "scroll" || view === "side") ? (
         <ScrollLyrics
           lines={lyrics.line}
