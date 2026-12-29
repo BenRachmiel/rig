@@ -37,7 +37,7 @@ Downloading a track ahead to draw its waveform works in Chromium-based browsers 
 
 ![The library as a grid of album covers](docs/images/library.webp)
 
-An artist's page has their albums in a row that plays from the cover, your own history with them, what Wikipedia says, who they are connected to and which releases you don't have.
+An artist's page has their albums in a row that plays from the cover, your own history with them, what Wikipedia says, who sounds like them and who they are connected to (bright if you have them, faint if not), and which releases you don't have.
 
 ![An artist page: the albums in a row, a year of plays and the most played songs, and a biography whose album names play when tapped](docs/images/artist.webp)
 

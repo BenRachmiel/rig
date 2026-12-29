@@ -4,8 +4,8 @@ import { Suspense, use, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { About } from "@/components/library/about";
 import { LoadFailed } from "@/components/library/load-failed";
-import { Connections } from "@/components/library/connections";
-import { useConnections } from "@/hooks/use-connections";
+import { RelatedArtists } from "@/components/library/connections";
+import { useConnections, useSimilar } from "@/hooks/use-connections";
 import { AlbumPanel } from "@/components/library/album-panel";
 import { AlbumShelf } from "@/components/library/album-shelf";
 import { ALBUM_GRID } from "@/components/library/album-tile";
@@ -28,6 +28,7 @@ const SECTIONS = [
   ["#albums", "Albums", "inline-block"],
   ["#history", "Your history", "hidden group-has-[#history]/page:inline-block"],
   ["#about", "About", "hidden group-has-[#about_h2]/page:inline-block"],
+  ["#similar", "Similar", "hidden group-has-[#similar]/page:inline-block"],
   ["#connections", "Connections", "hidden group-has-[#connections]/page:inline-block"],
 ];
 /** The open album is in the query, so that Back closes it. */
@@ -72,6 +73,7 @@ function Artist({ name }: { name: string }) {
   const [renewed, setRenewed] = useState(0);
   const onRenewed = useCallback(() => setRenewed((n) => n + 1), []);
   const ties = useConnections(name, renewed);
+  const similar = useSimilar(name);
   const session = useReverbSession();
   const plays = new Map(
     counts && albums.map((a) => [a.name, playsOf(songs.filter((t) => t.album.id === a.indexed?.id).map((t) => t.song), counts)]),
@@ -154,7 +156,8 @@ function Artist({ name }: { name: string }) {
         {artist && <About key={artist.folder} artist={artist.folder} mentions={mentions} onRenewed={onRenewed} />}
       </div>
 
-      {ties && <Connections connections={ties.connections} />}
+      {similar && <RelatedArtists id="similar" title="Similar artists" source="ListenBrainz" artists={similar} />}
+      {ties && <RelatedArtists id="connections" title="Connections" source="MusicBrainz" artists={ties.connections} />}
     </div>
     </div>
   );
