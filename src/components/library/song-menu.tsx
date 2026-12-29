@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Disc3, Heart, ListEnd, ListPlus, ListStart, MicVocal, MoreHorizontal, Play, Star } from "lucide-react";
 import { toast } from "sonner";
@@ -10,7 +10,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useFavorite } from "@/hooks/use-favorite";
 import { useRating } from "@/hooks/use-rating";
-import type { Annotation } from "@/app/reverb/reducer";
 import { songLinks } from "@/lib/album-path";
 import { reportError } from "@/lib/report-error";
 import { reverbApi } from "@/lib/reverb-api";
@@ -21,11 +20,17 @@ import type { SongID3 } from "@/types/api";
 /** Fetches the songs only once a menu is opened on them. */
 export type LoadSongs = () => Promise<SongID3[]>;
 
-/** An album's songs, or the one at `index`, for a place that knows only names. */
-export const songsOf = (artist: string, album: string, index?: number): LoadSongs => async () => {
+/** The songs of an album, or the one with `songId`, by preamp's ids. */
+export const songsIn = (albumId: string, songId?: string): LoadSongs => async () => {
+  const { song } = await reverbApi.getAlbum(albumId);
+  return songId ? song.filter((s) => s.id === songId) : song;
+};
+
+/** The same for a place that knows only names, and the song by its file, whose path in preamp ends the same. */
+export const songsOf = (artist: string, album: string, path?: string): LoadSongs => async () => {
   const songs = (await reverbApi.findAlbum(artist, album))?.song;
-  const wanted = index === undefined ? songs : songs?.slice(index, index + 1);
-  if (!wanted?.length) throw new Error(`"${album}" is not indexed yet`);
+  const wanted = path === undefined ? songs : songs?.filter((s) => `/${s.path}`.endsWith(`/${path}`));
+  if (!wanted?.length) throw new Error(`"${path ?? album}" is not indexed yet`);
   return wanted;
 };
 
@@ -44,28 +49,30 @@ const STARS = [1, 2, 3, 4, 5];
 
 /** What can be done with a song, or with all of an album's. */
 export function SongMenuItems({ songs, album, onAlbumPage, play }: ItemsProps) {
-  const { state, dispatch, enqueue, playSongs } = useReverbSession();
+  const { enqueue, playSongs } = useReverbSession();
   const addToPlaylist = useNavStore((s) => s.addToPlaylist);
-  const [first, setFirst] = useState<SongID3 | null>(null);
-  const load = useEffectEvent(() => songs());
+  // As the menu was opened: the track that is on can change under it
+  const [load] = useState(() => songs);
+  const [found, setFound] = useState<SongID3[] | null>(null);
   useEffect(() => {
     let current = true;
     load().then(
-      ([song]) => { if (current) setFirst(song); },
+      (all) => { if (current) setFound(all); },
       // Whatever is chosen asks again, and says so if that fails too
       (e) => console.warn("no details for the menu", e),
     );
     return () => { current = false; };
-  }, []);
+  }, [load]);
 
-  const annotate = (songId: string, change: Annotation) => dispatch({ type: "ANNOTATE", songId, change });
-  const [starred, toggleStar] = useFavorite(first, state.annotations, annotate);
-  const [rating, rate] = useRating(first, state.annotations, annotate);
+  const get: LoadSongs = async () => found ?? load();
+  const first = found?.[0];
+  const [starred, toggleStar] = useFavorite(first);
+  const [rating, rate] = useRating(first);
   const links = first && songLinks(first);
 
   const add = (next: boolean) =>
-    songs().then((found) => {
-      const playing = enqueue(found, next);
+    get().then((all) => {
+      const playing = enqueue(all, next);
       toast.success(playing ? "Playing" : next ? "Playing next" : "Added to the queue", { id: "queue" });
     }, reportError("Could not add to the queue"));
 
@@ -73,11 +80,11 @@ export function SongMenuItems({ songs, album, onAlbumPage, play }: ItemsProps) {
     <>
       {!album && (
         <>
-          <DropdownMenuGroup className="flex justify-between" aria-label="Rating">
+          <DropdownMenuGroup className="flex justify-between" aria-label={rating ? `Rating, ${rating} of 5` : "Rating"}>
             {STARS.map((star) => (
               <DropdownMenuItem
                 key={star}
-                className="justify-center px-2.5 pointer-coarse:min-h-11"
+                className={cn(ITEM, "justify-center px-2.5")}
                 disabled={!first}
                 onClick={() => rate(star === rating ? 0 : star)}
                 aria-label={star === rating ? "Remove the rating" : `Rate ${star} ${star === 1 ? "star" : "stars"}`}
@@ -89,7 +96,7 @@ export function SongMenuItems({ songs, album, onAlbumPage, play }: ItemsProps) {
           <DropdownMenuSeparator />
         </>
       )}
-      <DropdownMenuItem className={ITEM} onClick={play ?? (() => songs().then((found) => playSongs(found), reportError("Could not play it")))}>
+      <DropdownMenuItem className={ITEM} onClick={play ?? (() => get().then((all) => playSongs(all), reportError("Could not play it")))}>
         <Play />
         Play
       </DropdownMenuItem>
@@ -102,7 +109,7 @@ export function SongMenuItems({ songs, album, onAlbumPage, play }: ItemsProps) {
         Add to queue
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      <DropdownMenuItem className={ITEM} onClick={() => addToPlaylist(songs)}>
+      <DropdownMenuItem className={ITEM} onClick={() => addToPlaylist(get)}>
         <ListPlus />
         Add to playlist…
       </DropdownMenuItem>
@@ -110,9 +117,8 @@ export function SongMenuItems({ songs, album, onAlbumPage, play }: ItemsProps) {
         <DropdownMenuItem
           className={ITEM}
           disabled={!first}
-          onClick={() => {
-            toggleStar();
-            toast.success(starred ? "Removed from favorites" : "Added to favorites", { id: "favorite" });
+          onClick={async () => {
+            if (await toggleStar()) toast.success(starred ? "Removed from favorites" : "Added to favorites", { id: "favorite" });
           }}
         >
           <Heart className={cn(starred && "fill-current")} />
@@ -143,17 +149,19 @@ interface MenuProps extends ItemsProps {
 /** The menu behind a button, for those who would not think of pressing longer. */
 export function SongMenu({ title, ...items }: MenuProps) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={<Button variant="ghost" size="icon" className="shrink-0 text-muted-foreground pointer-coarse:size-11" aria-label={`More for ${title}`} />}
-      >
-        <MoreHorizontal className="size-4" />
-      </DropdownMenuTrigger>
-      {/* React hands what happens in here to the row around it too, whose own menu a long press would open */}
-      <DropdownMenuContent align="end" className="w-60" aria-label={title} onTouchStart={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
-        <SongMenuItems {...items} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+    // React hands what happens in the menu to the row around it too, whose own menu a long press would open
+    <span className="contents" onTouchStart={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<Button variant="ghost" size="icon" className="shrink-0 text-muted-foreground pointer-coarse:size-11" aria-label={`More for ${title}`} />}
+        >
+          <MoreHorizontal className="size-4" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-60" aria-label={title}>
+          <SongMenuItems {...items} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
   );
 }
 

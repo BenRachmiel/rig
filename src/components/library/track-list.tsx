@@ -128,7 +128,7 @@ export function TrackList({
         const number = String(getVal(track, "track") ?? "");
         const albumArtist = albumArtistOf(track.tags) ?? artistName;
         const menu = {
-          songs: songsOf(albumArtist, album, idx),
+          songs: songsOf(albumArtist, album, track.entry.path),
           title,
           play: () => loadAlbum(albumArtist, album, idx, false),
           onAlbumPage: true,
@@ -136,30 +136,30 @@ export function TrackList({
         return (
           <SongContextMenu key={track.entry.path} {...menu}>
             <div className="flex items-center">
-            <button
-              onClick={() => loadAlbum(albumArtist, album, idx)}
-              aria-current={current}
-              className={`flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent ${current ? "bg-accent" : ""}`}
-            >
-              <span className="w-8 text-sm text-muted-foreground font-mono shrink-0">
-                <RowMark current={current} pending={sameAlbum(pending, { artist: albumArtist, name: album }) && pending?.startIndex === idx}>
-                  {number.padStart(2, "0")}
-                </RowMark>
-              </span>
-              <span className="flex-1 min-w-0 break-words text-sm">{title}</span>
-              {showArtist && (
-                <span className="text-xs text-muted-foreground truncate max-w-[20%] hidden md:block">
-                  {trackArtist}
+              <button
+                onClick={() => loadAlbum(albumArtist, album, idx)}
+                aria-current={current}
+                className={`flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent ${current ? "bg-accent" : ""}`}
+              >
+                <span className="w-8 text-sm text-muted-foreground font-mono shrink-0">
+                  <RowMark current={current} pending={sameAlbum(pending, { artist: albumArtist, name: album }) && pending?.startIndex === idx}>
+                    {number.padStart(2, "0")}
+                  </RowMark>
                 </span>
-              )}
-              {most > 0 && <PlayBar plays={plays?.get(placeOf(track.tags?.disc, track.tags?.track, title)) ?? 0} max={most} />}
-              {track.tags?.duration != null && (
-                <span className="font-mono text-xs text-muted-foreground tabular-nums shrink-0">
-                  {formatTime(track.tags.duration)}
-                </span>
-              )}
-            </button>
-            <SongMenu {...menu} />
+                <span className="flex-1 min-w-0 break-words text-sm">{title}</span>
+                {showArtist && (
+                  <span className="text-xs text-muted-foreground truncate max-w-[20%] hidden md:block">
+                    {trackArtist}
+                  </span>
+                )}
+                {most > 0 && <PlayBar plays={plays?.get(placeOf(track.tags?.disc, track.tags?.track, title)) ?? 0} max={most} />}
+                {track.tags?.duration != null && (
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums shrink-0">
+                    {formatTime(track.tags.duration)}
+                  </span>
+                )}
+              </button>
+              <SongMenu {...menu} />
             </div>
           </SongContextMenu>
         );

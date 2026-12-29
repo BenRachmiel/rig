@@ -12,15 +12,19 @@ function ContextMenu({
   trigger: React.ReactElement<{ className?: string }>
   children: React.ReactNode
 }) {
-  // Letting go of a long press can still count as a click on what is under the finger
-  const opened = React.useRef(false)
+  // Letting go of a long press can still count as a click on what is under the finger, even once the menu has closed
+  const pressed = React.useRef(false)
+  const pressAgain = () => { pressed.current = false }
   return (
-    <ContextMenuPrimitive.Root data-slot="context-menu" onOpenChange={(open) => { opened.current = open }}>
+    <ContextMenuPrimitive.Root data-slot="context-menu" onOpenChange={(open) => { if (open) pressed.current = true }}>
       <ContextMenuPrimitive.Trigger
         data-slot="context-menu-trigger"
         className="pointer-coarse:select-none"
+        onPointerDownCapture={pressAgain}
+        onKeyDownCapture={pressAgain}
         onClickCapture={(e) => {
-          if (!opened.current) return
+          if (!pressed.current) return
+          pressed.current = false
           e.preventDefault()
           e.stopPropagation()
         }}

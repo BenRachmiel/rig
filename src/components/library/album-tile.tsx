@@ -1,9 +1,10 @@
 "use client";
 
+import { memo } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { albumIdHref } from "@/lib/album-path";
-import { SongContextMenu } from "@/components/library/song-menu";
+import { SongContextMenu, songsIn } from "@/components/library/song-menu";
 import { FadeImage } from "@/components/ui/fade-image";
 import { reverbApi } from "@/lib/reverb-api";
 import type { AlbumSummary } from "@/types/api";
@@ -11,9 +12,10 @@ import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 
 export const ALBUM_GRID = "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-x-3 gap-y-5";
 
-export function AlbumTile({ album }: { album: AlbumSummary }) {
+/** Memoized: a page of them can hold thousands, each with its menu. */
+export const AlbumTile = memo(function AlbumTile({ album }: { album: AlbumSummary }) {
   return (
-    <SongContextMenu album songs={async () => (await reverbApi.getAlbum(album.id)).song} title={album.name}>
+    <SongContextMenu album songs={songsIn(album.id)} title={album.name}>
       <Link href={albumIdHref(album.id)} className="group flex flex-col gap-1.5 min-w-0">
         <motion.div
           whileHover={{ y: -3 }}
@@ -33,4 +35,4 @@ export function AlbumTile({ album }: { album: AlbumSummary }) {
       </Link>
     </SongContextMenu>
   );
-}
+});

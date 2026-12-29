@@ -4,10 +4,11 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { PlayerBar } from "./player-bar";
 
+const at = vi.hoisted(() => ({ path: "/library" }));
 const engine = { song: { id: "1", title: "One", artist: "AC/DC", album: "X", albumId: "a1", path: "/music/ACDC/X/01 - One.mp3", duration: 100 } as object | null, progress: 0, position: 0, buffered: 0, wantsPlay: false, pause: vi.fn() };
-vi.mock("next/navigation", () => ({ usePathname: () => "/library" }));
+vi.mock("next/navigation", () => ({ usePathname: () => at.path }));
 vi.mock("@/contexts/playback-context", () => ({ usePlayback: () => engine }));
-vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ state: { annotations: {} }, end: vi.fn() }) }));
+vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ state: { annotations: {}, queue: [], unshuffled: null, repeat: "off" }, end: vi.fn() }) }));
 vi.mock("@/hooks/use-favorite", () => ({ useFavorite: () => [false, vi.fn()] }));
 vi.mock("@/hooks/use-waveform", () => ({ useWaveform: () => ({ buffered: 0 }) }));
 
@@ -37,6 +38,23 @@ it("leads to the full player, the album and the artist", async () => {
   expect(href("One")).toBe("/library-album/a1");
   expect(href("AC/DC")).toBe("/library/ACDC");
   act(() => root.unmount());
+});
+
+it("puts the queue away on a phone when a link in it leads elsewhere", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  await act(async () => root.render(<PlayerBar />));
+  const queue = () => container.querySelector<HTMLButtonElement>('[aria-label="Queue"]')!;
+  await act(async () => queue().click());
+  expect(queue().getAttribute("aria-expanded")).toBe("true");
+  at.path = "/library/ACDC";
+  await act(async () => root.render(<PlayerBar />));
+  expect(queue().getAttribute("aria-expanded")).toBe("false");
+  act(() => root.unmount());
+  container.remove();
 });
 
 it("is still there to animate away when playback ends", async () => {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
-import { SongContextMenu } from "@/components/library/song-menu";
+import { SongContextMenu, songsIn } from "@/components/library/song-menu";
 import { Button } from "@/components/ui/button";
 import { ALBUM_GRID } from "@/components/library/album-tile";
 import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
@@ -12,7 +12,6 @@ import { FadeImage } from "@/components/ui/fade-image";
 import type { Release } from "@/lib/about/connections";
 import type { ShelfAlbum } from "@/lib/artist-albums";
 import { musicBrainzReleaseGroupUrl } from "@/lib/links";
-import { reverbApi } from "@/lib/reverb-api";
 import { cn } from "@/lib/utils";
 
 /** Share of the visible row that an arrow moves by. */
@@ -153,7 +152,7 @@ function AlbumShelfTile({ album, selected, plays, onOpen, className }: {
   );
   if (!indexed) return tile;
   return (
-    <SongContextMenu album songs={async () => (await reverbApi.getAlbum(indexed.id)).song} title={album.name}>
+    <SongContextMenu album songs={songsIn(indexed.id)} title={album.name}>
       {tile}
     </SongContextMenu>
   );

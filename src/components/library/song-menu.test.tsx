@@ -11,15 +11,17 @@ const session = vi.hoisted(() => ({
   playSongs: vi.fn(),
 }));
 const api = vi.hoisted(() => ({
-  star: vi.fn(async () => {}), unstar: vi.fn(async () => {}), setRating: vi.fn(async () => {}),
+  findAlbum: vi.fn(), star: vi.fn(async () => {}), unstar: vi.fn(async () => {}), setRating: vi.fn(async () => {}),
 }));
 vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => session }));
 vi.mock("@/lib/reverb-api", () => ({ reverbApi: api }));
 
-import { SongContextMenu } from "./song-menu";
+import { SongContextMenu, SongMenu, songsOf } from "./song-menu";
 
 const song = { id: "s1", title: "Refugee", albumId: "a1", artist: "TP", path: "TP/Torpedoes/01.mp3", userRating: 3 } as SongID3;
 const onRow = vi.fn();
+/** Base UI's 500 ms, and some to spare. */
+const LONG_PRESS_MS = 550;
 let root: Root;
 
 const row = () => document.querySelector<HTMLElement>("[data-row]")!;
@@ -33,6 +35,12 @@ const render = (more: Partial<React.ComponentProps<typeof SongContextMenu>> = {}
   ));
 const rightClick = () =>
   act(async () => { row().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+const hold = async (el: HTMLElement) => {
+  const start = Object.assign(new Event("touchstart", { bubbles: true, cancelable: true }), { touches: [{ clientX: 5, clientY: 5 }] });
+  await act(async () => { el.dispatchEvent(start); });
+  await act(() => new Promise((done) => setTimeout(done, LONG_PRESS_MS)));
+};
+const menus = () => document.querySelectorAll('[role="menu"]').length;
 const choose = (name: string) => act(async () => item(name)!.click());
 
 beforeEach(() => {
@@ -95,10 +103,60 @@ describe("a song's menu", () => {
     expect(api.unstar).toHaveBeenCalledWith("s1");
   });
 
+  it("opens at a long press, and lets the next press through once it has closed", async () => {
+    await render();
+    await hold(row());
+    expect(menus()).toBe(1);
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(menus()).toBe(0);
+    await act(async () => { row().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); row().click(); });
+    expect(onRow).toHaveBeenCalledOnce();
+  });
+
+  it("does not open a second one from the menu of a button in the row", async () => {
+    const songs = async () => [song];
+    await act(async () => root.render(
+      <SongContextMenu songs={songs} title="Refugee"><div data-row><SongMenu songs={songs} title="Refugee" /></div></SongContextMenu>,
+    ));
+    await act(async () => row().querySelector("button")!.click());
+    expect(menus()).toBe(1);
+    await hold(document.querySelector<HTMLElement>('[role="menu"]')!);
+    expect(menus()).toBe(1);
+  });
+
+  it("stays with the song it was opened on, asked for once", async () => {
+    const songs = vi.fn(async () => [song]);
+    await render({ songs });
+    await rightClick();
+    await render({ songs: async () => [{ ...song, id: "s2" }] });
+    await choose("Play next");
+    expect(session.enqueue).toHaveBeenCalledWith([song], true);
+    expect(songs).toHaveBeenCalledOnce();
+  });
+
+  it("asks again when the song could not be loaded", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const songs = vi.fn().mockRejectedValueOnce(new Error("down")).mockResolvedValue([song]);
+    await render({ songs });
+    await rightClick();
+    for (const name of ["Rate 5 stars", "Add to favorites", "View album"]) expect(item(name)!.getAttribute("aria-disabled")).toBe("true");
+    await choose("Play next");
+    expect(session.enqueue).toHaveBeenCalledWith([song], true);
+  });
+
   it("has no stars for an album, and no links on the album's page", async () => {
     await render({ album: true, onAlbumPage: true });
     await rightClick();
     expect(item("Play next")).toBeDefined();
     for (const name of ["Rate 5 stars", "Add to favorites", "View album"]) expect(item(name)).toBeUndefined();
+  });
+});
+
+describe("songsOf", () => {
+  it("finds a file's song by its path, wherever preamp has the library", async () => {
+    const other = { ...song, id: "s2", path: "/music/TP/Torpedoes/02.mp3" };
+    api.findAlbum.mockResolvedValue({ song: [{ ...song, path: "/music/TP/Torpedoes/01.mp3" }, other] });
+    expect(await songsOf("TP", "Torpedoes", "TP/Torpedoes/02.mp3")()).toEqual([other]);
+    await expect(songsOf("TP", "Torpedoes", "TP/Torpedoes/2.mp3")()).rejects.toThrow("not indexed yet");
   });
 });

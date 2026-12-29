@@ -24,7 +24,8 @@ describe("isPageShortcut", () => {
     expect(press("<button data-at></button>", { key: " " })).toBe(false);
   });
 
-  it("leaves keys typed in fields and dialogs alone", () => {
+  it("leaves keys typed in fields, dialogs and menus alone", () => {
+    expect(press('<div role="menu"><div role="menuitem" data-at></div></div>', { key: "ArrowRight" })).toBe(false);
     expect(press("<input data-at>", { key: " " })).toBe(false);
     expect(press('<div role="dialog"><button data-at></button></div>', { key: "ArrowLeft" })).toBe(false);
   });

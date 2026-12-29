@@ -15,12 +15,10 @@ const pageOf = (path: string) => {
   return libraryHref(artist ?? "", album);
 };
 
-/** The song in a file, which preamp knows by a path that ends the same. */
-const songAt = (path: string) => async () => {
-  const [artist, album = ""] = path.split("/").slice(0, -1);
-  const found = (await songsOf(artist ?? "", album)()).filter((s) => s.path?.endsWith(`/${path}`) || s.path === path);
-  if (!found.length) throw new Error(`"${path}" is not indexed yet`);
-  return found;
+/** The song of a match. preamp goes by the album's tag, and by the folder where there is none. */
+const songAt = ({ path, album }: Hit) => {
+  const [artist, folder] = path.split("/").slice(0, -1);
+  return songsOf(artist ?? "", album || (folder ?? ""), path);
 };
 
 const same = (title: string, artist: string) => `${title}|${artist}`.toLowerCase();
@@ -64,7 +62,7 @@ export function TextHits({ query, shown }: { query: string; shown: { title: stri
         <p className="py-2 text-xs text-muted-foreground" role="status">Still indexing, so some matches may be missing.</p>
       )}
       {hits.map((h) => (
-        <SongContextMenu key={h.path} songs={songAt(h.path)} title={h.title}>
+        <SongContextMenu key={h.path} songs={songAt(h)} title={h.title}>
           <Link href={pageOf(h.path)} className="flex min-w-0 flex-col border-b px-3 py-2 transition-colors hover:bg-accent">
             <span className="truncate text-sm">{h.title}</span>
             <span className="truncate text-xs text-muted-foreground">

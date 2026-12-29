@@ -4,7 +4,6 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { GripVertical, X } from "lucide-react";
 import type { QueueItem } from "@/app/reverb/reducer";
 import { SongContextMenu, SongMenu } from "@/components/library/song-menu";
-import { keepTouches } from "@/lib/keep-touches";
 import { cn, formatTime } from "@/lib/utils";
 
 interface SongListProps {
@@ -76,9 +75,10 @@ export const SongList = memo(function SongList({ name, items, current, onSelect,
     };
   }, [scroller, items.length]);
 
-  // On a new track or order only: an edit further down must not scroll the list away
+  // On a new track or order only: an edit further down must not scroll the list away. Nor from under an open
+  // menu, which goes when its row does
   useEffect(() => {
-    if (!queue || !box.current) return;
+    if (!queue || !box.current || box.current.querySelector("[data-popup-open]")) return;
     const at = items.findIndex((i) => i.key === currentKey);
     box.current.scrollTop = (at + 0.5) * ROW_PX - box.current.clientHeight / 2;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -169,7 +169,7 @@ export const SongList = memo(function SongList({ name, items, current, onSelect,
 
   return (
     <div
-      ref={(el) => { box.current = el; return keepTouches(el); }}
+      ref={box}
       className={cn("w-full", queue && "relative min-h-0 flex-1 overflow-y-auto overscroll-contain")}
     >
       <span className="sr-only" role="status">{moved}</span>
