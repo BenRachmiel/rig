@@ -1,4 +1,5 @@
 import type { SongID3, AlbumWithSongsID3 } from "@/types/api";
+import { shuffle } from "@/lib/shuffle";
 
 export interface Clip {
   song: SongID3;
@@ -123,15 +124,6 @@ const startQueue = ({ nextKey }: ReverbState, songs: SongID3[], index = 0) => ({
   start: {},
 });
 
-function shuffled<T>(items: T[]): T[] {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
-
 const insertAfter = (items: QueueItem[], key: number, added: QueueItem[]) => {
   const at = items.findIndex((i) => i.key === key) + 1;
   return [...items.slice(0, at), ...added, ...items.slice(at)];
@@ -236,7 +228,7 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
       };
       if (!action.shuffle) return started;
       // Shuffled from the start, so any song may come first
-      const queue = shuffled(started.queue);
+      const queue = shuffle(started.queue);
       return { ...started, queue, unshuffled: started.queue };
     }
 
@@ -283,7 +275,7 @@ export function reverbReducer(state: ReverbState, action: ReverbAction): ReverbS
         const queue = state.unshuffled;
         return { ...state, queue, unshuffled: null, albumTrackIndex: queue.findIndex((i) => i.key === current.key) };
       }
-      const queue = [current, ...shuffled(state.queue.filter((i) => i !== current))];
+      const queue = [current, ...shuffle(state.queue.filter((i) => i !== current))];
       return { ...state, queue, unshuffled: state.queue, albumTrackIndex: 0 };
     }
 

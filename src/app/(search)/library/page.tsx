@@ -1,20 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { Import } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { ArtistsList } from "@/components/library/artists-list";
 import { ALBUM_GRID, AlbumTile } from "@/components/library/album-tile";
-import { LibrarySearch } from "@/components/library/library-search";
 import { PlaylistGrid } from "@/components/playlists/playlist-grid";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useIsAdmin } from "@/hooks/use-me";
-import { useScan } from "@/hooks/use-scan";
 import { reverbApi } from "@/lib/reverb-api";
 import * as libraryApi from "@/lib/library-api";
-import { cn } from "@/lib/utils";
 import { EMPTY_LIST, useLibraryStore, type AlbumSort, type LibraryView } from "@/stores/library-store";
 import type { LibraryEntry } from "@/types/api";
 
@@ -28,74 +22,39 @@ const VIEWS: { value: LibraryView; label: string }[] = [
 export default function LibraryPage() {
   const view = useLibraryStore((s) => s.view);
   const setView = useLibraryStore((s) => s.setView);
-  const [artistFilter, setArtistFilter] = useState("");
-  const rootRef = useRef<HTMLDivElement>(null);
-  const admin = useIsAdmin();
-
-  const { scan } = useScan(() => {
-    const { view, refresh } = useLibraryStore.getState();
-    if (view !== "artists" && view !== "playlists") refresh(view);
-  });
-
-  // The app scrolls <main>, not the window, so the browser cannot restore this itself
-  useLayoutEffect(() => {
-    const main = rootRef.current?.closest("main");
-    if (!main) return;
-    main.scrollTop = useLibraryStore.getState().scrollTop;
-    const save = () => useLibraryStore.getState().setScrollTop(main.scrollTop);
-    main.addEventListener("scroll", save, { passive: true });
-    return () => main.removeEventListener("scroll", save);
-  }, []);
+  const artistFilter = useLibraryStore((s) => s.artistFilter);
+  const setArtistFilter = useLibraryStore((s) => s.setArtistFilter);
 
   return (
-    <div ref={rootRef} className="page flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <h1 className="text-xl font-semibold tracking-tight mr-auto">Library</h1>
-        {scan.scanning && (
-          <span className="font-mono text-xs text-muted-foreground tabular-nums">Scanning… {scan.count}</span>
-        )}
-        {admin && (
-          <Link
-            href="/ingest"
-            className={cn(buttonVariants({ variant: "ghost" }), "pointer-coarse:min-h-11 gap-1.5")}
-            title="Import rips"
-          >
-            <Import className="size-4" />
-            Import
-          </Link>
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-1" role="tablist">
+          {VIEWS.map(({ value, label }) => (
+            <Button
+              key={value}
+              role="tab"
+              aria-selected={view === value}
+              variant={view === value ? "secondary" : "ghost"}
+              size="sm"
+              className="pointer-coarse:min-h-11 px-3 sm:px-4"
+              onClick={() => setView(value)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        {view === "artists" && (
+          <Input
+            value={artistFilter}
+            onChange={(e) => setArtistFilter(e.target.value)}
+            placeholder="Filter artists..."
+            aria-label="Filter artists"
+            className="sm:w-56"
+          />
         )}
       </div>
-
-      <LibrarySearch>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex gap-1" role="tablist">
-            {VIEWS.map(({ value, label }) => (
-              <Button
-                key={value}
-                role="tab"
-                aria-selected={view === value}
-                variant={view === value ? "secondary" : "ghost"}
-                size="sm"
-                className="pointer-coarse:min-h-11 px-3 sm:px-4"
-                onClick={() => setView(value)}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-          {view === "artists" && (
-            <Input
-              value={artistFilter}
-              onChange={(e) => setArtistFilter(e.target.value)}
-              placeholder="Filter artists..."
-              aria-label="Filter artists"
-              className="sm:w-56"
-            />
-          )}
-        </div>
-        {view === "artists" ? <Artists filter={artistFilter} /> : view === "playlists" ? <PlaylistGrid /> : <Albums sort={view} />}
-      </LibrarySearch>
-    </div>
+      {view === "artists" ? <Artists filter={artistFilter} /> : view === "playlists" ? <PlaylistGrid /> : <Albums sort={view} />}
+    </>
   );
 }
 

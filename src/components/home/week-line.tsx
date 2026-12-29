@@ -1,30 +1,72 @@
 "use client";
 
+import { useCallback } from "react";
 import Link from "next/link";
-import { listeningApi } from "@/lib/listening-api";
-import { formatListenTime } from "@/lib/listening-format";
+import { useGlide } from "@/hooks/use-glide";
 import { useLoaded } from "@/hooks/use-loaded";
+import { albumIdHref } from "@/lib/album-path";
+import type { ListeningStats } from "@/lib/listening";
+import { listeningApi } from "@/lib/listening-api";
+import { formatBucket, formatListenTime } from "@/lib/listening-format";
+import { listeningHighlights } from "@/lib/listening-highlights";
+import { pickTryOut } from "@/lib/try-out";
 
 const loadWeek = () => listeningApi.get("7d");
 
-/** The last seven days in one line; nothing at all when nothing was played. */
+/** What there is to say about a week, the plainest first. */
+function factsOf(week: ListeningStats): string[] {
+  const { plays, seconds } = week.totals;
+  const { unit, active, busiest } = listeningHighlights(week);
+  const artist = week.topArtists[0]?.name;
+  const song = week.topSongs[0]?.title;
+  return [
+    formatListenTime(seconds),
+    `${plays.toLocaleString()} ${plays === 1 ? "play" : "plays"}`,
+    artist && `most played: ${artist}`,
+    song && `top song: ${song}`,
+    // Of one day there is nothing to compare
+    active.count > 1 && busiest && `busiest day: ${formatBucket(busiest.bucket, unit, true)}`,
+  ].filter((fact) => !!fact) as string[];
+}
+
+/** The last seven days in one line, and an album to try next; nothing at all when nothing was played. */
 export function WeekLine() {
-  const { data } = useLoaded(loadWeek);
-  if (!data?.totals.plays) return null;
-  const { plays, seconds } = data.totals;
-  const artist = data.topArtists[0]?.name;
+  const { data, error } = useLoaded(loadWeek);
+  if (error || data?.totals.plays === 0) return null;
   return (
-    <Link
-      href="/stats"
-      className="flex items-center gap-4 md:gap-7 border-y py-3 font-mono text-xs text-muted-foreground hover:text-foreground transition-colors"
-    >
-      <span className="shrink-0 uppercase text-foreground">This week</span>
-      <span className="shrink-0">{formatListenTime(seconds)}</span>
-      <span className="shrink-0">{plays.toLocaleString()} {plays === 1 ? "play" : "plays"}</span>
-      {artist && <span className="truncate">mostly {artist}</span>}
-      <span className="ml-auto shrink-0">
-        <span className="hidden md:inline">stats </span>→
-      </span>
-    </Link>
+    <div className="relative flex items-center rounded-lg border font-mono text-xs text-muted-foreground transition-colors hover:border-foreground/40">
+      <span className="absolute -top-2 left-3 bg-background px-1.5 uppercase tracking-wider text-foreground">Stats this week</span>
+      {/* Empty but as high until loaded, so that what is below stays where it is */}
+      {data ? <Line week={data} /> : <span className="py-3.5">&nbsp;</span>}
+    </div>
+  );
+}
+
+function Line({ week }: { week: ListeningStats }) {
+  const glide = useGlide<HTMLDivElement>();
+  const { data: album } = useLoaded(useCallback(() => pickTryOut(week.topArtists.map((a) => a.name)), [week]));
+  return (
+    <>
+      {/* Not a stop of its own for the Tab key, which a box that scrolls would be */}
+      <div
+        ref={glide}
+        tabIndex={-1}
+        className="min-w-0 flex-1 overflow-x-auto scrollbar-none [mask-image:linear-gradient(to_right,transparent,black_1rem,black_calc(100%-1rem),transparent)]"
+      >
+        <div className="relative w-max min-w-full whitespace-nowrap px-4.5 py-3.5">
+          {/* Reaches over the whole line, but for the album */}
+          <Link href="/stats" className="-outline-offset-1 after:absolute after:inset-0 hover:text-foreground">{factsOf(week).join(" · ")}</Link>
+          {album && (
+            <>
+              {" · "}
+              <Link href={albumIdHref(album.id)} className="relative z-10 -mx-2.5 -my-3.5 inline-block px-2.5 py-3.5 -outline-offset-8 text-foreground underline-offset-4 hover:underline">
+                Try out: {album.name} by {album.artist}
+              </Link>
+            </>
+          )}
+        </div>
+      </div>
+      <Link href="/stats" aria-hidden tabIndex={-1} className="py-3.5 pr-3 hover:text-foreground">→</Link>
+    </>
   );
 }

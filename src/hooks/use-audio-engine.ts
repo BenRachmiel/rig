@@ -335,8 +335,7 @@ export function useAudioEngine(callbacks: AudioEngineCallbacks) {
 
   const ensureAudioContext = useCallback(() => {
     if (audioCtxRef.current) return;
-    // Android's level meters only see the output of this mode, not of the lower-latency ones. Its large
-    // buffers make the visualiser coarse
+    // Large buffers, for playback that holds up on a locked phone. They leave the live analyser coarse
     const ctx = new AudioContext({ latencyHint: "playback" });
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 2048;

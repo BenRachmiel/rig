@@ -2,36 +2,25 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Search, X, Music, Disc3, User } from "lucide-react";
+import { Music, Disc3, User } from "lucide-react";
 import { albumIdHref } from "@/lib/album-path";
 import { SongContextMenu, SongMenu, songsIn } from "@/components/library/song-menu";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { TextHits } from "@/components/library/text-hits";
 import * as libraryApi from "@/lib/library-api";
-import { useLibraryStore } from "@/stores/library-store";
 import { reportError } from "@/lib/report-error";
 import type { SearchResult } from "@/lib/library-api";
 
-/** Shows `children` until something is typed. */
-export function LibrarySearch({ children }: { children: React.ReactNode }) {
-  const query = useLibraryStore((s) => s.query);
-  const setQuery = useLibraryStore((s) => s.setQuery);
+/** What the library has for a query, which is not empty. */
+export function SearchResults({ query }: { query: string }) {
   const [results, setResults] = useState<SearchResult | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [searching, setSearching] = useState(true);
 
   useEffect(() => {
-    if (!query.trim()) {
-      setResults(null);
-      setSearching(false);
-      return;
-    }
-
     let current = true;
     const timer = setTimeout(async () => {
       setSearching(true);
       try {
-        const found = await libraryApi.searchLibrary(query.trim());
+        const found = await libraryApi.searchLibrary(query);
         if (current) setResults(found);
       } catch (e) {
         if (!current) return;
@@ -56,43 +45,19 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="relative">
-        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search names, lyrics, genres, years..."
-          className="pl-8 pr-8"
-          aria-label="Search library"
-        />
-        {query && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="absolute right-1.5 top-1/2 -translate-y-1/2"
-            onClick={() => setQuery("")}
-            aria-label="Clear search"
-          >
-            <X className="h-3.5 w-3.5" />
-          </Button>
-        )}
-      </div>
-
-      {!query.trim() && children}
-
-      {query.trim() && searching && (
+      {searching && (
         <p className="text-xs text-muted-foreground text-center py-4">
           Searching...
         </p>
       )}
 
-      {query.trim() && !searching && results && !hasResults && (
+      {!searching && results && !hasResults && (
         <p className="text-xs text-muted-foreground text-center py-4">
           No matching names
         </p>
       )}
 
-      {query.trim() && hasResults && (
+      {hasResults && (
         <div className="flex flex-col gap-4">
           {results.artists.length > 0 && (
             <ResultSection icon={User} title="Artists">
@@ -166,7 +131,7 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {query.trim() && <TextHits query={query.trim()} shown={results?.songs ?? []} />}
+      <TextHits query={query} shown={results?.songs ?? []} />
     </div>
   );
 }
