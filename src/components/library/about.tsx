@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Answer as Kept } from "@/lib/about/cache";
@@ -30,8 +30,16 @@ function status({ due, at, failed }: Answer, now: number) {
 /** The article's text, with what it names made playable. */
 function Story({ text, mentions }: { text: string; mentions: Mention[] }) {
   return findMentions(text, mentions).map((piece, i) =>
-    typeof piece === "string" ? piece : (
-      <button key={i} onClick={piece.mention.play} className="underline decoration-primary/50 underline-offset-4 hover:decoration-primary" aria-label={`Play ${piece.text}`}>
+    typeof piece === "string" ? (
+      // Wikipedia puts one line break between paragraphs, which would leave no space between them
+      piece.split(/\n+/).map((part, j) => (
+        <Fragment key={`${i}.${j}`}>
+          {j > 0 && <span data-paragraph-gap className="block h-3" />}
+          {part}
+        </Fragment>
+      ))
+    ) : (
+      <button key={i} onClick={piece.mention.play} className="text-left underline decoration-primary/50 underline-offset-4 hover:decoration-primary" aria-label={`Play ${piece.text}`}>
         {piece.mention.pending ? <Loader2 className="mr-0.5 inline size-2.5 animate-spin" /> : <Play className="mr-0.5 inline size-2.5 fill-current" />}
         {piece.text}
       </button>
@@ -107,31 +115,32 @@ export function About({ artist, album, mentions = [], onRenewed }: {
 
   return (
     <section id="about" className="flex max-w-2xl scroll-mt-4 flex-col gap-3" aria-label="About">
-      {article && (
-        <>
-          <h2 className="text-lg font-semibold">About</h2>
-          <p className={cn("whitespace-pre-line font-serif text-base leading-relaxed", long && !open && "line-clamp-5")}>
+      {article && <h2 className="text-lg font-semibold">About</h2>}
+      {/* A card like the other things on the page; only links to elsewhere need none */}
+      <div className={cn("flex flex-col gap-4", article && "rounded-xl border bg-card/40 p-4 sm:p-5")}>
+        {article && (
+          <p className={cn("text-[15px] leading-7 text-foreground/80", long && !open && "line-clamp-6")}>
             <Story text={article.text} mentions={mentions} />
           </p>
-          {long && (
-            <Button variant="outline" size="sm" className="self-start rounded-full pointer-coarse:min-h-11" aria-expanded={open} onClick={() => setOpen(!open)}>
-              {open ? "Show less" : "Continue reading"}
-            </Button>
-          )}
-        </>
-      )}
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        {article && (
-          <span>
-            From {link(article.url, "Wikipedia")}, {link(LICENCE_URL, "CC BY-SA 4.0")}
-          </span>
         )}
-        {links.map((l) => <span key={l.url}>{link(l.url, l.label)}</span>)}
-        {answer && failed && <span role="status">Update failed.</span>}
-        {answer?.failed && !failed && <span role="status">{status(answer, answer.now)}</span>}
-        {!answer && <span role="status">Could not look up more about this.</span>}
-        {update(answer ? "Update" : "Retry")}
-      </p>
+        {long && (
+          <Button variant="outline" size="sm" className="self-start rounded-full pointer-coarse:min-h-11" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? "Show less" : "Continue reading"}
+          </Button>
+        )}
+        <p className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground", article && "border-t pt-3")}>
+          {article && (
+            <span>
+              From {link(article.url, "Wikipedia")}, {link(LICENCE_URL, "CC BY-SA 4.0")}
+            </span>
+          )}
+          {links.map((l) => <span key={l.url}>{link(l.url, l.label)}</span>)}
+          {answer && failed && <span role="status">Update failed.</span>}
+          {answer?.failed && !failed && <span role="status">{status(answer, answer.now)}</span>}
+          {!answer && <span role="status">Could not look up more about this.</span>}
+          {update(answer ? "Update" : "Retry")}
+        </p>
+      </div>
     </section>
   );
 }
