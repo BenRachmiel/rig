@@ -11,8 +11,6 @@ import { cn } from "@/lib/utils";
 
 type Answer = Omit<Kept, "found"> & { about: Known | null };
 
-/** Longer text starts folded. */
-const FOLD_CHARS = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LICENCE_URL = "https://creativecommons.org/licenses/by-sa/4.0/";
 
@@ -61,6 +59,8 @@ export function About({ artist, album, mentions = [], onRenewed }: {
   const [answer, setAnswer] = useState<(Answer & { now: number }) | null>(null);
   const [busy, setBusy] = useState(true);
   const [open, setOpen] = useState(false);
+  /** The folded text has more to it than shows. */
+  const [overflows, setOverflows] = useState(false);
   const [failed, setFailed] = useState(false);
   const mounted = useRef(true);
 
@@ -93,7 +93,17 @@ export function About({ artist, album, mentions = [], onRenewed }: {
   };
 
   const article = answer?.about?.article;
-  const long = !!article && article.text.length > FOLD_CHARS;
+  // Measured, as how much fits depends on the width
+  const measure = useCallback((el: HTMLParagraphElement | null) => {
+    if (!el) return;
+    const fit = () => {
+      // Unfolded, everything fits, which says nothing about folding it again
+      if (el.getAttribute("data-folded") === "true") setOverflows(el.scrollHeight > el.clientHeight);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
   const links = answer?.about?.links ?? [];
   const update = (label: string) => (
     <Button
@@ -119,11 +129,20 @@ export function About({ artist, album, mentions = [], onRenewed }: {
       {/* A card like the other things on the page; only links to elsewhere need none */}
       <div className={cn("flex flex-col gap-4", article && "rounded-xl border bg-card/40 p-4 sm:p-5")}>
         {article && (
-          <p className={cn("text-[15px] leading-7 text-foreground/80", long && !open && "line-clamp-6")}>
+          <p
+            ref={measure}
+            data-folded={!open}
+            className={cn("text-[15px] leading-7 text-foreground/80", !open && "line-clamp-6")}
+            // A name below the fold, reached by keyboard, must not be focused out of sight
+            onFocus={(e) => {
+              // The browser has scrolled to it by now
+              if (e.currentTarget.scrollTop > 0) setOpen(true);
+            }}
+          >
             <Story text={article.text} mentions={mentions} />
           </p>
         )}
-        {long && (
+        {(open || overflows) && (
           <Button variant="outline" size="sm" className="self-start rounded-full pointer-coarse:min-h-11" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? "Show less" : "Continue reading"}
           </Button>
