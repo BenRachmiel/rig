@@ -21,7 +21,7 @@ Rig is the web interface for [Preamp](https://github.com/BenRachmiel/preamp), a 
 
 ### Reverb: listen without knowing
 
-Blind music discovery. Anonymous 30-second clips from your own library: skip, go back, or commit and play the whole album. A Joy Division-style oscilloscope moves with the sound, or choose the cover art, or both. Synced lyrics come in several layouts, and an album's seek bar is the track's waveform.
+Blind music discovery. Anonymous 30-second clips from your own library: skip, go back, or commit and play the whole album. A Joy Division-style oscilloscope moves with the sound, or choose the cover art, or both. Synced lyrics come in several layouts, and an album's seek bar is the track's waveform. Immersive mode gives the whole screen to the lyrics and the visual, and to nothing else until you tap or move.
 
 Downloading a track ahead to draw its waveform works in Chromium-based browsers only.
 

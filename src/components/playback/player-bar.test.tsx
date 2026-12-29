@@ -2,11 +2,12 @@
 import { it, expect, vi, afterEach } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { useNavStore } from "@/stores/nav-store";
 import { PlayerBar } from "./player-bar";
 
 const at = vi.hoisted(() => ({ path: "/library" }));
 const engine = { song: { id: "1", title: "One", artist: "AC/DC", album: "X", albumId: "a1", path: "/music/ACDC/X/01 - One.mp3", duration: 100 } as object | null, progress: 0, position: 0, buffered: 0, wantsPlay: false, pause: vi.fn() };
-vi.mock("next/navigation", () => ({ usePathname: () => at.path }));
+vi.mock("next/navigation", () => ({ usePathname: () => at.path, useRouter: () => ({ push: () => {} }) }));
 vi.mock("@/contexts/playback-context", () => ({ usePlayback: () => engine }));
 vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ state: { annotations: {}, queue: [], unshuffled: null, repeat: "off" }, end: vi.fn() }) }));
 vi.mock("@/hooks/use-favorite", () => ({ useFavorite: () => [false, vi.fn()] }));
@@ -37,6 +38,40 @@ it("leads to the full player, the album and the artist", async () => {
   expect(container.querySelector('[aria-label="Open full player"]')?.getAttribute("href")).toBe("/reverb");
   expect(href("One")).toBe("/library-album/a1");
   expect(href("AC/DC")).toBe("/library/ACDC");
+  act(() => root.unmount());
+});
+
+it("opens the player from the whole of the song on a phone, and steps down when the menu goes", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  await act(async () => root.render(<PlayerBar />));
+  const links = container.querySelectorAll("a");
+  expect([...links].map((a) => a.getAttribute("href"))).toEqual(["/reverb"]);
+  expect(links[0].textContent).toContain("OneAC/DC");
+  const down = () => container.firstElementChild!.className.includes("translate-y-14");
+  expect(down()).toBe(false);
+  act(() => useNavStore.getState().hideMenu(true));
+  expect(down()).toBe(true);
+  act(() => useNavStore.getState().hideMenu(false));
+  act(() => root.unmount());
+});
+
+it("makes way for the full player at once, and forgets when back that it was open", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  await act(async () => root.render(<PlayerBar />));
+  useNavStore.getState().playerOpen(true);
+  at.path = "/reverb";
+  await act(async () => root.render(<PlayerBar />));
+  expect(container.childElementCount).toBe(0);
+  expect(useNavStore.getState().playerOpened).toBe(true);
+  at.path = "/library";
+  await act(async () => root.render(<PlayerBar />));
+  expect(useNavStore.getState().playerOpened).toBe(false);
   act(() => root.unmount());
 });
 
