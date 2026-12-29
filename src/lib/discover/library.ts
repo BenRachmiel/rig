@@ -39,9 +39,10 @@ export const artistFolders = async (root: string): Promise<string[]> =>
  * One entry per artist folder under `root`, with a sample track title. Folders are read one at a
  * time: the library sits on network storage and a burst of directory reads is not worth the speed.
  */
-export async function sampleLibrary(root: string): Promise<ArtistSample[]> {
+export async function sampleLibrary(root: string, signal?: AbortSignal): Promise<ArtistSample[]> {
   const samples: ArtistSample[] = [];
   for (const artist of await artistFolders(root)) {
+    signal?.throwIfAborted();
     samples.push({ artist, title: await firstTitle(path.join(root, artist)) });
   }
   return samples;

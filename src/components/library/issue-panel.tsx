@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { RefreshCw } from "lucide-react";
 import { IssueTable } from "@/components/library/issue-table";
 import { IssueWizard } from "@/components/library/issue-wizard";
@@ -49,9 +49,11 @@ interface IssuePanelProps {
   stats: Stats;
   artists: LibraryEntry[];
   onStatsRefresh: () => void;
+  /** Goes up after a scan, when the list on show may have changed. */
+  scans: number;
 }
 
-export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) {
+export function IssuePanel({ stats, artists, onStatsRefresh, scans }: IssuePanelProps) {
   const [activeIssue, setActiveIssue] = useState<IssueKey | null>(null);
   const [issueData, setIssueData] = useState<IssuesResponse | null>(null);
   const [issueOffset, setIssueOffset] = useState(0);
@@ -80,6 +82,10 @@ export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) 
       if (current()) setLoadingIssue(false);
     }
   }, [claimFetch]);
+
+  useEffect(() => {
+    if (scans && shownIssue.current) fetchIssues(shownIssue.current, 0);
+  }, [scans, fetchIssues]);
 
   const handleIssueClick = (key: IssueKey) => {
     if (activeIssue === key) {

@@ -29,23 +29,27 @@ export default function AdminLibraryPage() {
     );
   }, [refreshStats]);
 
-  const { scan, start } = useScan(refreshStats);
+  const [scans, setScans] = useState(0);
+  const { scan, start } = useScan(() => {
+    refreshStats();
+    setScans(scans + 1);
+  });
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="font-mono text-xs uppercase text-muted-foreground">
+          {scan.scanning
+            ? `Scanning… ${scan.count}`
+            : stats && `${stats.artists} artists · ${stats.albums} albums · ${stats.songs} songs`}
+        </p>
+        <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={start} disabled={scan.scanning}>
+          <RefreshCw className={cn("mr-1.5 size-3.5", scan.scanning && "animate-spin")} />
+          Rescan
+        </Button>
+      </div>
       {stats ? (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="font-mono text-xs uppercase text-muted-foreground">
-              {scan.scanning ? `Scanning… ${scan.count}` : `${stats.artists} artists · ${stats.albums} albums · ${stats.songs} songs`}
-            </p>
-            <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={start} disabled={scan.scanning}>
-              <RefreshCw className={cn("mr-1.5 size-3.5", scan.scanning && "animate-spin")} />
-              Rescan
-            </Button>
-          </div>
-          <IssuePanel stats={stats} artists={artists} onStatsRefresh={refreshStats} />
-        </>
+        <IssuePanel stats={stats} artists={artists} onStatsRefresh={refreshStats} scans={scans} />
       ) : (
         <Skeleton className="h-32 rounded-lg" />
       )}

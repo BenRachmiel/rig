@@ -16,7 +16,7 @@ vi.mock("@/hooks/use-me", () => ({ useMe: () => ({ username: "alice" }) }));
 
 const songs = ["1", "2", "3"].map((id) => ({ id, title: `Song ${id}`, artist: "A", duration: 60, coverArt: id })) as SongID3[];
 const playlist = (owner: string): Playlist => ({ id: "p", name: "Mix", owner, songCount: 3, duration: 180, entry: songs });
-let container: HTMLDivElement;
+let container: HTMLElement;
 let root: Root;
 
 const open = async (owner = "alice") => {
@@ -30,7 +30,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.clearAllMocks();
-  container = document.body.appendChild(document.createElement("div"));
+  container = document.body.appendChild(document.createElement("main"));
   root = createRoot(container);
 });
 afterEach(() => {
@@ -87,6 +87,31 @@ it("does not undo what was added elsewhere", async () => {
   await act(async () => button("Remove Song 1 from Mix")!.click());
   expect(save).not.toHaveBeenCalled();
   expect(shown()).toEqual(["Song 1", "Song 2", "Song 3", "Song 4"]);
+});
+
+it("lets go of a row held while the list is read again, so that dropping it saves nothing", async () => {
+  HTMLElement.prototype.setPointerCapture = vi.fn();
+  await open();
+  const { save, add } = server();
+  add({ ...songs[0], id: "4", title: "Song 4" });
+  const handle = button("Move Song 2, with the up and down arrow keys")!;
+  const pointer = (type: string, clientY: number) => act(async () => { handle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientY })); });
+  await pointer("pointerdown", 0);
+  await act(async () => button("Remove Song 1 from Mix")!.click());
+  await pointer("pointermove", 90);
+  await pointer("pointerup", 90);
+  expect(save).not.toHaveBeenCalled();
+  expect(shown()).toEqual(["Song 1", "Song 2", "Song 3", "Song 4"]);
+});
+
+it("shows songs added from a menu during a save, once it is done", async () => {
+  await open();
+  const { pending, add } = server();
+  await act(async () => button("Remove Song 1 from Mix")!.click());
+  await act(async () => useNavStore.getState().playlistEdited());
+  expect(shown()).toHaveLength(2);
+  await act(async () => { pending[0].resolve(); add({ ...songs[0], id: "4", title: "Song 4" }); });
+  expect(shown()).toEqual(["Song 2", "Song 3", "Song 4"]);
 });
 
 it("shows songs added to it from a menu", async () => {

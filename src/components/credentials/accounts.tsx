@@ -73,6 +73,8 @@ export function Accounts() {
   };
   const keyCounts = new Map<string, number>();
   for (const c of credentials) keyCounts.set(c.userId, (keyCounts.get(c.userId) ?? 0) + 1);
+  // Alone on the page for listeners
+  const KeysHeading = admin ? "h2" : "h1";
   const revoking = credentials.find((c) => c.id === revokeId);
 
   return (
@@ -98,7 +100,7 @@ export function Accounts() {
 
       <div ref={keysHeading} className="flex items-center justify-between mb-6">
         <div>
-          <h2 className="text-lg font-semibold tracking-tight">Keys</h2>
+          <KeysHeading className="text-lg font-semibold tracking-tight">Keys</KeysHeading>
           <p className="text-sm text-muted-foreground">For Subsonic apps to sign in with</p>
         </div>
         <div className="flex items-center gap-2">

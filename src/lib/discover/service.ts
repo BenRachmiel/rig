@@ -3,7 +3,7 @@ import { DATA_DIR, LISTENBRAINZ_TOKEN, MUSIC_DIR } from "@/lib/env";
 import { askForScan } from "@/lib/preamp-scan";
 import { crawl, REFRESH_MS, type CrawlResult } from "./crawl";
 import { topAlbums, type TopAlbum } from "./listenbrainz";
-import { sampleLibrary } from "./library";
+import { artistFolders, sampleLibrary } from "./library";
 import { fetchPhotos, type PhotoResult } from "./photos";
 import { importStateFile, loadState, saveState, type State } from "./store";
 import { db } from "@/lib/db";
@@ -45,21 +45,20 @@ export async function persist(): Promise<void> {
 
 export const refreshStatus = (): RefreshStatus => ({ ...statusOf<CrawlResult>("similar"), photos: statusOf<PhotoResult>("photos") });
 
-/** Saves, unless the run was stopped: then this is where it ends. */
-const persistFor = (signal: AbortSignal) => async () => {
-  await persist();
-  signal.throwIfAborted();
-};
-
 /** Fetch missing artist photos, then have preamp index them. Asked for during a run, they are looked for again after it. */
 export const startPhotos = (user: User) =>
   start(
     "photos",
     user,
-    async ({ signal, progress }) => {
-      const result = await fetchPhotos(MUSIC_DIR, await getState(), persistFor(signal), { progress });
-      if (result.saved) void askForScan(user);
-      return result;
+    async ({ progress }) => {
+      let saved = false;
+      try {
+        const artists = await artistFolders(MUSIC_DIR);
+        return await fetchPhotos(MUSIC_DIR, await getState(), persist, { artists, progress, onSaved: () => (saved = true) });
+      } finally {
+        // Also when it was stopped half way
+        if (saved) void askForScan(user);
+      }
     },
     { queue: true },
   );
@@ -69,8 +68,9 @@ export function startRefresh(user: User): "started" | "busy" {
   if (!LISTENBRAINZ_TOKEN) throw new Error("LISTENBRAINZ_TOKEN is not set");
   const token = LISTENBRAINZ_TOKEN;
   return start("similar", user, async ({ signal, progress }) => {
-    const result = await crawl(await sampleLibrary(MUSIC_DIR), await getState(), token, persistFor(signal), Date.now(), progress);
+    const result = await crawl(await sampleLibrary(MUSIC_DIR, signal), await getState(), token, persist, Date.now(), progress);
     await persist();
+    signal.throwIfAborted();
     startPhotos(user);
     return result;
   });

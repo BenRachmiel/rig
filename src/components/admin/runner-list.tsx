@@ -10,6 +10,9 @@ import { runnersApi } from "@/lib/runners-api";
 import { relativeTime } from "@/lib/time";
 
 const POLL_MS = 2000;
+/** When nothing runs: something may start by itself, and a failed answer is asked for again. */
+const IDLE_POLL_MS = 15_000;
+const SECOND_TAP_MS = 500;
 const PERCENT = 100;
 
 /** How the last run went, whichever runner it was. */
@@ -25,6 +28,7 @@ function outcome({ at, error, result }: RunnerStatus): string {
 export function RunnerList() {
   const [runners, setRunners] = useState<RunnerStatus[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
+  const [pressed, setPressed] = useState<string | null>(null);
   const busy = runners?.some((r) => r.running) ?? false;
 
   useEffect(() => {
@@ -39,15 +43,20 @@ export function RunnerList() {
         (e: Error) => current && setFailure(e.message),
       );
     load();
-    const id = busy ? setInterval(load, POLL_MS) : undefined;
+    const id = setInterval(load, busy ? POLL_MS : IDLE_POLL_MS);
     return () => {
       current = false;
       clearInterval(id);
     };
   }, [busy]);
 
-  const press = ({ id, name, running }: RunnerStatus) =>
-    (running ? runnersApi.stop(id) : runnersApi.start(id)).then(setRunners, reportError(`Could not ${running ? "stop" : "start"} ${name}`));
+  const press = async ({ id, name, running }: RunnerStatus) => {
+    // Run turns into Stop, which a second tap would press
+    setPressed(id);
+    await (running ? runnersApi.stop(id) : runnersApi.start(id)).then(setRunners, reportError(`Could not ${running ? "stop" : "start"} ${name}`));
+    await new Promise((r) => setTimeout(r, SECOND_TAP_MS));
+    setPressed(null);
+  };
 
   if (!runners && !failure) return <Skeleton className="h-64 rounded-lg" />;
   return (
@@ -70,8 +79,8 @@ export function RunnerList() {
                 <p className="font-mono text-xs text-muted-foreground">{outcome(r)}</p>
               )}
             </div>
-            <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={() => press(r)} aria-label={`${r.running ? "Stop" : "Run"} ${r.name}`}>
-              {r.running ? "Stop" : "Run now"}
+            <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" disabled={pressed === r.id || r.stopping} onClick={() => press(r)} aria-label={`${r.running ? "Stop" : "Run"} ${r.name}`}>
+              {r.stopping ? "Stopping" : r.running ? "Stop" : "Run now"}
             </Button>
           </li>
         ))}

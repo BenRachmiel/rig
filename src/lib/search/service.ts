@@ -24,13 +24,10 @@ export function markIndexStale() {
   freshness().missed = true;
 }
 
-async function index({ signal, progress }: Run) {
+async function index({ progress }: Run) {
   freshness().missed = false;
   let files = 0;
-  await indexLibrary(db(), MUSIC_DIR, resolveSafe(INGEST_DIR) ?? "", () => {
-    signal.throwIfAborted();
-    progress(++files, 0);
-  });
+  await indexLibrary(db(), MUSIC_DIR, resolveSafe(INGEST_DIR) ?? "", () => progress(++files, 0));
   freshness().at = freshness().missed ? 0 : Date.now();
   return { checked: files };
 }

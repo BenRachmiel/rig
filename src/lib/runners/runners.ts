@@ -26,11 +26,10 @@ export interface Checked {
 }
 
 /** `work` on each item in turn. Those that fail are tried again next run. */
-export async function each<T>(items: T[], { signal, progress }: Run, work: (item: T) => Promise<void>): Promise<Checked> {
+export async function each<T>(items: T[], { progress }: Run, work: (item: T) => Promise<void>): Promise<Checked> {
   const result: Checked = { checked: 0, failed: 0, firstError: null };
   let inARow = 0;
   for (const item of items) {
-    signal.throwIfAborted();
     progress(result.checked, items.length);
     try {
       await work(item);
@@ -55,10 +54,16 @@ const readArtists = async (run: Run) =>
 async function readAlbums(run: Run) {
   const all: { artist: string; album: string }[] = [];
   for (const artist of await artistFolders(MUSIC_DIR)) {
-    run.signal.throwIfAborted();
+    run.progress(0, 0);
     all.push(...(await folders(artist)).map((album) => ({ artist, album })));
   }
+  let artistOf: string | undefined;
   return each(all, run, async ({ artist, album }) => {
+    // First, as answers about an album are kept with who the artist is
+    if (artist !== artistOf) {
+      artistOf = artist;
+      await matchOf(artist, null, LATER);
+    }
     const { mbid, failure } = await matchOf(artist, album, LATER);
     if (mbid) await readCredits(mbid, LATER);
     if (failure) throw failure;
@@ -90,7 +95,7 @@ async function readFixes(run: Run) {
 interface Runner {
   name: string;
   about: string;
-  start: (user: User) => "started" | "busy";
+  start: (user: User, options?: { queue: boolean }) => "started" | "busy";
   /** Run again after a change to the library, once an admin has run it. */
   follows?: true;
 }
@@ -99,13 +104,13 @@ const RUNNERS: Record<string, Runner> = {
   artists: {
     name: "Artists",
     about: "Who each artist is on MusicBrainz, with their article, links, connections and discography.",
-    start: (user) => start("artists", user, readArtists),
+    start: (user, options) => start("artists", user, readArtists, options),
     follows: true,
   },
   albums: {
     name: "Albums",
     about: "Which release each album is, with its article and credits.",
-    start: (user) => start("albums", user, readAlbums),
+    start: (user, options) => start("albums", user, readAlbums, options),
     follows: true,
   },
   similar: {
@@ -148,12 +153,9 @@ let settling: ReturnType<typeof setTimeout> | undefined;
 export function libraryChanged() {
   clearTimeout(settling);
   settling = setTimeout(() => {
-    try {
-      const busy = Object.entries(RUNNERS).filter(([id, r]) => r.follows && isKeptUp(id) && r.start({}) === "busy");
-      // A run under way may have passed the change by
-      if (busy.length) libraryChanged();
-    } catch (e) {
-      console.error("cannot look up what is new:", e);
+    for (const [id, runner] of Object.entries(RUNNERS)) {
+      // Once more after a run under way, which may have passed the change by
+      if (runner.follows && isKeptUp(id)) runner.start({}, { queue: true });
     }
   }, SETTLE_MS);
   settling.unref();

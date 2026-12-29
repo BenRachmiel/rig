@@ -2,6 +2,7 @@
 import fs from "node:fs/promises";
 import { ArticleError, findAlbum, findArtist } from "./artist";
 import { cached } from "./cache";
+import type { Found } from "./lookup";
 import { saveCredits, saveMatch, saveTies } from "./rows";
 import { tiesOf } from "./connections";
 import { creditsOf } from "./credits";
@@ -52,10 +53,12 @@ export async function aboutOf(artist: string, album: string | null, { refresh, b
   if (album && !albums.includes(album)) throw new ApiError("Not in the library", 404);
 
   const state = await getState();
-  const answer = await cached(
+  // As of now: the match can be made or corrected while the lookup waits, and its answer is not about that one
+  const who = mbidOf(state, artist) ?? "";
+  const answer = await cached<Found>(
     db(),
     // With who the artist is, so that a match made or corrected since asks again
-    () => [artist, album ?? "", mbidOf(state, artist) ?? ""],
+    (found) => [artist, album ?? "", (!album && found?.mbid) || who],
     (renewal) => failAs(502, () => (album ? findAlbum(artist, album, { renewal, background }) : findArtist(artist, albums, { renewal, background }))),
     { refresh, wait: background },
   );

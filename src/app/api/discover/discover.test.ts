@@ -102,7 +102,12 @@ describe("POST/GET /api/discover/refresh", () => {
     lookup.mockResolvedValue({ mbid: "m1", credit: "A" });
     similar.mockResolvedValue([]);
     let release!: () => void;
-    photos.mockReturnValueOnce(new Promise((r) => (release = () => r({ saved: 2, failed: [] }))));
+    photos.mockImplementationOnce((_root, _state, _save, options) =>
+      new Promise((r) => (release = () => {
+        options?.onSaved?.();
+        r({ saved: 1, failed: [] });
+      })),
+    );
     const status = async () => (await refresh.GET()).json();
 
     await refresh.POST();

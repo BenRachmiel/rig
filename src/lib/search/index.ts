@@ -148,8 +148,12 @@ export async function indexLibrary(database: DatabaseSync, root: string, skip: s
     // A renamed or removed album takes its match with it
     if (!unread.length) {
       database
-        .prepare("DELETE FROM album_match WHERE NOT EXISTS (SELECT 1 FROM track WHERE instr(path, album_match.artist || ? || album_match.album || ?) = 1)")
-        .run(path.sep, path.sep);
+        // As a range, for the index on path. "0" is what comes after "/"
+        .prepare(
+          `DELETE FROM album_match WHERE NOT EXISTS (
+             SELECT 1 FROM track WHERE path > artist || '/' || album || '/' AND path < artist || '/' || album || '0')`,
+        )
+        .run();
     }
   });
 }

@@ -15,6 +15,16 @@ const container = document.createElement("div");
 const root = createRoot(container);
 afterEach(() => act(() => useSettingsStore.setState({ reverbView: "scope" })));
 
+it("keeps the cover open whole when the song changes, with the new one", async () => {
+  useSettingsStore.setState({ reverbView: "art" });
+  const show = (coverArt: string) => act(async () => root.render(<ReverbStage analyserNode={null} isPlaying={false} coverArt={coverArt} />));
+  document.body.append(container);
+  await show("one");
+  await act(async () => container.querySelector<HTMLElement>('[aria-label="Enlarge the cover"]')!.click());
+  await show("two");
+  expect(document.querySelector('[role="dialog"] img')?.getAttribute("src")).toContain("id=two");
+});
+
 describe("the single line view", () => {
   it("follows the scope in the toggle", async () => {
     await act(async () => root.render(<ViewToggle />));

@@ -28,16 +28,16 @@ export function heldAnswer<T>(database: DatabaseSync, parts: string[]): Answer<T
 }
 
 /**
- * `find`, remembered in the database under `parts`. They are read again to store the answer, for what
- * the lookup itself found out about its subject. An old answer is given at once and renewed behind the
+ * `find`, remembered in the database under `parts`, which are asked for again with the answer: the
+ * lookup may itself have found out who its subject is. An old answer is given at once and renewed behind the
  * caller's back, unless they would rather `wait`. `refresh` waits for a new one, and settles for the
  * old one if that fails. A failure is never remembered.
  */
-export async function cached<T = Found>(database: DatabaseSync, parts: () => string[], find: Find<T>, { refresh = false, wait = false, now = Date.now() } = {}) {
+export async function cached<T = Found>(database: DatabaseSync, parts: (found?: T | null) => string[], find: Find<T>, { refresh = false, wait = false, now = Date.now() } = {}) {
   const key = JSON.stringify(parts());
   const hit = heldAnswer<T>(database, parts());
   const keep = (found: T | null) =>
-    database.prepare("INSERT OR REPLACE INTO about VALUES (?, ?, ?)").run(JSON.stringify(parts()), now, JSON.stringify(found));
+    database.prepare("INSERT OR REPLACE INTO about VALUES (?, ?, ?)").run(JSON.stringify(parts(found)), now, JSON.stringify(found));
   if (!hit) return renew(key, find, keep, now, false);
 
   if (refresh) {

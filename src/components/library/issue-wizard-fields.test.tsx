@@ -11,7 +11,7 @@ const { issues, held, writeTags, retagAndMove } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/fetch-all-issues", () => ({ fetchAllIssues: async () => issues.current }));
 vi.mock("@/lib/album-files", () => ({ albumCoverDir: vi.fn(), albumFiles: async () => ["TP/A/1.mp3", "TP/A/2.mp3"] }));
-vi.mock("@/lib/library-api", () => ({ writeTags, retagAndMove, musicbrainzLookup: held }));
+vi.mock("@/lib/library-api", () => ({ writeTags, retagAndMove, musicbrainzLookup: held, releaseCoverUrl: (id: string) => `cover:${id}` }));
 
 import { IssueWizard } from "./issue-wizard";
 
@@ -24,7 +24,7 @@ const type = (id: string, value: string) => act(async () => {
 });
 const save = () => act(async () => button("Save").click());
 
-async function open(issueType: "albums_no_year" | "songs_unknown_artist", issue: object) {
+async function open(issueType: "albums_no_year" | "albums_missing_art" | "songs_unknown_artist", issue: object) {
   issues.current = [issue];
   await act(async () => root.render(
     <IssueWizard issueType={issueType} open onOpenChange={vi.fn()} onComplete={vi.fn()} existingArtists={["ABBA", "Abbath"]} />,
@@ -63,6 +63,20 @@ describe("what was looked up ahead of time", () => {
     expect(held).toHaveBeenCalledExactlyOnceWith("TP", "A", { held: true });
     expect([field("wizard-year").value, field("wizard-genre").value]).toEqual(["1979", "Rock"]);
     expect(document.body.textContent).toContain("Filled in from MusicBrainz");
+  });
+
+  it("offers a cover to save only once it has been on screen, and drops one that does not load", async () => {
+    held.mockResolvedValue([{ id: "r", year: "", genre: "" }]);
+    await open("albums_missing_art", { name: "A", artist: "TP", year: null, genre: "", song_count: 2 });
+    const cover = () => document.querySelector<HTMLImageElement>('[alt="Cover preview"]');
+    expect(cover()?.getAttribute("src")).toBe("cover:r");
+    expect(button("Save").disabled).toBe(true);
+    await act(async () => cover()!.dispatchEvent(new Event("load")));
+    expect(button("Save").disabled).toBe(false);
+    await act(async () => cover()!.dispatchEvent(new Event("error")));
+    expect(cover()).toBeNull();
+    expect(document.body.textContent).not.toContain("Filled in from MusicBrainz");
+    held.mockResolvedValue([]);
   });
 });
 

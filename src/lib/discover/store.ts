@@ -76,7 +76,8 @@ const listed = (names: string[], row: (name: string, i: number) => Row): Groups 
 
 /**
  * The groups of a record. Values are replaced and never changed in place, so each is written out
- * once: a save comes after every lookup, and most of what is held is as it was.
+ * once: a save comes after every lookup, and most of what is held is as it was. The key is written
+ * out with it, so no value may be under two.
  */
 function each<T>(of: (state: State) => Record<string, T>, rows: (value: T, key: string) => Row[]) {
   const written = new WeakMap<object, string>();

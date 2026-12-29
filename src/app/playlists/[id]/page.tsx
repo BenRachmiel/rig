@@ -28,7 +28,9 @@ export default function PlaylistPage({ params }: { params: Promise<{ id: string 
   return <Songs key={data.id} playlist={data} />;
 }
 
-const itemsOf = (playlist: Playlist): QueueItem[] => playlist.entry.map((song, key) => ({ key, song }));
+/** Never used twice, so that a row held while the list is read again is not taken for another. */
+let keys = 0;
+const itemsOf = (playlist: Playlist): QueueItem[] => playlist.entry.map((song) => ({ key: keys++, song }));
 const idsOf = (items: QueueItem[]) => items.map((i) => i.song.id);
 
 function Songs({ playlist }: { playlist: Playlist }) {
@@ -41,11 +43,13 @@ function Songs({ playlist }: { playlist: Playlist }) {
   const saved = useRef(items);
   const wanted = useRef<QueueItem[] | null>(null);
   const saving = useRef(false);
+  /** Songs were added from a menu during a save. */
+  const outdated = useRef(false);
 
   const reload = useCallback(async () => {
     const fresh = itemsOf(await reverbApi.getPlaylist(playlist.id));
-    // An edit made meanwhile finds out by itself, before it is saved
-    if (saving.current) return;
+    outdated.current = saving.current;
+    if (outdated.current) return;
     saved.current = fresh;
     setItems(fresh);
   }, [playlist.id]);
@@ -81,6 +85,7 @@ function Songs({ playlist }: { playlist: Playlist }) {
     } finally {
       saving.current = false;
     }
+    if (outdated.current) await reload().catch(reportError("Could not load the playlist"));
   };
   const move = (key: number, before: number | null) => {
     const item = items.find((i) => i.key === key)!;

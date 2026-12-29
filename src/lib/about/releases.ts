@@ -27,7 +27,7 @@ const read = (r: Release): MusicBrainzResult => ({
 const partsOf = (artist: string, album: string) => [`releases/${artist}/${album}`];
 
 /** The best matches, remembered like the rest. */
-export async function releasesNamed(artist: string, album: string, { background }: How = {}): Promise<MusicBrainzResult[]> {
+export async function releasesNamed(artist: string, album: string, { refresh, background }: How = {}): Promise<MusicBrainzResult[]> {
   const { found } = await cached<MusicBrainzResult[]>(
     db(),
     () => partsOf(artist, album),
@@ -37,7 +37,7 @@ export async function releasesNamed(artist: string, album: string, { background 
         const { releases = [] } = (await fetchMusicBrainzInTurn(url, background ? { order: 0 } : {})) as { releases?: Release[] };
         return releases.map(read);
       }),
-    { wait: background },
+    { refresh, wait: background },
   );
   return found ?? [];
 }

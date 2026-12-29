@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, db } from "@/lib/db";
 import { nextRequest } from "@/test-helpers";
+import { getState } from "@/lib/discover/service";
 import { isKeptUp, start, statusOf, stop, type Run } from "./registry";
 import { each, libraryChanged } from "./runners";
 
@@ -27,7 +28,8 @@ const reset = () => {
   delete (globalThis as { __jobs?: unknown }).__jobs;
   delete (globalThis as { __discover?: unknown }).__discover;
 };
-const ended = (id: string) => vi.waitFor(() => expect(statusOf(id).running).toBe(false));
+/** Photos leave a second between artists. */
+const ended = (id: string) => vi.waitFor(() => expect(statusOf(id).running).toBe(false), { timeout: 4000 });
 const call = (handler: (r: Request) => Promise<Response>, id: unknown) =>
   handler(nextRequest("http://rig/api/runners", { method: "POST", body: JSON.stringify({ id }) }));
 
@@ -67,6 +69,17 @@ describe("a job", () => {
     expect(statusOf("cut")).toMatchObject({ running: false, error: expect.stringContaining("Interrupted") });
     expect(isKeptUp("cut")).toBe(true);
     expect(isKeptUp("never")).toBe(false);
+  });
+
+  it("goes on when how it went cannot be written down", async () => {
+    let finish!: () => void;
+    const work = vi.fn(() => new Promise<void>((r) => { finish = r; }));
+    db().exec("PRAGMA query_only = 1");
+    expect(start("x", {}, work)).toBe("started");
+    await vi.waitFor(() => expect(work).toHaveBeenCalledTimes(1));
+    start("x", {}, work, { queue: true });
+    finish();
+    await vi.waitFor(() => expect(work).toHaveBeenCalledTimes(2));
   });
 
   it("stops when told to, and is then left alone", async () => {
@@ -124,6 +137,37 @@ describe("the runners", () => {
     expect((await call(POST, "constructor")).status).toBe(400);
     expect((await call(DELETE, "nope")).status).toBe(400);
     expect((await call(POST, "similar")).status).toBe(503);
+  });
+
+  it("keep and index the photos saved before a stop, of artists Discover has not read yet", async () => {
+    await fs.mkdir(root + "/music/Friend", { recursive: true });
+    const state = await getState();
+    state.artists = { Band: { mbid: "b", at: Date.now() }, Friend: { mbid: "f", at: Date.now() } };
+    asked.mockResolvedValue({ relations: [{ type: "image", url: { resource: "https://commons.wikimedia.org/wiki/File:x.jpg" } }] });
+    const web = vi.fn<(url: string) => Promise<Response>>(async (url) => {
+      if (!url.includes("Special:FilePath")) return Response.json({});
+      stop("photos");
+      return new Response(Buffer.from([0xff, 0xd8, 0xff, 1]));
+    });
+    vi.stubGlobal("fetch", web);
+    await call(POST, "photos");
+    await ended("photos");
+    expect(statusOf("photos").error).toBe("Stopped");
+    expect(await fs.readdir(root + "/music/Band")).toContain("artist.jpg");
+    expect(await fs.readdir(root + "/music/Friend")).toEqual([]);
+    expect(web.mock.calls.map(([url]) => url)).toContain("http://preamp/admin/scan");
+  });
+
+  it("run once more when the library changes during a run", async () => {
+    let finish!: () => void;
+    start("artists", {}, () => new Promise<void>((r) => { finish = r; }));
+    await Promise.resolve();
+    vi.useFakeTimers();
+    libraryChanged();
+    vi.advanceTimersByTime(60_000);
+    vi.useRealTimers();
+    finish();
+    await vi.waitFor(() => expect(statusOf("artists")).toMatchObject({ running: false, result: { checked: 1 } }));
   });
 
   it("follow a change to the library only once an admin has run them", async () => {
