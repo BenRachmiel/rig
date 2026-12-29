@@ -71,6 +71,29 @@ describe("GET /api/library/lyrics", () => {
   });
 });
 
+describe("GET /api/library/lyrics with a link", () => {
+  const at = (link: string) =>
+    GET(nextRequest(`http://localhost:3000/api/library/lyrics?file=a.mp3&link=${encodeURIComponent(link)}`));
+
+  it("returns that track's lyrics, even for a file with timed ones or without names", async () => {
+    await track(setLyrics(tagged({ title: "", artist: "" }), LRC, parseLrc(LRC)));
+    entry = { ...entry, trackName: "Another", duration: 90 };
+    const res = await at("https://lrclib.net/tracks/7");
+    expect(await res.json()).toEqual({
+      lyrics: { state: "synced", text: LRC, title: "Another", artist: "TP", sec: 90 },
+      fileSec: expect.any(Number),
+    });
+  });
+
+  it("asks nobody about another site's link, and passes on an outage", async () => {
+    await track(tagged());
+    expect((await at("https://example.com/tracks/7")).status).toBe(400);
+    expect(fetched).toEqual([]);
+    entry = null;
+    expect((await at("https://lrclib.net/tracks/7")).status).toBe(502);
+  });
+});
+
 describe("PUT /api/library/lyrics", () => {
   it("writes synced lyrics, keeps the rest, and asks for a rescan", async () => {
     await track(tagged());

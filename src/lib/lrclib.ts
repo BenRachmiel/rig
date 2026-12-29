@@ -21,6 +21,13 @@ export interface FoundLyrics {
   text: string;
 }
 
+/** Lyrics picked by hand, with what LRCLIB says they belong to. */
+export interface PickedLyrics extends FoundLyrics {
+  title: string;
+  artist: string;
+  sec: number;
+}
+
 interface Entry {
   trackName: string;
   artistName: string;
@@ -30,7 +37,7 @@ interface Entry {
   syncedLyrics: string | null;
 }
 
-async function get<T>(path: string, params: Record<string, string>, signal?: AbortSignal): Promise<T | null> {
+async function get<T>(path: string, params: Record<string, string> = {}, signal?: AbortSignal): Promise<T | null> {
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   const res = await fetch(`${BASE}/${path}?${new URLSearchParams(params)}`, {
     headers: { "User-Agent": USER_AGENT },
@@ -52,7 +59,7 @@ function isSong(entry: Entry, song: Song): boolean {
   );
 }
 
-function read(entry: Entry, song: Song): FoundLyrics | null {
+function read(entry: Entry, song: Pick<Song, "sec">): FoundLyrics | null {
   const lines = parseLrc(entry.syncedLyrics ?? "");
   if (lines.length && lines.at(-1)!.start <= (song.sec + SAME_LENGTH_SEC) * 1000) {
     return { state: "synced", text: entry.syncedLyrics!.trim() };
@@ -75,6 +82,19 @@ export async function findLyrics(song: Song, signal?: AbortSignal): Promise<Foun
     if (match) return match;
   }
   return { state: "missing", text: "" };
+}
+
+const TRACK_LINK = /^(?:https?:\/\/)?(?:www\.)?lrclib\.net\/(?:tracks|api\/get)\/(\d+)\/?(?:[?#].*)?$/i;
+
+/** The track a link to LRCLIB leads to, or null when it is not one. */
+export const trackOfLink = (link: string): string | null => TRACK_LINK.exec(link.trim())?.[1] ?? null;
+
+/** One track of LRCLIB as it is, or null when it has none by that id. Whether it fits is for whoever picked it to say. */
+export async function lyricsById(id: string, signal?: AbortSignal): Promise<PickedLyrics | null> {
+  const entry = await get<Entry>(`get/${id}`, {}, signal);
+  if (!entry) return null;
+  const lyrics = read(entry, { sec: Infinity }) ?? { state: "missing", text: "" };
+  return { ...lyrics, title: entry.trackName, artist: entry.artistName, sec: Math.round(entry.duration) };
 }
 
 /** Lyrics for a file, asking LRCLIB only if that could improve on what the file has. */

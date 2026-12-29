@@ -2,20 +2,17 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Import, TriangleAlert } from "lucide-react";
+import { Import } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ArtistsList } from "@/components/library/artists-list";
 import { ALBUM_GRID, AlbumTile } from "@/components/library/album-tile";
-import { issueCount } from "@/components/library/issue-panel";
 import { LibrarySearch } from "@/components/library/library-search";
 import { PlaylistGrid } from "@/components/playlists/playlist-grid";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIsAdmin } from "@/hooks/use-me";
 import { useScan } from "@/hooks/use-scan";
-import { preampApi } from "@/lib/preamp-api";
 import { reverbApi } from "@/lib/reverb-api";
-import { reportError } from "@/lib/report-error";
 import * as libraryApi from "@/lib/library-api";
 import { cn } from "@/lib/utils";
 import { EMPTY_LIST, useLibraryStore, type AlbumSort, type LibraryView } from "@/stores/library-store";
@@ -32,19 +29,10 @@ export default function LibraryPage() {
   const view = useLibraryStore((s) => s.view);
   const setView = useLibraryStore((s) => s.setView);
   const [artistFilter, setArtistFilter] = useState("");
-  const [issues, setIssues] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
   const admin = useIsAdmin();
 
-  const fetchIssues = () =>
-    preampApi.stats().then((s) => setIssues(issueCount(s)), reportError("Could not load library stats"));
-
-  useEffect(() => {
-    fetchIssues();
-  }, []);
-
   const { scan } = useScan(() => {
-    fetchIssues();
     const { view, refresh } = useLibraryStore.getState();
     if (view !== "artists" && view !== "playlists") refresh(view);
   });
@@ -67,25 +55,14 @@ export default function LibraryPage() {
           <span className="font-mono text-xs text-muted-foreground tabular-nums">Scanning… {scan.count}</span>
         )}
         {admin && (
-          <>
-            <Link
-              href="/ingest"
-              className={cn(buttonVariants({ variant: "ghost" }), "pointer-coarse:min-h-11 gap-1.5")}
-              title="Import rips"
-            >
-              <Import className="size-4" />
-              Import
-            </Link>
-            <Link
-              href="/admin/library"
-              className={cn(buttonVariants({ variant: "ghost" }), "pointer-coarse:min-h-11 gap-1.5")}
-              aria-label={`Fix the library, ${issues} data quality issues`}
-              title="Fix the library"
-            >
-              <TriangleAlert className="size-4" />
-              {issues > 0 && <span className="font-mono text-xs tabular-nums text-muted-foreground">{issues}</span>}
-            </Link>
-          </>
+          <Link
+            href="/ingest"
+            className={cn(buttonVariants({ variant: "ghost" }), "pointer-coarse:min-h-11 gap-1.5")}
+            title="Import rips"
+          >
+            <Import className="size-4" />
+            Import
+          </Link>
         )}
       </div>
 

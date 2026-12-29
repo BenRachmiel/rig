@@ -7,7 +7,7 @@ import type {
   AlbumWithSongsID3,
   SubsonicResponse,
 } from "@/types/api";
-import type { FoundLyrics } from "@/lib/lrclib";
+import type { FoundLyrics, PickedLyrics } from "@/lib/lrclib";
 
 export interface SearchResult {
   artists: { id: string; name: string; albumCount: number }[];
@@ -50,6 +50,11 @@ export async function writeTags(
 
 export async function findLyrics(file: string): Promise<{ title: string; lyrics: FoundLyrics }> {
   return json(`/lyrics?file=${encodeURIComponent(file)}`);
+}
+
+/** The lyrics at a link to LRCLIB, and the length of the file they are for. */
+export async function lyricsAt(file: string, link: string): Promise<{ lyrics: PickedLyrics; fileSec: number }> {
+  return json(`/lyrics?file=${encodeURIComponent(file)}&link=${encodeURIComponent(link)}`);
 }
 
 export async function writeLyrics(file: string, text: string): Promise<void> {

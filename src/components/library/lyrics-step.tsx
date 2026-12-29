@@ -3,13 +3,17 @@
 import { useEffect, useEffectEvent, type Dispatch, type SetStateAction } from "react";
 import { Loader2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { LyricsLink, type Picked } from "@/components/library/lyrics-link";
 import { TrackLyricsNote } from "@/components/library/track-lyrics-note";
 import { albumFiles } from "@/lib/album-files";
 import * as libraryApi from "@/lib/library-api";
 import { reportError } from "@/lib/report-error";
+import { formatTime } from "@/lib/utils";
 import type { TrackLyrics } from "@/lib/ingest/types";
 
 const AT_ONCE = 4;
+/** Further apart than this, the timing is of another recording. */
+const SAME_LENGTH_SEC = 3;
 
 export interface LyricsRow {
   file: string;
@@ -17,6 +21,8 @@ export interface LyricsRow {
   /** Null until it has been looked up. */
   lyrics: TrackLyrics | null;
   approved: boolean;
+  /** Set when they come from a link, whose track may be another one. */
+  picked?: Picked;
 }
 
 export const lyricsToWrite = (rows: LyricsRow[]) => rows.filter((r) => r.approved && r.lyrics?.text);
@@ -49,6 +55,20 @@ interface Props {
   onRows: Dispatch<SetStateAction<LyricsRow[]>>;
 }
 
+function PickedFrom({ lyrics, fileSec }: Picked) {
+  const off = lyrics.state === "synced" && Math.abs(lyrics.sec - fileSec) > SAME_LENGTH_SEC;
+  return (
+    <p className="text-xs text-muted-foreground">
+      From {lyrics.title} by {lyrics.artist}
+      {off && (
+        <span className="text-foreground">
+          . It lasts {formatTime(lyrics.sec)} and your file {formatTime(fileSec)}, so the timing may be off
+        </span>
+      )}
+    </p>
+  );
+}
+
 /** Finds lyrics for one album and lets each be read and left out. Mount it anew for each album. */
 export function LyricsStep({ artist, album, rows, disabled, onRows }: Props) {
   const start = useEffectEvent(async (stopped: () => boolean) => {
@@ -79,15 +99,29 @@ export function LyricsStep({ artist, album, rows, disabled, onRows }: Props) {
             disabled={disabled || !row.lyrics?.text}
             onCheckedChange={(approved) => onRows((all) => all.map((r) => (r.file === row.file ? { ...r, approved } : r)))}
           />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{row.title}</p>
-            {row.lyrics ? (
-              <TrackLyricsNote lyrics={row.lyrics} />
-            ) : (
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Looking on LRCLIB
-              </p>
+          <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-2">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{row.title}</p>
+              {row.lyrics ? (
+                <TrackLyricsNote lyrics={row.lyrics} />
+              ) : (
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Looking on LRCLIB
+                </p>
+              )}
+              {row.picked && <PickedFrom {...row.picked} />}
+            </div>
+            {row.lyrics && (
+              <LyricsLink
+                file={row.file}
+                artist={artist}
+                title={row.title}
+                disabled={disabled}
+                onPicked={(picked) =>
+                  onRows((all) => all.map((r) => (r.file === row.file ? { ...r, lyrics: picked.lyrics, picked, approved: true } : r)))
+                }
+              />
             )}
           </div>
         </li>

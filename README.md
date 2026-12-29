@@ -51,9 +51,8 @@ An album's page shows what you play on it, its credits from MusicBrainz and more
 
 Browse by date added, name or artist, open an artist's albums in place and play them from the cover, search by lyrics, genre and year, and edit tags, covers and folders in place. Tap a cover or a photo to see it whole. Every song and album has a menu: play next, add to the queue, add to a playlist.
 
-**Admin → Library** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album. The count beside its button in the library leaves out lyrics.
-
-Lyrics come from [LRCLIB](https://lrclib.net). You read what was found and untick what you don't want before anything is written. A track known to have no words is marked `[Instrumental]`, so it stops counting as a gap.
+**Admin → Library** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album.
+Lyrics come from [LRCLIB](https://lrclib.net). You read what was found and untick what you don't want before anything is written. When a song's lyrics are not found, or are the wrong ones, find it on LRCLIB yourself and paste the link. A track known to have no words is marked `[Instrumental]`, so it stops counting as a gap.
 
 ![Lyrics found for each track of an album, waiting for approval](docs/images/lyrics.webp)
 

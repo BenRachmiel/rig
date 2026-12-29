@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { findLyrics } from "./lrclib";
+import { findLyrics, lyricsById, trackOfLink } from "./lrclib";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -47,5 +47,31 @@ describe("findLyrics", () => {
   it("does not pass an outage off as no lyrics", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
     await expect(findLyrics(song)).rejects.toThrow("503");
+  });
+});
+
+describe("a track picked by its link", () => {
+  it("is told from other links", () => {
+    for (const link of ["https://lrclib.net/tracks/92", " lrclib.net/tracks/92/ ", "https://lrclib.net/api/get/92?x=1"]) {
+      expect(trackOfLink(link)).toBe("92");
+    }
+    for (const link of ["", "92", "https://lrclib.net/search/92", "https://lrclib.net.evil.com/tracks/92", "https://evil.com/lrclib.net/tracks/92"]) {
+      expect(trackOfLink(link)).toBeNull();
+    }
+  });
+
+  it("is taken as it is, with what it says it is", async () => {
+    const fetch = serve(entry({ trackName: "Refugee (Live)", duration: 300.4 }));
+    expect(await lyricsById("92")).toEqual({
+      state: "synced", text: "[00:10.00] We got", title: "Refugee (Live)", artist: "Tom Petty", sec: 300,
+    });
+    expect(fetch.mock.calls[0][0]).toContain("/api/get/92");
+  });
+
+  it("may have no lyrics, or not exist", async () => {
+    serve(entry({ plainLyrics: null, syncedLyrics: null }));
+    expect(await lyricsById("92")).toMatchObject({ state: "missing", text: "" });
+    serve(null);
+    expect(await lyricsById("92")).toBeNull();
   });
 });
