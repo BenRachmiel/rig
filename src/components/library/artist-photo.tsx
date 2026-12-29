@@ -1,6 +1,7 @@
+import { use } from "react";
 import { User } from "lucide-react";
+import { Artwork } from "@/components/listening/artwork";
 import { FadeImage } from "@/components/ui/fade-image";
-import { reverbApi } from "@/lib/reverb-api";
 import { cn } from "@/lib/utils";
 
 interface ArtistPhotoProps {
@@ -13,11 +14,13 @@ interface ArtistPhotoProps {
 
 /** An artist's round picture. Decorative: their name is always next to it. */
 export function ArtistPhoto({ coverArt, px, className }: ArtistPhotoProps) {
+  const { coverUrl } = use(Artwork);
+  const src = coverArt && coverUrl(coverArt, px);
   return (
     <div className={cn("relative shrink-0 rounded-full overflow-hidden bg-muted", className)}>
       <User className="absolute inset-0 m-auto size-1/2 text-muted-foreground/50" />
-      {coverArt && (
-        <FadeImage key={coverArt} src={reverbApi.coverArtUrl(coverArt, px)} loading="lazy" className="object-[center_25%]" />
+      {src && (
+        <FadeImage key={src} src={src} loading="lazy" className="object-[center_25%]" />
       )}
     </div>
   );

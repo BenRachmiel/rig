@@ -27,6 +27,16 @@ export interface ListeningStats {
   genres: { name: string; plays: number }[];
 }
 
+/**
+ * What the dashboard draws. A public page has less: the three fields about when somebody listens are
+ * absent together when its owner keeps that private.
+ */
+export type DashboardStats = Pick<ListeningStats, "totals" | "topArtists" | "genres"> &
+  Partial<Pick<ListeningStats, "bucket" | "series" | "byHour">> & {
+    topAlbums: Omit<ListeningStats["topAlbums"][number], "seconds">[];
+    topSongs: Omit<ListeningStats["topSongs"][number], "seconds">[];
+  };
+
 /** Minutes east of UTC, as preamp expects (the opposite sign of getTimezoneOffset). */
 export const localTzMinutes = () => -new Date().getTimezoneOffset();
 

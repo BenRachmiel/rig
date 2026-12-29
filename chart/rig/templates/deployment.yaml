@@ -47,6 +47,8 @@ spec:
               value: /music
             - name: DATA_DIR
               value: /data
+            - name: PROXY_HOPS
+              value: {{ .Values.proxyHops | quote }}
             - name: LISTENBRAINZ_TOKEN
               valueFrom:
                 secretKeyRef:
@@ -118,6 +120,10 @@ spec:
             - --skip-auth-route=POST=^/rest/
             # Public listening stats: a token and nothing else, to read only
             - --skip-auth-route=GET=^/s/[A-Za-z0-9_-]{22}$
+            - --skip-auth-route=GET=^/s/[A-Za-z0-9_-]{22}/cover/[0-9a-f]{16}$
+            # Its scripts, styles and fonts. No segment may start with a dot, nor hold a %: Next would
+            # resolve ../ out of the prefix, to a route that trusts the identity headers
+            - --skip-auth-route=GET=^/_next/static(/[A-Za-z0-9_~-][A-Za-z0-9_.~()@\[\]-]*)+$
             {{- range .Values.oauthProxy.extraArgs }}
             - {{ . | quote }}
             {{- end }}

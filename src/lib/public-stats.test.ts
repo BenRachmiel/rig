@@ -8,7 +8,6 @@ vi.mock("@/lib/env", () => ({ DATA_DIR: dir, PREAMP_ADMIN_URL: "http://preamp:45
 
 const { closeDb, db } = await import("@/lib/db");
 const store = await import("@/lib/public-stats");
-const { escapeHtml, publicPage } = await import("@/lib/public-page");
 
 const answer = {
   range: "30d",
@@ -23,10 +22,19 @@ const answer = {
   username: "secret-name",
 };
 
-const preamp = vi.fn(async () => Response.json(answer));
+const art = () => new Response("jpeg", { headers: { "content-type": "image/jpeg" } });
+const subsonic = (body: object) => Response.json({ "subsonic-response": body });
+const library = (url: string) => {
+  if (url.includes("getCoverArt")) return art();
+  if (url.includes("getArtists")) return subsonic({ artists: { index: [{ artist: [{ name: "Artist", coverArt: "ar-1" }] }] } });
+  if (url.includes("getAlbum")) return subsonic({ album: { song: [{ id: "so-0", track: 1 }, { id: "so-1", track: 2 }] } });
+};
+const answering = (stats: unknown) => async (url: string) => library(url) ?? Response.json(stats);
+const preamp = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
+const asked = () => preamp.mock.calls.map(([url]) => url.replace("http://preamp:4534", ""));
 beforeEach(() => {
   preamp.mockReset();
-  preamp.mockImplementation(async () => Response.json(answer));
+  preamp.mockImplementation(answering(answer));
   vi.stubGlobal("fetch", preamp);
   db().exec("DELETE FROM public_stats");
 });
@@ -36,33 +44,69 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const snapshot = () => store.takeSnapshot({ "remote-user": "sub-1" });
+const snapshot = (showWhen = false) => store.takeSnapshot({ "remote-user": "sub-1" }, showWhen);
 const alice = { subject: "sub-1", id: "7" };
 
 describe("a snapshot", () => {
-  it("asks preamp for the caller's own stats, naming no user", async () => {
-    await snapshot();
-    const calls = preamp.mock.calls as unknown as [string, RequestInit][];
-    expect(calls.map(([url]) => url)).toEqual(
-      ["30d", "1y", "all"].map((r) => `http://preamp:4534/admin/listening?range=${r}`),
-    );
-    expect(calls[0][1].headers).toEqual({ "remote-user": "sub-1" });
+  it("asks preamp for the caller's own stats in every range, on their clock, naming no user", async () => {
+    await store.takeSnapshot({ "remote-user": "sub-1" }, true, { tz: "60", zone: "Europe/Paris" });
+    expect(asked()).toEqual([
+      ...["7d", "30d", "90d", "1y", "all"].map((r) => `/admin/listening?range=${r}&tz=60&zone=Europe%2FParis`),
+      "/rest/getArtists?f=json",
+      "/rest/getAlbum?id=al-1&f=json",
+      "/rest/getCoverArt?id=al-1&size=256",
+      "/rest/getCoverArt?id=ar-1&size=256",
+    ]);
+    expect(preamp.mock.calls.every(([, init]) => JSON.stringify(init!.headers) === '{"remote-user":"sub-1"}')).toBe(true);
   });
 
-  it("copies only what is on the list", async () => {
-    expect((await snapshot()).all).toEqual({
-      plays: 3,
-      seconds: 600,
-      artists: [{ name: "Artist", plays: 3 }],
-      albums: [{ name: "Album", artist: "Artist", plays: 3 }],
-      tracks: [{ name: "Song", artist: "Artist", plays: 3 }],
+  it("copies only what is on the list, with no id of preamp's", async () => {
+    const { ranges, covers, photos, places, showWhen } = await snapshot();
+    expect(showWhen).toBe(false);
+    expect(covers).toEqual({ "0": "data:image/jpeg;base64,anBlZw==", "1": "data:image/jpeg;base64,anBlZw==" });
+    expect(photos).toEqual({ Artist: "1" });
+    // Only the listed song's, under its published id
+    expect(places).toEqual({ "0": "2/2" });
+    expect(ranges.all).toStrictEqual({
+      totals: { plays: 3, seconds: 600, artists: 1, albums: 1, songs: 1 },
+      topArtists: [{ id: "0", name: "Artist", albumId: "0", plays: 3, seconds: 600 }],
+      topAlbums: [{ id: "0", name: "Album", artist: "Artist", plays: 3 }],
+      topSongs: [{ id: "0", title: "Song", artist: "Artist", albumId: "0", plays: 3 }],
       genres: [{ name: "Rock", plays: 3 }],
     });
+  });
+
+  it("goes without the place of a song whose album is gone", async () => {
+    preamp.mockImplementation(async (url) => (url.includes("getAlbum") ? subsonic({ status: "failed" }) : answering(answer)(url)));
+    expect((await snapshot()).places).toEqual({});
+  });
+
+  it("holds nothing about when unless asked to", async () => {
+    expect(JSON.stringify(await snapshot())).not.toMatch(/2026-01-02|byHour|series|bucket/);
+    expect((await snapshot(true)).ranges.all).toMatchObject({
+      bucket: "day",
+      series: [{ bucket: "2026-01-02", plays: 3, seconds: 600 }],
+      byHour: [3],
+    });
+  });
+
+  it.each([
+    ["that is missing", () => new Response("not found", { status: 404 })],
+    ["preamp refuses", () => Response.json({ "subsonic-response": { status: "failed" } })],
+    ["that could run something", () => new Response("<svg/>", { headers: { "content-type": "image/svg+xml" } })],
+    ["too big to keep", () => new Response("x".repeat(100_001), { headers: { "content-type": "image/png" } })],
+  ])("goes without a cover %s", async (_, cover) => {
+    preamp.mockImplementation(async (url) => (url.includes("getCoverArt") ? cover() : answering(answer)(url)));
+    expect((await snapshot()).covers).toEqual({});
   });
 
   it("is not taken from a refusal", async () => {
     preamp.mockResolvedValueOnce(new Response("no", { status: 403 }));
     await expect(snapshot()).rejects.toThrow("403");
+    preamp.mockImplementation(async (url) =>
+      url.includes("getCoverArt") ? new Response("broken", { status: 500 }) : answering(answer)(url),
+    );
+    await expect(snapshot()).rejects.toThrow("500");
   });
 });
 
@@ -79,17 +123,34 @@ describe("a public page", () => {
     const { token } = store.publish(db(), alice, "A", await snapshot());
     store.turnOff(db(), alice.subject);
     expect(store.readPublic(db(), token)).toBeNull();
-    expect(store.refresh(db(), alice.subject, await snapshot())).toBeNull();
+    expect(store.refresh(db(), alice.subject, token, await snapshot())).toBeNull();
     expect(store.listPages(db())).toEqual([]);
     expect(store.publish(db(), alice, "A", await snapshot()).token).not.toBe(token);
   });
 
   it("holds still until refreshed", async () => {
     const { token } = store.publish(db(), alice, "A", await snapshot());
-    preamp.mockImplementation(async () => Response.json({ ...answer, totals: { ...answer.totals, plays: 9 } }));
-    expect(store.readPublic(db(), token)!.snapshot.all.plays).toBe(3);
-    store.refresh(db(), alice.subject, await snapshot());
-    expect(store.readPublic(db(), token)!.snapshot.all.plays).toBe(9);
+    preamp.mockImplementation(answering({ ...answer, totals: { ...answer.totals, plays: 9 } }));
+    const plays = () => store.readPublic(db(), token)!.snapshot.ranges.all.totals.plays;
+    expect(plays()).toBe(3);
+    store.refresh(db(), alice.subject, token, await snapshot());
+    expect(plays()).toBe(9);
+  });
+
+  it("is not refreshed with a snapshot taken under another choice about when", async () => {
+    const page = store.publish(db(), alice, "A", await snapshot());
+    expect(page.showWhen).toBe(false);
+    expect(store.refresh(db(), alice.subject, page.token, await snapshot(true))).toBeNull();
+    expect(JSON.stringify(store.readPublic(db(), page.token))).not.toContain("byHour");
+    expect(store.publish(db(), alice, "A", await snapshot(true)).showWhen).toBe(true);
+  });
+
+  it("goes when its owner turns out to have a new account", async () => {
+    store.publish(db(), alice, "A", await snapshot());
+    store.dropStale(db(), alice.subject, alice.id);
+    expect(store.pageOf(db(), alice.subject)).not.toBeNull();
+    store.dropStale(db(), alice.subject, "8");
+    expect(store.pageOf(db(), alice.subject)).toBeNull();
   });
 
   it("can be removed by token or by user", async () => {
@@ -113,30 +174,3 @@ describe("the display name", () => {
   });
 });
 
-describe("the page's HTML", () => {
-  const evil = `"><script>alert(1)</script><img src=x onerror='y'>&`;
-  const range = {
-    plays: 1,
-    seconds: 60,
-    artists: [{ name: evil, plays: 1 }],
-    albums: [{ name: evil, artist: evil, plays: 1 }],
-    tracks: [{ name: evil, artist: evil, plays: 1 }],
-    genres: [{ name: evil, plays: 1 }],
-  };
-  const page = { name: evil, asOf: "2026-03-04", snapshot: { "30d": range, "1y": range, all: range } };
-
-  it("escapes every value", () => {
-    const html = publicPage(page, "30d");
-    expect(html).not.toMatch(/<script|<img|onerror='/);
-    // The name in title and heading, six list values, and each of the four names again as a tooltip
-    expect(html.split(escapeHtml(evil))).toHaveLength(2 + 6 + 4 + 1);
-  });
-
-  it("says when it is from, and keeps the theme across range links", () => {
-    const html = publicPage(page, "1y", "dark");
-    expect(html).toContain("as of Mar 4, 2026");
-    expect(html).toContain('<a href="?range=1y&amp;theme=dark" aria-current="page">12 months</a>');
-    expect(html).not.toContain("prefers-color-scheme");
-    expect(publicPage(page, "all")).toContain("prefers-color-scheme");
-  });
-});

@@ -57,6 +57,10 @@ const MIGRATIONS = [
     subject TEXT PRIMARY KEY, user_id TEXT NOT NULL, token TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL, as_of TEXT NOT NULL, snapshot TEXT NOT NULL
   );
+  CREATE TABLE public_image (
+    token TEXT NOT NULL REFERENCES public_stats (token) ON DELETE CASCADE,
+    name TEXT NOT NULL, type TEXT NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY (token, name)
+  );
   `,
 ];
 

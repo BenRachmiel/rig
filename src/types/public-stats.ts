@@ -1,28 +1,20 @@
-/** Everything a public page can say. What is not named here is never published. */
-export interface PublicRange {
-  plays: number;
-  seconds: number;
-  artists: { name: string; plays: number }[];
-  albums: { name: string; artist: string; plays: number }[];
-  tracks: { name: string; artist: string; plays: number }[];
-  genres: { name: string; plays: number }[];
+import type { DashboardStats, ListeningRange } from "@/lib/listening-api";
+
+/** Everything a public page can say, frozen when its owner asked. What is not here is never published. */
+export interface Snapshot {
+  /** Off leaves every range without its series, buckets and hours. */
+  showWhen: boolean;
+  /**
+   * Published picture id (not preamp's) -> where to load it from. Taken as data URLs, stored as names
+   * of rows in public_image, and addresses on the page. An album without art has none.
+   */
+  covers: Record<string, string>;
+  /** Artist name -> picture id of their photo. */
+  photos: Record<string, string>;
+  /** Published song id -> its track/of on its disc. */
+  places: Record<string, string>;
+  ranges: Record<ListeningRange, DashboardStats>;
 }
-
-export const PUBLIC_RANGES = [
-  { value: "30d", label: "30 days" },
-  { value: "1y", label: "12 months" },
-  { value: "all", label: "All time" },
-] as const;
-
-export type PublicRangeKey = (typeof PUBLIC_RANGES)[number]["value"];
-export type Snapshot = Record<PublicRangeKey, PublicRange>;
-
-export const PUBLIC_LISTS = [
-  { key: "artists", title: "Top artists" },
-  { key: "albums", title: "Top albums" },
-  { key: "tracks", title: "Top tracks" },
-  { key: "genres", title: "Genres" },
-] as const;
 
 export const MAX_PUBLIC_NAME = 40;
 
@@ -32,6 +24,7 @@ export interface SharePage {
   name: string;
   /** YYYY-MM-DD, UTC. */
   asOf: string;
+  showWhen: boolean;
 }
 
 /** As an admin sees anyone's. */

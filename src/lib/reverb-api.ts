@@ -1,6 +1,7 @@
 import type { SongID3, AlbumSummary, ArtistSummary, AlbumWithSongsID3, SubsonicResponse, StructuredLyric } from "@/types/api";
 
-import { byName, cleanFilename } from "@/lib/folder-name";
+import { photosByName } from "@/lib/artist-photos";
+import { byName } from "@/lib/folder-name";
 import { readJson } from "@/lib/read-json";
 import { trackRequest } from "@/stores/net-store";
 
@@ -89,13 +90,7 @@ export const reverbApi = {
   },
 
   /** Artist name, and the folder named after it -> the id of their photo. */
-  artistPhotos: async (): Promise<Map<string, string>> => {
-    const artists = await reverbApi.getArtists();
-    const by = (key: (name: string) => string) =>
-      artists.flatMap(({ name, coverArt }): [string, string][] => (coverArt ? [[key(name), coverArt]] : []));
-    // Last wins: a name spelled exactly so comes before a folder's version of another
-    return new Map([...by(cleanFilename), ...by((name) => name)]);
-  },
+  artistPhotos: async (): Promise<Map<string, string>> => photosByName(await reverbApi.getArtists()),
 
   /** An artist and their albums, by name or folder name; null when preamp has no such artist. */
   findArtist: async (name: string): Promise<(ArtistSummary & { album?: AlbumSummary[] }) | null> => {

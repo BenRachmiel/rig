@@ -14,7 +14,7 @@ export function HourChart({ byHour }: { byHour: number[] }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>When you listen</CardTitle>
+        <CardTitle>Time of day</CardTitle>
         <CardDescription>{peak === null ? "Plays by hour of day" : `Busiest around ${formatHour(peak)}`}</CardDescription>
       </CardHeader>
       <CardContent>

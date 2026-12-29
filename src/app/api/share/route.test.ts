@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterAll } from "vitest";
+import { describe, it, expect, vi, afterAll, beforeEach } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -6,13 +6,21 @@ import path from "node:path";
 const dir = mkdtempSync(path.join(tmpdir(), "rig-api-share-"));
 vi.mock("@/lib/env", () => ({ DATA_DIR: dir, PREAMP_ADMIN_URL: "http://preamp:4534" }));
 
-const { closeDb } = await import("@/lib/db");
+const { closeDb, db } = await import("@/lib/db");
 const { DELETE, GET, POST, PUT } = await import("./route");
+const { GET: PREVIEW } = await import("./preview/route");
 
-const stats = { totals: { plays: 0, seconds: 0 }, topArtists: [], topAlbums: [], topSongs: [], genres: [] };
-const preamp = vi.fn(async (url: string) =>
-  Response.json(url.endsWith("/whoami") ? { id: "5", username: "u", status: "active", admin: false } : stats),
-);
+const stats = {
+  totals: { plays: 0, seconds: 0 }, topArtists: [], topAlbums: [], topSongs: [], genres: [], series: [], byHour: [], bucket: "day",
+};
+const me = { id: "5", username: "u", status: "active", admin: false };
+let onStats = () => {};
+const preamp = vi.fn(async (url: string) => {
+  if (url.endsWith("/whoami")) return Response.json(me);
+  if (url.includes("getArtists")) return Response.json({ "subsonic-response": { artists: {} } });
+  onStats();
+  return Response.json(stats);
+});
 vi.stubGlobal("fetch", preamp);
 
 afterAll(() => {
@@ -47,5 +55,62 @@ describe("/api/share", () => {
     preamp.mockClear();
     expect((await POST(as("bob", { name: " " }))).status).toBe(400);
     expect(preamp).not.toHaveBeenCalled();
+  });
+});
+
+describe("what becomes of an account", () => {
+  beforeEach(async () => {
+    Object.assign(me, { id: "5", status: "active" });
+    onStats = () => {};
+    await DELETE(as("carol"));
+    await POST(as("carol", { name: "Carol" }));
+  });
+  const stored = async () => (await pageOf(await GET(as("carol")))) as { asOf: string } | null;
+
+  it("drops the page of an earlier account on looking", async () => {
+    me.id = "6";
+    expect(await stored()).toBeNull();
+    me.id = "5";
+    expect(await stored()).toBeNull();
+  });
+
+  it("drops it on refreshing too", async () => {
+    me.id = "6";
+    expect((await PUT(as("carol"))).status).toBe(404);
+  });
+
+  it.each([
+    ["publicizing", () => POST(as("carol", { name: "Again" }))],
+    ["refreshing", () => PUT(as("carol"))],
+  ])("stores nothing for someone shut out while %s", async (_, act) => {
+    await DELETE(as("carol"));
+    await POST(as("carol", { name: "Carol" }));
+    // What rig's own disabling does, landing between the two checks
+    onStats = () => {
+      me.status = "disabled";
+      db().exec("DELETE FROM public_stats");
+    };
+    expect((await act()).status).toBe(403);
+    expect(db().prepare("SELECT count(*) AS n FROM public_stats").get()).toEqual({ n: 0 });
+  });
+});
+
+describe("showing when", () => {
+  it("is off unless asked for, and kept by a refresh", async () => {
+    Object.assign(me, { id: "5", status: "active" });
+    onStats = () => {};
+    const off = await pageOf(await POST(as("dan", { name: "Dan", showWhen: "yes" })));
+    expect(off.showWhen).toBe(false);
+    expect((await pageOf(await PUT(as("dan", { zone: "UTC" })))).showWhen).toBe(false);
+    expect((await pageOf(await POST(as("dan", { name: "Dan", showWhen: true })))).showWhen).toBe(true);
+    expect((await pageOf(await PUT(as("dan")))).showWhen).toBe(true);
+  });
+
+  it("is what the preview is told", async () => {
+    const preview = async (query: string) =>
+      (await (await PREVIEW(new Request(`http://rig/api/share/preview${query}`))).json()).snapshot;
+    expect((await preview("")).ranges.all).not.toHaveProperty("byHour");
+    expect((await preview("?showWhen=true&zone=UTC")).ranges.all).toHaveProperty("byHour");
+    expect(preamp.mock.calls.filter(([url]) => url.includes("/admin/listening")).at(-1)![0]).toContain("zone=UTC");
   });
 });
