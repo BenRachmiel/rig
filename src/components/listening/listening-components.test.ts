@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import { demoListening } from "@/lib/listening-demo";
 import { genreSlices } from "./genre-chart";
 import { statTiles } from "./stat-cards";
-import { topRows } from "./top-lists";
+import { topRows, trackPlaces } from "./top-lists";
+import type { SongID3 } from "@/types/api";
 
 describe("genreSlices", () => {
   const genres = (n: number) => Array.from({ length: n }, (_, i) => ({ name: `g${i}`, plays: 100 - i }));
@@ -42,6 +43,21 @@ describe("topRows", () => {
     const song = topRows(stats, "songs")[0];
     expect(song.subtitle).toBe(stats.topSongs[0].artist);
     expect(song.albumId).toBe(stats.topSongs[0].albumId);
+  });
+});
+
+describe("trackPlaces", () => {
+  const song = (id: string, track: number, discNumber?: number) => ({ id, track, discNumber }) as SongID3;
+
+  it("counts each disc on its own", () => {
+    const places = trackPlaces([{ song: [song("a", 1, 1), song("b", 2, 1), song("c", 1, 2)] }]);
+    expect([places.get("a"), places.get("c")]).toEqual(["1/2", "1/1"]);
+  });
+
+  it("counts up to the highest number when files are missing, and skips unnumbered songs", () => {
+    const places = trackPlaces([{ song: [song("a", 7), song("b", 0)] }]);
+    expect(places.get("a")).toBe("7/7");
+    expect(places.has("b")).toBe(false);
   });
 });
 
