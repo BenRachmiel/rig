@@ -44,6 +44,8 @@ export function useGlide<T extends HTMLElement>() {
     };
     const size = new ResizeObserver(go);
     size.observe(el);
+    // What is in it can grow too
+    if (el.firstElementChild) size.observe(el.firstElementChild);
     HOLD.forEach((type) => el.addEventListener(type, stop, { passive: true }));
     LET_GO.forEach((type) => el.addEventListener(type, go, { passive: true }));
     return () => {

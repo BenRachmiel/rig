@@ -6,7 +6,7 @@ const FIRST_DECADE = 1900;
 const PAGE = 500;
 const LAST_KEY = "home-decade";
 
-function shuffle<T>(items: T[]): T[] {
+export function shuffle<T>(items: T[]): T[] {
   const out = [...items];
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));

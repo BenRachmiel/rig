@@ -3,21 +3,19 @@ import { toast } from "sonner";
 import { useLoaded } from "@/hooks/use-loaded";
 import type { Release } from "@/lib/about/connections";
 import { readJson } from "@/lib/read-json";
+import { similarTo } from "@/lib/try-out";
 
 /** Another artist, with their folder when the library has them. */
 export type Located = { mbid: string; name: string; why?: string; folder?: string };
 
 export function useSimilar(artist: string) {
-  const load = useCallback(
-    () => fetch(`/api/library/about/similar?${new URLSearchParams({ artist })}`).then((r) => readJson<{ similar: Located[] }>(r)),
-    [artist],
-  );
+  const load = useCallback(() => similarTo(artist), [artist]);
   const { data, error } = useLoaded(load);
   // An extra: the page stands without it
   useEffect(() => {
     if (error) console.warn("no similar artists", error);
   }, [error]);
-  return data?.similar;
+  return data;
 }
 
 /** `renewed` counts the times the page was asked to update. */

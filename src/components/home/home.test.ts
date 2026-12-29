@@ -6,12 +6,15 @@ import { pickDecade } from "@/lib/decade";
 import { listeningApi } from "@/lib/listening-api";
 import type { ListeningStats } from "@/lib/listening";
 import { reverbApi } from "@/lib/reverb-api";
+import { pickTryOut } from "@/lib/try-out";
 import { useSettingsStore } from "@/stores/settings-store";
 import type { AlbumSummary } from "@/types/api";
 import { RIDGE_HEIGHT, RIDGE_ROWS, ridgeLine } from "./ridge";
 import { RidgeHero } from "./ridge-hero";
 import { FromADecade, JumpBackIn } from "./shelves";
 import { WeekLine } from "./week-line";
+
+vi.mock("@/lib/try-out", () => ({ pickTryOut: vi.fn(async () => null) }));
 
 // Before the imports: the settings store takes hold of the storage as it is made
 const store = vi.hoisted(() => {
@@ -91,9 +94,19 @@ describe("WeekLine", () => {
     week(0, 1, 3, 0);
     const { container } = await render(WeekLine);
     expect(container.textContent).toBe(
-      "Stats this week2h · 4 plays · most played: Ferrous · top song: Rust · busiest day: Tue, Dec 22 · 2 days in a row→",
+      "Stats this week2h · 4 plays · most played: Ferrous · top song: Rust · busiest day: Tue, Dec 22→",
     );
     expect(container.querySelector("a")!.getAttribute("href")).toBe("/stats");
+  });
+
+  it("ends with an album to try, which has a link of its own", async () => {
+    week(4);
+    const pick = vi.mocked(pickTryOut).mockResolvedValueOnce({ ...album("Slag"), artist: "Cinder" });
+    const { container } = await render(WeekLine);
+    expect(pick).toHaveBeenCalledWith(["Ferrous"]);
+    const link = [...container.querySelectorAll("a")].find((a) => a.textContent === "Try out: Slag by Cinder")!;
+    expect(link.getAttribute("href")).toBe("/library-album/Slag");
+    expect(link.parentElement!.closest("a")).toBeNull();
   });
 
   it("does not compare days when there is one", async () => {
