@@ -185,6 +185,7 @@ export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pull
         controls={<>{seek}{transport}</>}
         swipe={swipeHandlers}
         onSeek={engine.seek}
+        onPlay={resume}
         onClose={() => onImmersive(false)}
       />
     );
@@ -239,7 +240,11 @@ export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pull
       </div>
     </div>
   );
-  const visual = <div className={cn("min-h-0 w-full", compact ? "flex-1" : panel && !side ? "flex-[2]" : "max-h-[50dvh] flex-1")}>{stage}</div>;
+  const visual = (
+    <SongContextMenu {...menu}>
+      <div className={cn("min-h-0 w-full", compact ? "flex-1" : panel && !side ? "flex-[2]" : "max-h-[50dvh] flex-1")}>{stage}</div>
+    </SongContextMenu>
+  );
 
   const mode = (label: React.ReactNode, onClick: () => void, on: boolean, name?: string) => (
     <button onClick={onClick} aria-pressed={on} aria-label={name} className="flex h-full flex-1 justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring">
@@ -274,15 +279,15 @@ export function AlbumUI({ queue, currentTrackIndex, immersive, onImmersive, pull
         </p>
         <SongMenu {...menu} className="text-foreground [&_svg]:size-5">
           <DropdownMenuSeparator />
-          <DropdownMenuCheckboxItem className="pointer-coarse:min-h-11" checked={normalizationEnabled} onCheckedChange={setNormalizationEnabled}>
+          <DropdownMenuCheckboxItem checked={normalizationEnabled} onCheckedChange={setNormalizationEnabled}>
             <AudioLines />
             Normalize the volume
           </DropdownMenuCheckboxItem>
-          <DropdownMenuItem className="pointer-coarse:min-h-11" onClick={onAbandon}>
+          <DropdownMenuItem onClick={onAbandon}>
             <Undo2 />
             Back to clips
           </DropdownMenuItem>
-          <DropdownMenuItem className="pointer-coarse:min-h-11" onClick={end}>
+          <DropdownMenuItem onClick={end}>
             <X />
             Stop and clear the queue
           </DropdownMenuItem>

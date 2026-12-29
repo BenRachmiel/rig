@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArtistPhoto } from "@/components/library/artist-photo";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
+import { artistMenu, SongContextMenu } from "@/components/library/song-menu";
 import type { Located } from "@/lib/similar";
 import { useArtistAlbums } from "@/hooks/use-tracks";
 import { libraryHref } from "@/lib/album-path";
@@ -61,17 +62,19 @@ function Card({ connection, folder }: { connection: Located; folder: string }) {
   const newest = albums.find((a) => a.indexed)?.indexed;
 
   return (
-    <li className="flex items-center gap-3 rounded-lg border bg-card p-3">
-      <Link href={libraryHref(folder)} className="group flex min-w-0 flex-1 items-center gap-3">
-        <ArtistPhoto coverArt={newest?.coverArt} px={PHOTO_PX} className="size-12" />
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-medium group-hover:underline">{connection.name}</span>
-          {connection.why && <span className="block truncate text-xs text-muted-foreground">{connection.why}</span>}
-        </span>
-      </Link>
-      {newest && (
-        <AlbumPlayButton album={newest} title={connection.name} size="icon" variant="outline" className="rounded-full pointer-coarse:size-11" />
-      )}
-    </li>
+    <SongContextMenu {...artistMenu(folder)}>
+      <li className="flex items-center gap-3 rounded-lg border bg-card p-3">
+        <Link href={libraryHref(folder)} className="group flex min-w-0 flex-1 items-center gap-3">
+          <ArtistPhoto coverArt={newest?.coverArt} px={PHOTO_PX} className="size-12" />
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-medium group-hover:underline">{connection.name}</span>
+            {connection.why && <span className="block truncate text-xs text-muted-foreground">{connection.why}</span>}
+          </span>
+        </Link>
+        {newest && (
+          <AlbumPlayButton album={newest} title={connection.name} size="icon" variant="outline" className="rounded-full pointer-coarse:size-11" />
+        )}
+      </li>
+    </SongContextMenu>
   );
 }

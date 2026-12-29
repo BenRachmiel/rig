@@ -7,6 +7,7 @@ import { Enlarge, ENLARGED_PX } from "@/components/ui/enlarge";
 import { reverbApi } from "@/lib/reverb-api";
 import { useSearchParams } from "next/navigation";
 import { About } from "@/components/library/about";
+import { artistMenu, SongContextMenu, SongMenu } from "@/components/library/song-menu";
 import { LoadFailed } from "@/components/library/load-failed";
 import { RelatedArtists } from "@/components/library/connections";
 import { useConnections, useSimilar } from "@/hooks/use-connections";
@@ -102,6 +103,7 @@ function Artist({ name }: { name: string }) {
     else window.history.replaceState(null, "", window.location.pathname);
   };
 
+  const menu = { ...artistMenu(name), here: true };
   const photo = <ArtistPhoto coverArt={artist?.photo} px={PHOTO_PX} className="size-24 sm:size-44 shadow-2xl" />;
 
   return (
@@ -110,11 +112,17 @@ function Artist({ name }: { name: string }) {
     <CoverWash src={albums[0]?.coverSrc} />
     <div className="page flex flex-col gap-6">
       <div className="flex items-center gap-4">
-        {artist?.photo ? (
-          <Enlarge src={reverbApi.coverArtUrl(artist.photo, ENLARGED_PX)} title={name} className="rounded-full">{photo}</Enlarge>
-        ) : photo}
+        <SongContextMenu {...menu}>
+          <div className="rounded-full">
+            {artist?.photo ? (
+              <Enlarge src={reverbApi.coverArtUrl(artist.photo, ENLARGED_PX)} title={name} className="rounded-full">{photo}</Enlarge>
+            ) : photo}
+          </div>
+        </SongContextMenu>
         <div className="min-w-0">
-          <h1 className="text-4xl md:text-6xl font-bold tracking-tight break-words">{name}</h1>
+          <SongContextMenu {...menu}>
+            <h1 className="w-fit max-w-full text-4xl md:text-6xl font-bold tracking-tight break-words">{name}</h1>
+          </SongContextMenu>
           <p className="font-mono text-xs uppercase text-muted-foreground">
             {!failed && `${albums.length} album${albums.length !== 1 ? "s" : ""}`}
             {tracks > 0 && ` · ${tracks} track${tracks !== 1 ? "s" : ""}`}
@@ -129,6 +137,7 @@ function Artist({ name }: { name: string }) {
                 <Shuffle className="mr-1.5 h-3.5 w-3.5" />
                 Shuffle
               </Button>
+              <SongMenu {...menu} className="size-8" />
             </div>
           )}
         </div>

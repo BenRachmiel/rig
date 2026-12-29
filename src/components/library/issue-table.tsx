@@ -16,7 +16,9 @@ import {
 } from "@/components/ui/table";
 import * as libraryApi from "@/lib/library-api";
 import { AlbumLink } from "@/components/library/album-link";
-import { albumHref } from "@/lib/album-path";
+import { artistMenu, SongContextMenu, songsOf } from "@/components/library/song-menu";
+import { songAt } from "@/components/library/text-hits";
+import { albumHref, libraryHref } from "@/lib/album-path";
 import { artistPath } from "@/lib/folder-name";
 import { isValidYear } from "@/lib/validate";
 import { albumKey } from "@/components/library/issue-wizard";
@@ -186,14 +188,16 @@ function SongIssueTable({
           {items.map((song) => {
             // From the path, since folder names need not match the tags
             const parts = song.path.split("/");
-            const artistHref = `/library/${encodeURIComponent(parts.length > 1 ? parts[0] : song.artist)}`;
-            const songAlbumHref = albumHref(song.path) ?? artistHref;
+            const folder = parts.length > 1 ? parts[0] : song.artist;
+            const songAlbumHref = albumHref(song.path) ?? libraryHref(folder);
             return (
             <TableRow key={song.path}>
               <TableCell className="font-medium">
-                <Link href={songAlbumHref} className="hover:underline">
-                  {song.title}
-                </Link>
+                <SongContextMenu title={song.title} songs={songAt(song)}>
+                  <Link href={songAlbumHref} className="hover:underline">
+                    {song.title}
+                  </Link>
+                </SongContextMenu>
               </TableCell>
               <TableCell data-label="Artist">
                 {isArtistType ? (
@@ -204,15 +208,19 @@ function SongIssueTable({
                     onChange={(e) => setEdit(song.path, "artist", e.target.value)}
                   />
                 ) : (
-                  <Link href={artistHref} className="hover:underline">
-                    {song.artist}
-                  </Link>
+                  <SongContextMenu {...artistMenu(folder)}>
+                    <Link href={libraryHref(folder)} className="hover:underline">
+                      {song.artist}
+                    </Link>
+                  </SongContextMenu>
                 )}
               </TableCell>
               <TableCell data-label="Album">
-                <Link href={songAlbumHref} className="hover:underline">
-                  {song.album}
-                </Link>
+                <SongContextMenu kind="album" title={song.album} songs={songsOf(folder, song.album)}>
+                  <Link href={songAlbumHref} className="hover:underline">
+                    {song.album}
+                  </Link>
+                </SongContextMenu>
               </TableCell>
               <TableCell data-label="Genre">
                 <Input
@@ -305,12 +313,9 @@ function AlbumIssueTable({
                 <AlbumLink artist={album.artist} album={album.name} />
               </TableCell>
               <TableCell className="max-md:basis-full">
-                <Link
-                  href={`/library/${encodeURIComponent(album.artist)}`}
-                  className="hover:underline"
-                >
-                  {album.artist}
-                </Link>
+                <SongContextMenu {...artistMenu(album.artist)}>
+                  <Link href={libraryHref(album.artist)} className="hover:underline">{album.artist}</Link>
+                </SongContextMenu>
               </TableCell>
               <TableCell data-label="Year">{album.year || "—"}</TableCell>
               <TableCell data-label="Genre">{album.genre || "—"}</TableCell>

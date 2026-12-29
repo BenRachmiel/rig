@@ -49,7 +49,7 @@ An album's page shows what you play on it, its credits, label and release detail
   <img src="docs/images/artist-mobile.webp" width="280" alt="An artist page on a phone">
 </p>
 
-Browse by date added, name or artist, open an artist's albums in place (on a phone, on their own page) and play them from the cover, search by lyrics, genre and year, and edit tags, covers and folders in place. Tap a cover or a photo to see it whole. Every song and album has a menu, also at a right click or a long press: play, queue, add to a playlist, and go to the album or artist. A song can be rated and marked as a favorite there too.
+Browse by date added, name or artist, open an artist's albums in place (on a phone, on their own page) and play them from the cover, search by lyrics, genre and year, and edit tags, covers and folders in place. Tap a cover or a photo to see it whole. Every song, album, artist and playlist has a menu at a right click or a long press: play, queue, add to a playlist, and go to the album or artist. A song can be rated and marked as a favorite there too.
 
 **Admin → Library** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album.
 Lyrics come from [LRCLIB](https://lrclib.net). You read what was found and untick what you don't want before anything is written. When a song's lyrics are not found, or are the wrong ones, find it on LRCLIB yourself and paste the link. A track known to have no words is marked `[Instrumental]`, so it stops counting as a gap.

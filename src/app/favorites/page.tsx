@@ -34,7 +34,7 @@ export default function FavoritesPage() {
       kind="Songs you marked"
       favorites
       items={items}
-      empty="Nothing here yet. Tap the heart in the player, or pick Add to favorites from a song's menu."
+      empty="Nothing here yet. Tap the heart in the player, or pick Favorite from a song's menu."
       onRemove={remove}
     />
   );

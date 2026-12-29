@@ -1,6 +1,6 @@
 "use client";
 
-import { SongContextMenu, SongMenu } from "@/components/library/song-menu";
+import { albumMenu, SongContextMenu, SongMenu } from "@/components/library/song-menu";
 import { RowMark } from "@/components/library/row-mark";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
 import { sameAlbum, useReverbSession } from "@/contexts/reverb-session-context";
@@ -77,13 +77,15 @@ export function YourListening({ tracks, total }: { tracks: Track[]; total?: Play
         })}
       </ol>
       {unplayed && (
-        <div className="flex items-center gap-3 rounded-lg border p-3">
-          <p className="min-w-0 flex-1 text-sm">
-            <span className="block truncate font-medium">{unplayed.name}</span>
-            <span className="text-xs text-muted-foreground">In your library, never played</span>
-          </p>
-          <AlbumPlayButton album={unplayed} size="icon" variant="outline" className="rounded-full pointer-coarse:size-11" />
-        </div>
+        <SongContextMenu {...albumMenu(unplayed.id, unplayed.name)}>
+          <div className="flex items-center gap-3 rounded-lg border p-3">
+            <p className="min-w-0 flex-1 text-sm">
+              <span className="block truncate font-medium">{unplayed.name}</span>
+              <span className="text-xs text-muted-foreground">In your library, never played</span>
+            </p>
+            <AlbumPlayButton album={unplayed} size="icon" variant="outline" className="rounded-full pointer-coarse:size-11" />
+          </div>
+        </SongContextMenu>
       )}
     </section>
   );

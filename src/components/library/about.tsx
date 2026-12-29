@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Play } from "lucide-react";
+import { SongContextMenu, songsOf, type Thing } from "@/components/library/song-menu";
 import { Button } from "@/components/ui/button";
 import type { Answer as Kept } from "@/lib/about/cache";
 import type { About as Known } from "@/lib/about/lookup";
@@ -25,6 +26,12 @@ function status({ due, at, failed }: Answer, now: number) {
   return days > 0 ? `Updates in ${days} day${days !== 1 ? "s" : ""}` : "Updating in the background";
 }
 
+const thingOf = ({ name, album, song, play }: Mention): Thing => ({
+  title: name,
+  play,
+  ...(song ? { songs: async () => [song] } : { kind: "album", songs: songsOf(album.artist, album.name) }),
+});
+
 /** The article's text, with what it names made playable. */
 function Story({ text, mentions }: { text: string; mentions: Mention[] }) {
   return findMentions(text, mentions).map((piece, i) =>
@@ -37,10 +44,12 @@ function Story({ text, mentions }: { text: string; mentions: Mention[] }) {
         </Fragment>
       ))
     ) : (
-      <button key={i} onClick={piece.mention.play} className="text-left underline decoration-primary/50 underline-offset-4 hover:decoration-primary" aria-label={`Play ${piece.text}`}>
-        {piece.mention.pending ? <Loader2 className="mr-0.5 inline size-2.5 animate-spin" /> : <Play className="mr-0.5 inline size-2.5 fill-current" />}
-        {piece.text}
-      </button>
+      <SongContextMenu key={i} {...thingOf(piece.mention)}>
+        <button onClick={piece.mention.play} className="text-left underline decoration-primary/50 underline-offset-4 hover:decoration-primary" aria-label={`Play ${piece.text}`}>
+          {piece.mention.pending ? <Loader2 className="mr-0.5 inline size-2.5 animate-spin" /> : <Play className="mr-0.5 inline size-2.5 fill-current" />}
+          {piece.text}
+        </button>
+      </SongContextMenu>
     ),
   );
 }

@@ -9,6 +9,8 @@ import { trackPlaces } from "@/lib/track-places";
  * Each function must stay the same one from one render to the next.
  */
 export const Artwork = createContext({
+  /** What is listed is in the viewer's own library, to be played. */
+  playable: true,
   /** Nothing is no picture. */
   coverUrl: reverbApi.coverArtUrl as (id: string, size: number) => string | undefined,
   artistPhotos: reverbApi.artistPhotos,

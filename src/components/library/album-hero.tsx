@@ -3,21 +3,17 @@
 import { albumArtistOf } from "@/lib/album-order";
 import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
-import { ExternalLink, MoreHorizontal, Pencil, Save, Upload } from "lucide-react";
+import { ExternalLink, Pencil, Save, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { libraryHref } from "@/lib/album-path";
 import * as libraryApi from "@/lib/library-api";
 import { rymSearchUrl } from "@/lib/links";
 import { reportError } from "@/lib/report-error";
 import { cn, formatTime } from "@/lib/utils";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
-import { SongMenuItems, songsOf } from "@/components/library/song-menu";
+import { artistMenu, SongContextMenu, SongMenu, songsOf } from "@/components/library/song-menu";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
 import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 import { Enlarge } from "@/components/ui/enlarge";
@@ -105,6 +101,7 @@ export function AlbumHero({
   );
 
   const album = { artist: albumArtistOf(tags) ?? artistName, name: tags?.album ?? albumName };
+  const menu = { kind: "album" as const, title: albumName, songs: songsOf(album.artist, album.name) };
   const cover = coverSrc && `${coverSrc}${coverSrc.includes("?") ? "&" : "?"}v=${coverKey}`;
   const seconds = tracks.reduce((sum, t) => sum + (t.tags?.duration ?? 0), 0);
   const meta = [initialYear, initialGenre, tracks.length > 0 && `${tracks.length} track${tracks.length !== 1 ? "s" : ""}`, seconds > 0 && formatTime(seconds)]
@@ -114,24 +111,29 @@ export function AlbumHero({
   return (
     <div className={cn("flex flex-wrap items-start gap-4", !editing && "md:items-end md:gap-6")}>
       <CoverWash src={coverSrc} />
-      {cover ? (
-        <Enlarge src={cover} title={`the cover of ${albumName}`} className="rounded-md">
-          <img key={coverKey} src={cover} alt="Cover" className={cn(COVER, "object-cover", !editing && COVER_LARGE)} />
-        </Enlarge>
-      ) : (
-        <div className={cn(COVER, "relative bg-muted", !editing && COVER_LARGE)}>
-          <CoverPlaceholder />
+      <SongContextMenu {...menu}>
+        <div className="shrink-0">
+          {cover ? (
+            <Enlarge src={cover} title={`the cover of ${albumName}`} className="rounded-md">
+              <img key={coverKey} src={cover} alt="Cover" className={cn(COVER, "object-cover", !editing && COVER_LARGE)} />
+            </Enlarge>
+          ) : (
+            <div className={cn(COVER, "relative bg-muted", !editing && COVER_LARGE)}>
+              <CoverPlaceholder />
+            </div>
+          )}
         </div>
-      )}
+      </SongContextMenu>
 
       <div className="flex flex-1 flex-col gap-1.5 min-w-0 py-0.5">
-        <h1 className={cn("font-bold tracking-tight break-words", editing ? "text-xl md:text-3xl" : "text-2xl md:text-5xl")}>{albumName}</h1>
-        <Link
-          href={`/library/${encodeURIComponent(artistName)}`}
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors break-words"
-        >
-          {artistName}
-        </Link>
+        <SongContextMenu {...menu}>
+          <h1 className={cn("self-start font-bold tracking-tight break-words", editing ? "text-xl md:text-3xl" : "text-2xl md:text-5xl")}>{albumName}</h1>
+        </SongContextMenu>
+        <SongContextMenu {...artistMenu(artistName)}>
+          <Link href={libraryHref(artistName)} className="self-start text-sm text-muted-foreground hover:text-foreground transition-colors break-words">
+            {artistName}
+          </Link>
+        </SongContextMenu>
         {meta && (
           <span className="font-mono text-xs uppercase text-muted-foreground">{meta}</span>
         )}
@@ -175,37 +177,28 @@ export function AlbumHero({
             />
           )}
 
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button variant="ghost" size="icon" className="h-8 w-8 pointer-coarse:size-11" aria-label="More actions" />
-              }
-            >
-              <MoreHorizontal className="h-4 w-4" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              {tracks.length > 0 && <SongMenuItems album onAlbumPage songs={songsOf(album.artist, album.name)} />}
-              <DropdownMenuItem render={<a href={rymSearchUrl(artistName, albumName)} target="_blank" rel="noopener noreferrer" />}>
-                <ExternalLink className="h-4 w-4" />
-                Search RYM
-              </DropdownMenuItem>
-              {canEdit && (
-                <>
-                  <DropdownMenuItem
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploading}
-                  >
-                    <Upload className="h-4 w-4" />
-                    {uploading ? "Uploading..." : "Upload cover"}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={onStartRename}>
-                    <Pencil className="h-4 w-4" />
-                    Rename artist
-                  </DropdownMenuItem>
-                </>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <SongMenu {...menu} className="size-8">
+            <DropdownMenuSeparator />
+            <DropdownMenuItem render={<a href={rymSearchUrl(artistName, albumName)} target="_blank" rel="noopener noreferrer" />}>
+              <ExternalLink />
+              Search RYM
+            </DropdownMenuItem>
+            {canEdit && (
+              <>
+                <DropdownMenuItem
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
+                >
+                  <Upload />
+                  {uploading ? "Uploading..." : "Upload cover"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onStartRename}>
+                  <Pencil />
+                  Rename artist
+                </DropdownMenuItem>
+              </>
+            )}
+          </SongMenu>
         </div>
       </div>
       {nav && <div className="w-full lg:w-auto lg:self-start">{nav}</div>}

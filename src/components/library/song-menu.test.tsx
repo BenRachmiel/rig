@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { toast } from "sonner";
 import type { SongID3 } from "@/types/api";
 
 const session = vi.hoisted(() => ({
@@ -10,13 +11,14 @@ const session = vi.hoisted(() => ({
   enqueue: vi.fn(() => false),
   playSongs: vi.fn(),
 }));
+const onPhone = vi.hoisted(() => ({ matches: false }));
 const api = vi.hoisted(() => ({
   findAlbum: vi.fn(), star: vi.fn(async () => {}), unstar: vi.fn(async () => {}), setRating: vi.fn(async () => {}),
 }));
 vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => session }));
 vi.mock("@/lib/reverb-api", () => ({ reverbApi: api }));
 
-import { SongContextMenu, SongMenu, songsOf } from "./song-menu";
+import { artistMenu, SongContextMenu, SongMenu, songsOf } from "./song-menu";
 
 const song = { id: "s1", title: "Refugee", albumId: "a1", artist: "TP", path: "TP/Torpedoes/01.mp3", userRating: 3 } as SongID3;
 const onRow = vi.fn();
@@ -26,7 +28,7 @@ let root: Root;
 
 const row = () => document.querySelector<HTMLElement>("[data-row]")!;
 const item = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => (i.getAttribute("aria-label") ?? i.textContent) === name);
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => (i.getAttribute("aria-label") ?? i.textContent)?.startsWith(name));
 const render = (more: Partial<React.ComponentProps<typeof SongContextMenu>> = {}) =>
   act(async () => root.render(
     <SongContextMenu songs={async () => [song]} title="Refugee" {...more}>
@@ -45,6 +47,9 @@ const choose = (name: string) => act(async () => item(name)!.click());
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  onPhone.matches = false;
+  vi.stubGlobal("matchMedia", () => onPhone);
+  document.elementFromPoint = () => row();
   vi.clearAllMocks();
   session.state.annotations = {};
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -93,7 +98,7 @@ describe("a song's menu", () => {
     await render();
     await rightClick();
     await choose("Play");
-    expect(session.playSongs).toHaveBeenCalledWith([song]);
+    expect(session.playSongs).toHaveBeenCalledWith([song], undefined);
     const play = vi.fn();
     await render({ play });
     await rightClick();
@@ -152,16 +157,58 @@ describe("a song's menu", () => {
     const songs = vi.fn().mockRejectedValueOnce(new Error("down")).mockResolvedValue([song]);
     await render({ songs });
     await rightClick();
-    for (const name of ["Rate 5 stars", "Add to favorites", "View album"]) expect(item(name)!.getAttribute("aria-disabled")).toBe("true");
+    for (const name of ["Rate 5 stars", "Favorite", "View album"]) expect(item(name)!.getAttribute("aria-disabled")).toBe("true");
     await choose("Play next");
     expect(session.enqueue).toHaveBeenCalledWith([song], true);
   });
 
-  it("has no stars for an album, and no links on the album's page", async () => {
-    await render({ album: true, onAlbumPage: true });
+  it("has no stars for an album, and leads from its page only to the artist", async () => {
+    await render({ kind: "album", here: true });
     await rightClick();
     expect(item("Play next")).toBeDefined();
-    for (const name of ["Rate 5 stars", "Add to favorites", "View album"]) expect(item(name)).toBeUndefined();
+    expect(item("View artist")!.textContent).toBe("View artistTP");
+    for (const name of ["Rate 5 stars", "Favorite", "View album"]) expect(item(name)).toBeUndefined();
+  });
+
+  it("asks for an artist's songs only when one of them is wanted", async () => {
+    const songs = vi.fn(async () => [song]);
+    await render({ ...artistMenu("AC/DC"), songs });
+    await rightClick();
+    expect(songs).not.toHaveBeenCalled();
+    expect(item("View artist")!.getAttribute("href")).toBe("/library/AC%2FDC");
+    await choose("Shuffle");
+    expect(session.playSongs).toHaveBeenCalledWith([song], { shuffle: true });
+  });
+
+  it("plays nothing when there is nothing in it", async () => {
+    const shown = vi.spyOn(toast, "error").mockReturnValue("");
+    await render({ kind: "playlist", songs: async () => [] });
+    await rightClick();
+    await choose("Play");
+    expect(session.playSongs).not.toHaveBeenCalled();
+    expect(shown).toHaveBeenCalled();
+  });
+
+  it("holds the page still under a finger on a phone, until it closes", async () => {
+    onPhone.matches = true;
+    await render();
+    const page = row().parentElement!;
+    page.style.overflow = "auto";
+    await hold(row());
+    expect(menus()).toBe(1);
+    expect(page.style.overflow).toBe("hidden");
+    await act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(page.style.overflow).toBe("auto");
+  });
+
+  it("closes at the browser's Back, before anything under it", async () => {
+    const watcher = { onclose: () => {}, destroy: vi.fn() };
+    vi.stubGlobal("CloseWatcher", vi.fn(function () { return watcher; }));
+    await render();
+    await rightClick();
+    await act(async () => watcher.onclose());
+    expect(menus()).toBe(0);
+    expect(watcher.destroy).toHaveBeenCalled();
   });
 });
 

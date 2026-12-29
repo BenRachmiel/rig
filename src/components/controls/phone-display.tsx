@@ -25,7 +25,7 @@ export function PhoneDisplay({ song, lift }: { song: SongID3; lift: MotionValue<
   const onWords = useSongTouch(seek, lift);
   const time = (seconds: number) => (engine.isBuffering ? "-:--" : formatTime(seconds));
   return (
-    <div ref={display} className="relative flex h-14 items-center pr-1.5 animate-in fade-in duration-300">
+    <div ref={display} data-thing className="relative flex h-14 items-center pr-1.5 animate-in fade-in duration-300">
       <SongContextMenu songs={async () => [song]} title={song.title} play={engine.resume}>
         {/* All of it opens the player: the album and the artist are a tap further there, or in the menu */}
         <button

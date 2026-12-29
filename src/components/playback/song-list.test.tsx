@@ -30,6 +30,7 @@ function Harness() {
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   container = document.body.appendChild(document.createElement("main"));
   root = createRoot(container);

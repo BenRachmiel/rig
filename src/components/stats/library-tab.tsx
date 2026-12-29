@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { albumMenu, artistMenu } from "@/components/library/song-menu";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -95,7 +96,11 @@ export function LibraryTab({ user }: { user: string }) {
             ) : query.view === "line" ? (
               <LineView rows={result.rows} label={MEASURES[query.measure]} format={formatValue} />
             ) : (
-              <BarList rows={result.rows} format={formatValue} />
+              <BarList
+                rows={result.rows}
+                format={formatValue}
+                thingOf={query.group === "artist" ? (r) => artistMenu(r.label) : query.group === "album" ? (r) => albumMenu(r.key, r.label) : undefined}
+              />
             )}
           </CardContent>
         </Card>

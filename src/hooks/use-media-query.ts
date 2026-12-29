@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 
 export const DESKTOP_QUERY = "(min-width: 861px)";
+/** Fingers. */
+export const COARSE_QUERY = "(pointer: coarse)";
 /** Its opposite, so that the breakpoint is written once. */
 export const PHONE_QUERY = `not all and ${DESKTOP_QUERY}`;
 

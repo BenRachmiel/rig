@@ -35,6 +35,7 @@ export function PhonePill({ song, lift, className }: { song: SongID3; lift: Moti
   const still = reduce ? false : "position";
   return (
     <motion.div
+      data-thing
       layout={!reduce}
       layoutDependency={named}
       transition={{ duration: 0.3, ease: "easeOut" }}

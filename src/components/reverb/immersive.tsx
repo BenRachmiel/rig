@@ -4,9 +4,11 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { createPortal } from "react-dom";
 import { Minimize2 } from "lucide-react";
 import type { SwipeableHandlers } from "react-swipeable";
+import { SongContextMenu } from "@/components/library/song-menu";
 import { useAudioReactivity } from "@/hooks/use-audio-reactivity";
 import { activeLineIndex } from "@/lib/lyrics";
 import type { Scope } from "@/lib/track-analyser";
+import { menuOpen } from "@/lib/menu-open";
 import { cn } from "@/lib/utils";
 import { useSettingsStore } from "@/stores/settings-store";
 import type { SongID3 } from "@/types/api";
@@ -28,11 +30,12 @@ interface ImmersiveProps {
   /** Handlers for swipes, from where touches bubble: not through a portal. */
   swipe: SwipeableHandlers;
   onSeek: (time: number) => void;
+  onPlay: () => void;
   onClose: () => void;
 }
 
 /** The song over the whole screen: its synced lyrics in front of the visualiser, or that alone. */
-export function Immersive({ song, position, isPlaying, analyserNode, stage, controls, swipe, onSeek, onClose }: ImmersiveProps) {
+export function Immersive({ song, position, isPlaying, analyserNode, stage, controls, swipe, onSeek, onPlay, onClose }: ImmersiveProps) {
   const glow = useAudioReactivity(analyserNode, isPlaying);
   const { shown, show, hold, hide } = useControls();
   const view = useSettingsStore((s) => s.reverbView);
@@ -43,7 +46,7 @@ export function Immersive({ song, position, isPlaying, analyserNode, stage, cont
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) close();
+      if (e.key === "Escape" && !e.defaultPrevented && !menuOpen()) close();
       else show();
     };
     window.addEventListener("keydown", onKey);
@@ -90,10 +93,12 @@ export function Immersive({ song, position, isPlaying, analyserNode, stage, cont
         {stage}
       </div>
       <div data-controls className="absolute inset-x-0 top-0 z-10 flex items-start gap-2 bg-gradient-to-b from-background to-transparent p-4 pb-8">
-        <div className="min-w-0 flex-1 text-xs text-muted-foreground">
-          <p className="truncate text-sm text-foreground">{song.title}</p>
-          <p className="truncate">{song.artist} · {song.album}</p>
-        </div>
+        <SongContextMenu title={song.title} songs={async () => [song]} play={onPlay}>
+          <div className="min-w-0 flex-1 text-xs text-muted-foreground">
+            <p className="truncate text-sm text-foreground">{song.title}</p>
+            <p className="truncate">{song.artist} · {song.album}</p>
+          </div>
+        </SongContextMenu>
         <div className={cn("flex shrink-0", fading)}>
           <div className="relative size-12"><ViewToggle /></div>
           <button onClick={onClose} aria-label="Leave immersive mode" title="Leave immersive mode" className="mt-1 flex size-11 items-center justify-center text-muted-foreground transition-colors hover:text-foreground">

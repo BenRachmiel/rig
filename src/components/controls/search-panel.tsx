@@ -4,8 +4,9 @@ import { memo, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { Captions, Music, Search, Settings, User } from "lucide-react";
 import { useLibrarySearch } from "@/components/library/search-results";
-import { SongContextMenu, songsIn } from "@/components/library/song-menu";
+import { albumMenu, artistMenu, SongContextMenu, songsIn } from "@/components/library/song-menu";
 import { pageOf, songAt, useTextHits } from "@/components/library/text-hits";
+import { LABEL } from "@/components/ui/border-label";
 import { Kbd } from "@/components/ui/kbd";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLoaded } from "@/hooks/use-loaded";
@@ -19,7 +20,6 @@ import type { SongID3 } from "@/types/api";
 import { thumb } from "./parts";
 import { PlaceButton } from "./place-button";
 import { usePlaces } from "./places";
-import { LABEL } from "@/components/ui/border-label";
 import { Rise, RiseAction } from "./rise";
 
 const RECENT = 2;
@@ -90,7 +90,7 @@ export const SearchPanel = memo(function SearchPanel({ onClose, onLyrics }: Sear
     ...places,
     ...(recent.data ?? []).map((a) => ({
       id: a.id, group: "Recent", name: a.name, about: `Album · ${a.artist}`, image: cover(a), href: albumIdHref(a.id),
-      menu: { album: true, songs: songsIn(a.id), title: a.name },
+      menu: albumMenu(a.id, a.name),
     })),
   ];
   const matching = (): Entry[] => [
@@ -98,10 +98,11 @@ export const SearchPanel = memo(function SearchPanel({ onClose, onLyrics }: Sear
     ...(results?.artists ?? []).slice(0, SHOWN).map((a) => ({
       id: `artist-${a.id}`, group: "Artists", name: a.name, image: <User />, href: libraryHref(a.name),
       about: `${a.albumCount} ${a.albumCount === 1 ? "album" : "albums"}`,
+      menu: artistMenu(a.name),
     })),
     ...(results?.albums ?? []).slice(0, SHOWN).map((a) => ({
       id: a.id, group: "Albums", name: a.name, about: a.artist, image: cover(a), href: albumIdHref(a.id),
-      menu: { album: true, songs: songsIn(a.id), title: a.name },
+      menu: albumMenu(a.id, a.name),
     })),
     ...(results?.songs ?? []).slice(0, SHOWN).map((s) => ({
       id: s.id, group: "Songs", name: s.title, about: `${s.artist} · ${s.album}`, image: cover(s), href: albumIdHref(s.albumId),

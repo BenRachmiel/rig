@@ -40,14 +40,14 @@ describe("About", () => {
   it("plays what the text names", async () => {
     replies = [Response.json({ ...answer, about: { ...answer.about, article: { ...article, text: 'It opens with "Airbag".' } } })];
     const play = vi.fn();
-    await act(async () => root.render(<About artist="Band" mentions={[{ name: "Airbag", kind: "track", play }]} />));
+    await act(async () => root.render(<About artist="Band" mentions={[{ name: "Airbag", kind: "track", album: { artist: "Band", name: "OK" }, play }]} />));
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Play Airbag"]')!.click());
     expect(play).toHaveBeenCalled();
   });
 
   it("sets the article's paragraphs apart, though they come one line break apart", async () => {
     replies = [Response.json({ ...answer, about: { ...answer.about, article: { ...article, text: 'First, on "Airbag".\nSecond.\nThird.' } } })];
-    await act(async () => root.render(<About artist="Band" mentions={[{ name: "Airbag", kind: "track", play: vi.fn() }]} />));
+    await act(async () => root.render(<About artist="Band" mentions={[{ name: "Airbag", kind: "track", album: { artist: "Band", name: "OK" }, play: vi.fn() }]} />));
     expect(document.querySelectorAll("[data-paragraph-gap]")).toHaveLength(2);
     expect(document.querySelector('button[aria-label="Play Airbag"]')).not.toBeNull();
     expect(text()).toContain('First, on "Airbag".Second.Third.');
@@ -75,7 +75,7 @@ describe("About", () => {
     // As a browser does it: the text has scrolled to the name before anything hears of the focus
     vi.spyOn(HTMLElement.prototype, "scrollTop", "get").mockReturnValue(330);
     replies = [Response.json({ ...answer, about: { ...answer.about, article: { ...article, text: 'Then "Airbag".' } } })];
-    await act(async () => root.render(<About artist="Band" mentions={[{ name: "Airbag", kind: "track", play: vi.fn() }]} />));
+    await act(async () => root.render(<About artist="Band" mentions={[{ name: "Airbag", kind: "track", album: { artist: "Band", name: "OK" }, play: vi.fn() }]} />));
     await act(async () => document.querySelector<HTMLButtonElement>('button[aria-label="Play Airbag"]')!.focus());
     expect(text()).toContain("Show less");
   });

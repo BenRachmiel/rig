@@ -16,7 +16,7 @@ export const pageOf = (path: string) => {
 };
 
 /** The song of a match. preamp goes by the album's tag, and by the folder where there is none. */
-export const songAt = ({ path, album }: Hit) => {
+export const songAt = ({ path, album }: Pick<Hit, "path" | "album">) => {
   const [artist, folder] = path.split("/").slice(0, -1);
   return songsOf(artist ?? "", album || (folder ?? ""), path);
 };

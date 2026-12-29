@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import Link from "next/link";
+import { albumMenu, SongContextMenu } from "@/components/library/song-menu";
 import { BorderLabel } from "@/components/ui/border-label";
 import { useGlide } from "@/hooks/use-glide";
 import { useLoaded } from "@/hooks/use-loaded";
@@ -60,9 +61,11 @@ function Line({ week }: { week: ListeningStats }) {
           {album && (
             <>
               {" · "}
-              <Link href={albumIdHref(album.id)} className="relative z-10 -mx-2.5 -my-3.5 inline-block px-2.5 py-3.5 -outline-offset-8 text-foreground underline-offset-4 hover:underline">
-                Try out: {album.name} by {album.artist}
-              </Link>
+              <SongContextMenu {...albumMenu(album.id, album.name)}>
+                <Link href={albumIdHref(album.id)} className="relative z-10 -mx-2.5 -my-3.5 inline-block px-2.5 py-3.5 -outline-offset-8 text-foreground underline-offset-4 hover:underline">
+                  Try out: {album.name} by {album.artist}
+                </Link>
+              </SongContextMenu>
             </>
           )}
         </div>
