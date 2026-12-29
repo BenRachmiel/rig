@@ -1,9 +1,10 @@
-/** Releases by the names in an album's tags, to fill in what the tags lack. */
+/** Releases of an album, to fill in what its tags lack: by the names in them, or of the release group it is matched to. */
 import { cached, heldAnswer } from "./cache";
+import { earliestFirst } from "./credits";
 import type { How } from "./of";
 import { failAs } from "@/lib/api-error";
 import { db } from "@/lib/db";
-import { buildReleaseSearchUrl, fetchMusicBrainzInTurn } from "@/lib/musicbrainz";
+import { buildReleaseGroupSearchUrl, buildReleaseSearchUrl, fetchMusicBrainzInTurn } from "@/lib/musicbrainz";
 import type { MusicBrainzResult } from "@/types/api";
 
 interface Release {
@@ -15,30 +16,46 @@ interface Release {
 }
 
 const LIMIT = 5;
+/** The most MusicBrainz lists at once, to find a group's earliest among. */
+const GROUP_LIMIT = 100;
+
+const topTag = (tags: { name: string; count: number }[] = []) => [...tags].sort((a, b) => b.count - a.count)[0]?.name ?? "";
 
 const read = (r: Release): MusicBrainzResult => ({
   id: r.id,
   title: r.title,
   artist: r["artist-credit"]?.[0]?.name ?? "",
   year: (r.date ?? "").slice(0, 4),
-  genre: [...(r.tags ?? [])].sort((a, b) => b.count - a.count)[0]?.name ?? "",
+  genre: topTag(r.tags),
 });
+
+export const STALE = "Could not refresh, so the old answer was kept";
 
 const partsOf = (artist: string, album: string) => [`releases/${artist}/${album}`];
 
-/** The best matches, remembered like the rest. */
-export async function releasesNamed(artist: string, album: string, { refresh, background }: How = {}): Promise<MusicBrainzResult[]> {
-  const { found } = await cached<MusicBrainzResult[]>(
+/** The best matches, remembered like the rest. No match at all is remembered as a miss. */
+export async function releasesNamed(
+  artist: string,
+  album: string,
+  { refresh, background, gaps, releaseGroup }: How & { releaseGroup?: string } = {},
+): Promise<MusicBrainzResult[]> {
+  const { found, failed } = await cached<MusicBrainzResult[]>(
     db(),
     () => partsOf(artist, album),
     () =>
       failAs(502, async () => {
-        const url = buildReleaseSearchUrl(artist, album, LIMIT);
+        const url = releaseGroup ? buildReleaseGroupSearchUrl(releaseGroup, GROUP_LIMIT) : buildReleaseSearchUrl(artist, album, LIMIT);
         const { releases = [] } = (await fetchMusicBrainzInTurn(url, background ? { order: 0 } : {})) as { releases?: Release[] };
-        return releases.map(read);
+        // A search by name is in order of likeness; the releases of one group are all alike
+        const best = releaseGroup ? [...releases].sort(earliestFirst).slice(0, LIMIT) : releases;
+        // Few releases of a group are tagged, so one without takes what the others say
+        const shared = releaseGroup ? topTag(releases.flatMap((r) => r.tags ?? [])) : "";
+        return best.length ? best.map(read).map((r) => ({ ...r, genre: r.genre || shared })) : null;
       }),
-    { refresh, wait: background },
+    { refresh, wait: background, gaps },
   );
+  // Someone who asked in person makes do with the old answer; a run has to say it did not get a new one
+  if (failed && background) throw new Error(STALE);
   return found ?? [];
 }
 

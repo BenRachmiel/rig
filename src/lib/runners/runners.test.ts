@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeDb, db } from "@/lib/db";
+import { releasesHeld } from "@/lib/about/releases";
 import { nextRequest } from "@/test-helpers";
 import { getState } from "@/lib/discover/service";
 import { isKeptUp, start, statusOf, stop, type Run } from "./registry";
@@ -30,8 +31,8 @@ const reset = () => {
 };
 /** Photos leave a second between artists. */
 const ended = (id: string) => vi.waitFor(() => expect(statusOf(id).running).toBe(false), { timeout: 4000 });
-const call = (handler: (r: Request) => Promise<Response>, id: unknown) =>
-  handler(nextRequest("http://rig/api/runners", { method: "POST", body: JSON.stringify({ id }) }));
+const call = (handler: (r: Request) => Promise<Response>, id: unknown, mode?: string) =>
+  handler(nextRequest("http://rig/api/runners", { method: "POST", body: JSON.stringify({ id, mode }) }));
 
 beforeEach(async () => {
   asked.mockClear();
@@ -131,9 +132,76 @@ describe("the runners", () => {
     expect(preamp.mock.calls[0][1].headers).toMatchObject({ "remote-user": "alice" });
   });
 
+  const run = async (id: string, mode?: string) => {
+    expect((await call(POST, id, mode)).status).toBe(202);
+    await ended(id);
+  };
+  const urls = () => asked.mock.calls.map(([url]) => url);
+
+  it("fill gaps by asking again only after a miss, and refresh all by asking for everything", async () => {
+    await run("albums");
+    // The album has a match, its artist none
+    asked.mockClear();
+    await run("albums", "gaps");
+    expect(urls().filter((u) => u.includes("/release-group?query=") || u.includes("/release?release-group="))).toEqual([]);
+    asked.mockClear();
+    await run("albums", "all");
+    expect(urls()).toContainEqual(expect.stringContaining("/release?release-group="));
+    expect(statusOf("albums").result).toMatchObject({ failed: 0 });
+  });
+
+  it("count a refresh that fails, though the old answer is kept", async () => {
+    await run("albums");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    asked.mockRejectedValue(new Error("busy"));
+    await run("albums", "all");
+    expect(statusOf("albums").result).toMatchObject({ failed: 1 });
+    asked.mockImplementation(async (url) => answers.find(([part]) => url.includes(part))?.[1] ?? {});
+  });
+
+  it("find fixes among the releases of the group an album is matched to", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ items: [{ artist: "Band", name: "Debut" }], total: 1 }));
+    await run("albums");
+    asked.mockClear();
+    await run("fixes");
+    expect(urls()).toEqual([expect.stringContaining("rgid%3Arg")]);
+  });
+
+  it("take the genre from the rest of a group when the earliest release has none", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ items: [{ artist: "Band", name: "Debut" }], total: 1 }));
+    await run("albums");
+    asked.mockImplementationOnce(async () => ({ releases: [{ id: "later", title: "Debut", date: "2010", tags: [{ name: "rock", count: 2 }] }, { id: "first", title: "Debut", date: "1999" }] }));
+    await run("fixes");
+    expect(releasesHeld("Band", "Debut")).toMatchObject([{ id: "first", genre: "rock" }, { id: "later", genre: "rock" }]);
+  });
+
+  it("all run in order, noting the one that cannot", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ items: [], total: 0 }));
+    await run("all");
+    // No ListenBrainz token here
+    expect(statusOf("all")).toMatchObject({ error: null, result: { failed: [{ error: "Similar artists: LISTENBRAINZ_TOKEN is not set" }] } });
+    for (const id of ["artists", "albums", "fixes", "search"]) expect(statusOf(id)).toMatchObject({ running: false, at: expect.any(Number), error: null });
+    expect((await call(POST, "all", "some")).status).toBe(400);
+  });
+
+  it("all stop together", async () => {
+    await fs.mkdir(root + "/music/Other", { recursive: true });
+    let answer!: (body: object) => void;
+    asked.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    await call(POST, "all");
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled());
+    stop("all");
+    answer({});
+    await ended("all");
+    await ended("artists");
+    expect(statusOf("all").error).toBe("Stopped");
+    expect(statusOf("artists").error).toBe("Stopped");
+    expect(statusOf("albums").at).toBeNull();
+  });
+
   it("are listed, and refuse what they are not or cannot do", async () => {
     const { runners } = await (await GET()).json();
-    expect(runners.map((r: { id: string }) => r.id)).toEqual(["artists", "albums", "similar", "photos", "fixes", "search"]);
+    expect(runners.map((r: { id: string }) => r.id)).toEqual(["all", "artists", "albums", "similar", "photos", "fixes", "search"]);
     expect((await call(POST, "constructor")).status).toBe(400);
     expect((await call(DELETE, "nope")).status).toBe(400);
     expect((await call(POST, "similar")).status).toBe(503);

@@ -13,6 +13,11 @@ export function buildReleaseSearchUrl(artist: string, album: string, limit: numb
   return `${MB_BASE}/release?query=${encodeURIComponent(query)}&fmt=json&limit=${limit}`;
 }
 
+/** The releases of a release group already matched, found as a search so that they come with their tags. */
+export function buildReleaseGroupSearchUrl(releaseGroup: string, limit: number): string {
+  return `${MB_BASE}/release?query=${encodeURIComponent(`rgid:${releaseGroup} AND status:official`)}&fmt=json&limit=${limit}`;
+}
+
 /**
  * Artist search by name. The query has no field prefix on purpose: the default search covers names,
  * aliases and sort names, so "Tatsuro Yamashita" finds 山下達郎, which a phrase on `artist:` misses.

@@ -31,7 +31,7 @@ it("starts a runner, follows it, and says how it went", async () => {
   expect(container.textContent).toContain("Never run");
   list.mockResolvedValue(going);
   await act(async () => container.querySelector<HTMLElement>('[aria-label="Run Artists"]')!.click());
-  expect(start).toHaveBeenCalledExactlyOnceWith("artists");
+  expect(start).toHaveBeenCalledExactlyOnceWith("artists", "update");
   expect(container.textContent).toContain("3 of 1,200");
   expect(container.querySelector('[aria-label="Stop Artists"]')).not.toBeNull();
 
@@ -43,4 +43,23 @@ it("starts a runner, follows it, and says how it went", async () => {
   await act(async () => container.querySelector<HTMLElement>('[aria-label="Run Artists"]')!.click());
   expect(toastError).toHaveBeenCalled();
   act(() => root.unmount());
+});
+
+it("asks before refreshing everything", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(runnersApi, "list").mockResolvedValue([runner({})]);
+  const start = vi.spyOn(runnersApi, "start").mockResolvedValue([runner({ running: true })]);
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  await act(async () => root.render(<RunnerList />));
+  const button = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === text)!;
+  await act(async () => button("Refresh all").click());
+  await act(async () => container.querySelector<HTMLElement>('[aria-label="Run Artists"]')!.click());
+  expect(start).not.toHaveBeenCalled();
+  // The dialog's own button comes after the mode's
+  const confirm = [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === "Refresh all") as HTMLElement;
+  await act(async () => confirm.click());
+  expect(start).toHaveBeenCalledExactlyOnceWith("artists", "all");
+  act(() => root.unmount());
+  container.remove();
 });

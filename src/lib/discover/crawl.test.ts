@@ -36,6 +36,32 @@ describe("mbidOf", () => {
 });
 
 describe("crawl", () => {
+  const known = () => {
+    const state = emptyState();
+    state.artists = { Hit: { mbid: "hit", at: 0 }, Miss: { mbid: null, at: NOW } };
+    state.graph = { hit: [row("x")] };
+    state.fetched = { hit: 0 };
+    return state;
+  };
+  const samples = [{ artist: "Hit", title: "t" }, { artist: "Miss", title: "t" }];
+
+  it("fills gaps by looking up only who was not found", async () => {
+    lookup.mockResolvedValue(null);
+    await crawl(samples, known(), "tok", save, NOW, undefined, "gaps");
+    expect(lookup.mock.calls.map(([, artist]) => artist)).toEqual(["Miss"]);
+    expect(similar).not.toHaveBeenCalled();
+  });
+
+  it("asks for everyone when refreshing all, and forgets no one it cannot find again", async () => {
+    lookup.mockResolvedValue(null);
+    similar.mockResolvedValue([]);
+    const state = known();
+    await crawl(samples, state, "tok", save, NOW, undefined, "all");
+    expect(lookup).toHaveBeenCalledTimes(2);
+    expect(similar).toHaveBeenCalledWith("hit");
+    expect(state.artists.Hit).toEqual({ mbid: "hit", at: NOW });
+  });
+
   it("resolves each artist by its sample track, then fetches its similar artists", async () => {
     lookup.mockResolvedValueOnce(found("m1")).mockResolvedValueOnce(found("m2"));
     similar.mockResolvedValue([row("x")]);

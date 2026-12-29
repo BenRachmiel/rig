@@ -100,6 +100,15 @@ export function editionOf({ date, country, "label-info": info = [] }: Release): 
   return { date: date ?? "", country: country ?? "", labels: [...labels].map(([name, catalog]) => ({ name, catalog })) };
 }
 
+/**
+ * Dates are YYYY[-MM[-DD]], so they sort as text. Padded with what sorts after digits and dashes, a
+ * vague date follows the exact ones it could stand for, and undated ones go last.
+ */
+export function earliestFirst(a: { date?: string }, b: { date?: string }) {
+  const [x, y] = [a, b].map(({ date }) => (date ?? "").padEnd(10, "~"));
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
 /** The credits and edition of a release group, read from its first official release. */
 export async function releaseOf(releaseGroup: string, turn: Turn = { order: nextTicket() }): Promise<{ credits: Credit[]; edition: Edition } | null> {
   const releases: { id: string; date?: string }[] = [];
@@ -111,10 +120,7 @@ export async function releaseOf(releaseGroup: string, turn: Turn = { order: next
     releases.push(...(page.releases ?? []));
     if (!page.releases?.length || releases.length >= (page["release-count"] ?? 0)) break;
   }
-  // Dates are YYYY[-MM[-DD]], so they sort as text. Padded with what sorts after digits and dashes, a
-  // vague date follows the exact ones it could stand for, and undated ones go last
-  const when = ({ date }: { date?: string }) => (date ?? "").padEnd(10, "~");
-  const [first] = [...releases].sort((a, b) => (when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : 0));
+  const [first] = [...releases].sort(earliestFirst);
   if (!first) return null;
   const release = (await fetchMusicBrainzInTurn(
     `${MB_BASE}/release/${first.id}?inc=recordings+labels+artist-rels+recording-level-rels+work-rels+work-level-rels&fmt=json`,

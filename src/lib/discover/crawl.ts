@@ -1,6 +1,7 @@
 import { ListenBrainzError, lookupArtist, similarArtists } from "./listenbrainz";
 import type { ArtistSample } from "./library";
 import type { State } from "./store";
+import type { RunMode } from "@/types/api";
 
 /** How long a resolution or similar-artist list is trusted before it is fetched again. */
 export const REFRESH_MS = 30 * 24 * 60 * 60 * 1000;
@@ -31,7 +32,8 @@ export function mbidOf(state: State, artist: string): string | null {
  * Bring `state` up to date: resolve artists that have no fresh answer, then fetch similar-artist
  * lists that are missing or stale. Mutates `state` and calls `save` after every network call, so a
  * dropped connection keeps what was done. A 4xx for one artist is recorded and the crawl carries
- * on; any other request error aborts it and propagates.
+ * on; any other request error aborts it and propagates. `mode` says what to ask for again; a new
+ * lookup that finds no one never forgets who an artist was found to be.
  */
 export async function crawl(
   samples: ArtistSample[],
@@ -40,7 +42,10 @@ export async function crawl(
   save: (state: State) => Promise<void>,
   now = Date.now(),
   progress: (done: number, total: number) => void = () => {},
+  mode: RunMode = "update",
 ): Promise<CrawlResult> {
+  const wanted = (at: number | undefined, missing: boolean) =>
+    mode === "all" || (mode === "gaps" ? missing : isStale(at, now));
   state.library = samples.map((s) => s.artist);
   let resolved = 0;
   const failed: CrawlResult["failed"] = [];
@@ -58,10 +63,11 @@ export async function crawl(
   let step = 0;
   for (const { artist, title } of samples) {
     progress(step++, 2 * samples.length);
-    if (artist in state.overrides || !title || !isStale(state.artists[artist]?.at, now)) continue;
+    const known = state.artists[artist];
+    if (artist in state.overrides || !title || !wanted(known?.at, !known?.mbid)) continue;
     const match = await attempt(artist, () => lookupArtist(token, artist, title));
     if (!match) continue;
-    state.artists[artist] = { mbid: match.value?.mbid ?? null, at: now };
+    state.artists[artist] = { mbid: match.value?.mbid ?? (mode === "update" ? null : (known?.mbid ?? null)), at: now };
     resolved++;
     await save(state);
   }
@@ -70,7 +76,7 @@ export async function crawl(
   const mbids = new Set(samples.map((s) => mbidOf(state, s.artist)).filter((m): m is string => !!m));
   for (const mbid of mbids) {
     progress(step++, samples.length + mbids.size);
-    if (!isStale(state.fetched[mbid], now)) continue;
+    if (!wanted(state.fetched[mbid], !state.graph[mbid]?.length)) continue;
     const names = samples.filter((s) => mbidOf(state, s.artist) === mbid).map((s) => s.artist);
     const list = await attempt(names.join(", "), () => similarArtists(mbid));
     if (!list) continue;

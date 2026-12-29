@@ -7,6 +7,7 @@ import { wikimedia, wikimediaQuery, WIKIDATA_API, WIKIDATA_ITEM } from "@/lib/wi
 import { linkedPage, relationsOf } from "./relations";
 import { isStale, mbidOf } from "./crawl";
 import type { State } from "./store";
+import type { RunMode } from "@/types/api";
 
 const COMMONS_FILE = "https://commons.wikimedia.org/wiki/File:";
 const COMMONS_DOWNLOAD = "https://commons.wikimedia.org/wiki/Special:FilePath/";
@@ -32,6 +33,7 @@ export interface PhotoResult {
 interface PhotoOptions {
   now?: number;
   pauseMs?: number;
+  mode?: RunMode;
   /** Whose; everyone Discover knows of when left out. */
   artists?: string[];
   progress?: (done: number, total: number) => void;
@@ -43,9 +45,9 @@ interface Claims {
 }
 
 /** The URL-encoded name of an artist's picture on Wikimedia Commons, or null. */
-async function commonsFile(state: State, mbid: string, pauseMs: number, now: number): Promise<string | null> {
+async function commonsFile(state: State, mbid: string, pauseMs: number, now: number, maxAge?: number): Promise<string | null> {
   // Nobody is waiting on a picture, so it goes behind those who are
-  const relations = (await relationsOf(state, "artist", mbid, { pauseMs, now, order: 0 })) ?? [];
+  const relations = (await relationsOf(state, "artist", mbid, { pauseMs, now, maxAge, order: 0 })) ?? [];
   const file = linkedPage(relations, "image", COMMONS_FILE);
   if (file) return file;
   const entity = linkedPage(relations, "wikidata", WIKIDATA_ITEM);
@@ -57,8 +59,8 @@ async function commonsFile(state: State, mbid: string, pauseMs: number, now: num
 }
 
 /** An artist's picture and the name to save it under, or null when there is none preamp can use. */
-async function download(state: State, mbid: string, pauseMs: number, now: number): Promise<{ name: string; data: Buffer } | null> {
-  const file = await commonsFile(state, mbid, pauseMs, now);
+async function download(state: State, mbid: string, pauseMs: number, now: number, maxAge?: number): Promise<{ name: string; data: Buffer } | null> {
+  const file = await commonsFile(state, mbid, pauseMs, now, maxAge);
   const res = file && (await wikimedia(`${COMMONS_DOWNLOAD}${file}?width=${PHOTO_WIDTH}`));
   if (!res) return null;
   const data = Buffer.from(await res.arrayBuffer());
@@ -81,14 +83,14 @@ async function writePhoto(dir: string, name: string, data: Buffer): Promise<void
 /**
  * Save a picture in the folder of each matched artist that has none. Every answer is kept in
  * `state`, so an artist is looked up once; a miss is tried again when stale, and a corrected match
- * at once. A picture the user put there is never touched. A failed request is recorded and the run
+ * at once. `mode` "gaps" tries every miss again, and "all" every artist. A picture the user put there is never touched. A failed request is recorded and the run
  * carries on, unless several fail in a row; file errors propagate.
  */
 export async function fetchPhotos(
   root: string,
   state: State,
   save: () => Promise<void>,
-  { now = Date.now(), pauseMs = MB_PAUSE_MS, artists = state.library, progress, onSaved }: PhotoOptions = {},
+  { now = Date.now(), pauseMs = MB_PAUSE_MS, mode = "update", artists = state.library, progress, onSaved }: PhotoOptions = {},
 ): Promise<PhotoResult> {
   const result: PhotoResult = { saved: 0, failed: [] };
   let failuresInARow = 0;
@@ -97,7 +99,8 @@ export async function fetchPhotos(
     progress?.(i, artists.length);
     const mbid = mbidOf(state, artist);
     const known = state.photos[artist];
-    if (!mbid || (known?.mbid === mbid && (known.hash || !isStale(known.at, now)))) continue;
+    const answered = known?.mbid === mbid && (known.hash || (mode === "update" && !isStale(known.at, now)));
+    if (!mbid || (mode !== "all" && answered)) continue;
 
     const dir = path.join(/*turbopackIgnore: true*/ root, artist);
     const files = await fs.readdir(dir).catch((e: NodeJS.ErrnoException) => {
@@ -111,7 +114,8 @@ export async function fetchPhotos(
 
     let photo: Awaited<ReturnType<typeof download>>;
     try {
-      photo = await download(state, mbid, pauseMs, now);
+      // Asked to redo things, the links are not taken from before either
+      photo = await download(state, mbid, pauseMs, now, mode === "update" ? undefined : 0);
       failuresInARow = 0;
     } catch (e) {
       result.failed.push({ artist, error: e instanceof Error ? e.message : String(e) });
@@ -121,6 +125,8 @@ export async function fetchPhotos(
       await sleep(pauseMs);
     }
 
+    // Finding nothing the second time round is no reason to take away the picture of the same artist
+    if (!photo && known?.mbid === mbid && known.hash) continue;
     if (photo) {
       await writePhoto(dir, photo.name, photo.data);
       result.saved++;
