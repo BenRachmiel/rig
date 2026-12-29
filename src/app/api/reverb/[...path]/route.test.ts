@@ -48,7 +48,7 @@ describe("Reverb proxy route", () => {
     expect(fetch.mock.calls[0][1].headers.get("if-modified-since")).toBe(modified);
   });
 
-  it.each(["getUser", "startScan", "createPlaylist"])("refuses %s", async (endpoint) => {
+  it.each(["getUser", "startScan", "createUser"])("refuses %s", async (endpoint) => {
     const { response, fetch } = call(endpoint);
     expect((await response).status).toBe(404);
     expect(fetch).not.toHaveBeenCalled();

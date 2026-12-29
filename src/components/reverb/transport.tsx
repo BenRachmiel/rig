@@ -10,16 +10,20 @@ interface TransportProps {
   onPrevious: () => void;
   onNext: () => void;
   canGoBack?: boolean;
+  /** Either side of the buttons. */
+  before?: React.ReactNode;
+  after?: React.ReactNode;
 }
 
 const SKIP_BUTTON =
   "size-11 rounded-full flex items-center justify-center opacity-80 hover:opacity-100 disabled:opacity-25 transition-opacity";
 
 /** Previous, play/pause, next. */
-export function Transport({ isPlaying, loading, unit, onPauseToggle, onPrevious, onNext, canGoBack = true }: TransportProps) {
+export function Transport({ isPlaying, loading, unit, onPauseToggle, onPrevious, onNext, canGoBack = true, before, after }: TransportProps) {
   const Icon = isPlaying ? Pause : Play;
   return (
-    <div className="flex items-center gap-5">
+    <div className="flex items-center gap-3 sm:gap-5">
+      {before}
       <button onClick={onPrevious} disabled={!canGoBack} className={SKIP_BUTTON} aria-label={`Previous ${unit}`} title={`Previous ${unit}`}>
         <SkipBack className="size-5" />
       </button>
@@ -33,6 +37,7 @@ export function Transport({ isPlaying, loading, unit, onPauseToggle, onPrevious,
       <button onClick={onNext} className={SKIP_BUTTON} aria-label={`Next ${unit}`} title={`Next ${unit}`}>
         <SkipForward className="size-5" />
       </button>
+      {after}
     </div>
   );
 }

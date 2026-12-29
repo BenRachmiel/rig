@@ -78,8 +78,8 @@ async function read(file: string, relative: string): Promise<string[]> {
   ];
 }
 
-/** Bring the index up to date with the files under `root`, leaving out `skip`. */
-export async function indexLibrary(database: DatabaseSync, root: string, skip: string) {
+/** Bring the index up to date with the files under `root`, leaving out `skip`. What `onFile` throws ends it. */
+export async function indexLibrary(database: DatabaseSync, root: string, skip: string, onFile = () => {}) {
   const known = new Map(
     (database.prepare("SELECT id, path, mtime, size FROM track").all() as { id: number; path: string; mtime: number; size: number }[]).map(
       (t) => [t.path, t],
@@ -107,6 +107,7 @@ export async function indexLibrary(database: DatabaseSync, root: string, skip: s
 
   const unread: string[] = [];
   for await (const relative of audioFiles(root, skip, unread)) {
+    onFile();
     const file = path.join(/*turbopackIgnore: true*/ root, relative);
     const stat = await fs.stat(file).catch((e: NodeJS.ErrnoException) => {
       if (e.code === "ENOENT") return null;
@@ -147,8 +148,12 @@ export async function indexLibrary(database: DatabaseSync, root: string, skip: s
     // A renamed or removed album takes its match with it
     if (!unread.length) {
       database
-        .prepare("DELETE FROM album_match WHERE NOT EXISTS (SELECT 1 FROM track WHERE instr(path, album_match.artist || ? || album_match.album || ?) = 1)")
-        .run(path.sep, path.sep);
+        // As a range, for the index on path. "0" is what comes after "/"
+        .prepare(
+          `DELETE FROM album_match WHERE NOT EXISTS (
+             SELECT 1 FROM track WHERE path > artist || '/' || album || '/' AND path < artist || '/' || album || '0')`,
+        )
+        .run();
     }
   });
 }

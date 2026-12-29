@@ -1,5 +1,15 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import fs from "node:fs/promises";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
+import { closeDb } from "@/lib/db";
 import { nextRequest } from "@/test-helpers";
+
+const dir = await vi.hoisted(async () => (await import("node:fs/promises")).mkdtemp((await import("node:os")).tmpdir() + "/releases-"));
+vi.mock("@/lib/env", () => ({ DATA_DIR: dir }));
+// No waiting between requests
+vi.mock("@/lib/musicbrainz", async (original) => {
+  const mb = await original<typeof import("@/lib/musicbrainz")>();
+  return { ...mb, fetchMusicBrainzInTurn: (url: string) => mb.fetchMusicBrainz(url) };
+});
 
 const mockFetch = vi.fn();
 global.fetch = mockFetch;
@@ -10,6 +20,10 @@ const BASE = "http://localhost/api/library/musicbrainz";
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+afterEach(async () => {
+  closeDb();
+  await fs.rm(dir, { recursive: true, force: true });
 });
 
 function mockMbResponse(releases: unknown[] = []) {
@@ -88,6 +102,17 @@ describe("GET /api/library/musicbrainz", () => {
     expect(data.results).toHaveLength(1);
     expect(data.results[0].title).toBe("OK Computer");
     expect(data.results[0].year).toBe("1997");
+  });
+
+  it("gives only what is known when told to ask nobody", async () => {
+    const names = { artist: "Radiohead", album: "OK Computer" };
+    const held = async () => (await (await GET(req({ ...names, held: "" }))).json()).results;
+    expect(await held()).toEqual([]);
+    expect(mockFetch).not.toHaveBeenCalled();
+    mockMbResponse([{ id: "abc", title: "OK Computer", date: "1997" }]);
+    await GET(req(names));
+    expect(await held()).toMatchObject([{ id: "abc", year: "1997", genre: "" }]);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it("returns 502 when MusicBrainz fails", async () => {

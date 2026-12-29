@@ -4,7 +4,7 @@ import { createContext, useContext, useRef, useCallback, useEffect, useMemo } fr
 import { useAudioEngine, type AudioEngineCallbacks } from "@/hooks/use-audio-engine";
 import { bufferTrack } from "@/lib/waveform";
 import { usePlaybackStore } from "@/stores/playback-store";
-import type { Clip } from "@/app/reverb/reducer";
+import type { Clip, Repeat } from "@/app/reverb/reducer";
 import type { SongID3 } from "@/types/api";
 import type { Scope } from "@/lib/track-analyser";
 
@@ -17,8 +17,9 @@ const noopCallbacks: AudioEngineCallbacks = {
 
 export interface PlaybackContextValue {
   playClip: (clip: Clip, quick?: boolean) => Promise<void>;
-  playAlbum: (songs: SongID3[], startIndex: number, paused?: boolean) => Promise<void>;
+  playAlbum: (songs: SongID3[], startIndex: number, paused?: boolean, repeat?: Repeat) => Promise<void>;
   playAlbumTrack: (index: number) => Promise<void>;
+  setQueue: (songs: SongID3[], index: number, repeat: Repeat) => void;
   nextTrack: () => Promise<void>;
   previousTrack: () => Promise<void>;
   seek: (time: number) => void;
@@ -80,6 +81,7 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     playClip: engine.playClip,
     playAlbum: engine.playAlbum,
     playAlbumTrack: engine.playAlbumTrack,
+    setQueue: engine.setQueue,
     nextTrack: engine.nextTrack,
     previousTrack: engine.previousTrack,
     seek: engine.seek,
@@ -89,7 +91,7 @@ export function PlaybackProvider({ children }: { children: React.ReactNode }) {
     setNormalizationEnabled: engine.setNormalizationEnabled,
     setCallbacks,
     clearCallbacks,
-  }), [engine.playClip, engine.playAlbum, engine.playAlbumTrack,
+  }), [engine.playClip, engine.playAlbum, engine.playAlbumTrack, engine.setQueue,
        engine.nextTrack, engine.previousTrack, engine.seek,
        engine.pause, engine.resume, engine.stop, engine.setNormalizationEnabled,
        setCallbacks, clearCallbacks]);

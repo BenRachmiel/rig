@@ -1,4 +1,5 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { albumIdHref } from "@/lib/album-path";
 import type { Answer } from "@/lib/stats/query";
 import Link from "next/link";
 
@@ -24,7 +25,7 @@ export function SongTable({ songs, plays }: { songs: Answer["songs"]; plays: boo
               <TableCell className="max-w-40 truncate md:max-w-72">{s.title}</TableCell>
               <TableCell className="max-w-32 truncate text-muted-foreground md:max-w-56">{s.artist}</TableCell>
               <TableCell className="hidden max-w-56 truncate text-muted-foreground md:table-cell">
-                {s.albumId ? <Link href={`/library-album/${encodeURIComponent(s.albumId)}`} className="hover:text-foreground">{s.album}</Link> : s.album}
+                {s.albumId ? <Link href={albumIdHref(s.albumId)} className="hover:text-foreground">{s.album}</Link> : s.album}
               </TableCell>
               <TableCell className="hidden text-muted-foreground md:table-cell">{s.year || ""}</TableCell>
               {plays && <TableCell className="text-right font-mono tabular-nums">{s.plays}</TableCell>}

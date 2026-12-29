@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChartColumn, Compass, Ellipsis, Home, Library, Headphones, KeyRound, PanelLeftClose, PanelLeftOpen, Settings, Users } from "lucide-react";
+import { ChartColumn, Compass, Ellipsis, Home, Library, Headphones, KeyRound, PanelLeftClose, PanelLeftOpen, Settings, ShieldCheck } from "lucide-react";
 import { motion } from "motion/react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
@@ -27,8 +27,8 @@ export function Sidebar() {
   const openSettings = useNavStore((s) => s.openSettings);
   const collapsed = useSettingsStore((s) => s.sidebarCollapsed);
   const set = useSettingsStore((s) => s.set);
-  // For admins the keys page is also where accounts are
-  const accounts = { href: "/credentials", label: admin ? "Users" : "Keys", icon: admin ? Users : KeyRound };
+  // Admins have their keys on the admin page, with everyone's
+  const accounts = admin ? { href: "/admin", label: "Admin", icon: ShieldCheck } : { href: "/credentials", label: "Keys", icon: KeyRound };
   const active = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   const tone = (on: boolean) => (on ? "text-foreground" : "text-muted-foreground");
 

@@ -1,27 +1,30 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useEffect, useCallback, useState } from "react";
 import { ChevronsLeft, ChevronsRight, Heart, ChevronUp, ChevronDown, AudioLines, Captions } from "lucide-react";
 import { useSwipeable } from "react-swipeable";
 import { ReverbStage } from "./stage";
 import { SeekBar } from "./seek-bar";
-import { TrackList } from "./track-list";
+import { SongList } from "@/components/playback/song-list";
+import { RepeatButton, ShuffleButton } from "./queue-modes";
 import { Transport } from "./transport";
 import { DESKTOP_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { SyncedLyrics, useLyricsView } from "./synced-lyrics";
 import { StarRating } from "./star-rating";
+import { songLinks } from "@/lib/album-path";
+import { useReverbSession } from "@/contexts/reverb-session-context";
 import { isPageShortcut } from "@/lib/shortcut";
 import { reverbApi } from "@/lib/reverb-api";
 import { reportError } from "@/lib/report-error";
 import { useFavorite } from "@/hooks/use-favorite";
 import { useWaveform } from "@/hooks/use-waveform";
-import type { Annotation } from "@/app/reverb/reducer";
+import type { Annotation, QueueItem } from "@/app/reverb/reducer";
 import { LYRICS_VIEWS, useSettingsStore } from "@/stores/settings-store";
-import type { AlbumWithSongsID3 } from "@/types/api";
 import type { Scope } from "@/lib/track-analyser";
 
 interface AlbumUIProps {
-  album: AlbumWithSongsID3;
+  queue: QueueItem[];
   currentTrackIndex: number;
   progress: number;
   position: number;
@@ -33,6 +36,8 @@ interface AlbumUIProps {
   onNextTrack: () => void;
   onPrevTrack: () => void;
   onSelectTrack: (index: number) => void;
+  onRemove: (key: number) => void;
+  onMove: (key: number, before: number | null) => void;
   onSeek: (time: number) => void;
   onAbandon?: () => void;
   annotations: Record<string, Annotation>;
@@ -42,11 +47,11 @@ interface AlbumUIProps {
   onNormalizationToggle?: () => void;
 }
 
-const TABS = ["lyrics", "tracks"] as const;
+const TABS = ["lyrics", "queue"] as const;
 type PanelTab = (typeof TABS)[number];
 
 export function AlbumUI({
-  album,
+  queue,
   currentTrackIndex,
   progress,
   position,
@@ -58,6 +63,8 @@ export function AlbumUI({
   onNextTrack,
   onPrevTrack,
   onSelectTrack,
+  onRemove,
+  onMove,
   onSeek,
   onAbandon,
   annotations,
@@ -109,7 +116,10 @@ export function AlbumUI({
     return () => window.removeEventListener("keydown", handler);
   }, [onNextTrack, onPrevTrack, onPauseToggle, flashSkip]);
 
-  const currentSong = album.song[currentTrackIndex];
+  const shuffled = useReverbSession().state.unshuffled !== null;
+  const current = queue[currentTrackIndex];
+  const currentSong = current?.song;
+  const links = currentSong && songLinks(currentSong);
   const songId = currentSong?.id;
   const annotation = songId ? annotations[songId] : undefined;
   const [isStarred, handleToggleStar] = useFavorite(currentSong, annotations, onAnnotate);
@@ -166,8 +176,8 @@ export function AlbumUI({
           </button>
         ))}
       </div>
-      {shownTab === "tracks" ? (
-        <TrackList songs={album.song} current={currentTrackIndex} onSelect={onSelectTrack} />
+      {shownTab === "queue" ? (
+        <SongList queue shuffled={shuffled} name="the queue" items={queue} current={currentTrackIndex} onSelect={onSelectTrack} onRemove={onRemove} onMove={onMove} />
       ) : (
         songId && <SyncedLyrics key={songId} songId={songId} position={position} onSeek={onSeek} />
       )}
@@ -195,7 +205,7 @@ export function AlbumUI({
         </button>
       )}
       <span className="absolute top-1 right-0 z-20 min-h-11 flex items-center font-mono text-xs tabular-nums text-muted-foreground">
-        {currentTrackIndex + 1} / {album.songCount}
+        {currentTrackIndex + 1} / {queue.length}
       </span>
 
       <div className={side ? "flex items-center gap-10 w-full" : "contents"}>
@@ -209,20 +219,24 @@ export function AlbumUI({
         <ReverbStage
           analyserNode={analyserNode}
           isPlaying={isPlaying}
-          generation={currentTrackIndex}
+          generation={current?.key}
           quick
-          coverArt={currentSong?.coverArt || album.coverArt}
+          coverArt={currentSong?.coverArt}
         />
       </div>
 
       {/* Controls */}
       <div className="flex flex-col items-center gap-3 pt-3 w-full max-w-sm shrink-0">
-        {currentSong && (
+        {currentSong && links && (
           <>
             <div className="flex items-center gap-2 w-full">
               <div className="flex-1 min-w-0">
-                <p className="text-xl font-semibold tracking-tight truncate">{currentSong.title}</p>
-                <p className="text-sm text-muted-foreground truncate">{currentSong.artist} · {album.name}</p>
+                <p className="text-xl font-semibold tracking-tight truncate"><Link href={links.album} className="hover:underline pointer-coarse:block pointer-coarse:py-1.5">{currentSong.title}</Link></p>
+                <p className="text-sm text-muted-foreground truncate">
+                  <Link href={links.artist} className="hover:underline">{currentSong.artist}</Link>
+                  {" · "}
+                  <Link href={links.album} className="hover:underline">{currentSong.album}</Link>
+                </p>
               </div>
               <button
                 onClick={handleToggleStar}
@@ -253,6 +267,8 @@ export function AlbumUI({
           onPauseToggle={onPauseToggle}
           onPrevious={onPrevTrack}
           onNext={onNextTrack}
+          before={<ShuffleButton />}
+          after={<RepeatButton />}
         />
 
         {/* Rating, lyrics and volume */}
@@ -282,7 +298,7 @@ export function AlbumUI({
 
       </div>
 
-      {/* Lyrics and tracks: beside the controls on a desktop set to "side", in the drawer otherwise */}
+      {/* Lyrics and queue: beside the controls on a desktop set to "side", in the drawer otherwise */}
       {side && <div className="w-1/2 h-[60dvh] min-w-0 flex flex-col animate-in fade-in duration-300">{panel}</div>}
       </div>
 
@@ -295,7 +311,7 @@ export function AlbumUI({
         <button
           onClick={() => setExpanded(!expanded)}
           className="px-8 py-3 text-muted-foreground hover:text-foreground transition-colors"
-          aria-label={expanded ? "Hide lyrics and tracks" : "Show lyrics and tracks"}
+          aria-label={expanded ? "Hide lyrics and queue" : "Show lyrics and queue"}
         >
           {expanded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
         </button>

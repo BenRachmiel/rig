@@ -1,6 +1,10 @@
 "use client";
 
 import { Suspense, use, useCallback, useEffect, useState } from "react";
+import { Play, Shuffle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Enlarge, ENLARGED_PX } from "@/components/ui/enlarge";
+import { reverbApi } from "@/lib/reverb-api";
 import { useSearchParams } from "next/navigation";
 import { About } from "@/components/library/about";
 import { LoadFailed } from "@/components/library/load-failed";
@@ -94,19 +98,35 @@ function Artist({ name }: { name: string }) {
     else window.history.replaceState(null, "", window.location.pathname);
   };
 
+  const photo = <ArtistPhoto coverArt={artist?.photo} px={PHOTO_PX} className="size-24 sm:size-44 shadow-2xl" />;
+
   return (
     // The outer box lets the wash span the window, which is wider than the page column
     <div className="group/page relative isolate">
     <CoverWash src={albums[0]?.coverSrc} />
     <div className="page flex flex-col gap-6">
       <div className="flex items-center gap-4">
-        <ArtistPhoto coverArt={artist?.photo} px={PHOTO_PX} className="size-24 sm:size-44 shadow-2xl" />
+        {artist?.photo ? (
+          <Enlarge src={reverbApi.coverArtUrl(artist.photo, ENLARGED_PX)} title={name} className="rounded-full">{photo}</Enlarge>
+        ) : photo}
         <div className="min-w-0">
           <h1 className="text-4xl md:text-6xl font-bold tracking-tight break-words">{name}</h1>
           <p className="font-mono text-xs uppercase text-muted-foreground">
             {!failed && `${albums.length} album${albums.length !== 1 ? "s" : ""}`}
             {tracks > 0 && ` · ${tracks} track${tracks !== 1 ? "s" : ""}`}
           </p>
+          {songs.length > 0 && (
+            <div className="mt-3 flex gap-2">
+              <Button size="sm" className="rounded-full px-4 pointer-coarse:min-h-11" onClick={() => session.playSongs(songs.map((t) => t.song))}>
+                <Play className="mr-1.5 h-3.5 w-3.5 fill-current" />
+                Play all
+              </Button>
+              <Button variant="outline" size="sm" className="rounded-full px-4 pointer-coarse:min-h-11" onClick={() => session.playSongs(songs.map((t) => t.song), { shuffle: true })}>
+                <Shuffle className="mr-1.5 h-3.5 w-3.5" />
+                Shuffle
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 

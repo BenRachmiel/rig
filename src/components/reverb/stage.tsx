@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Activity, AudioWaveform, Disc3, Layers } from "lucide-react";
 import { Oscilloscope } from "./waveform";
+import { Enlarge, ENLARGED_PX } from "@/components/ui/enlarge";
 import { FadeImage } from "@/components/ui/fade-image";
 import { reverbApi } from "@/lib/reverb-api";
 import { REVERB_VIEWS, useSettingsStore, type ReverbView } from "@/stores/settings-store";
@@ -22,7 +23,12 @@ interface StageProps {
 
 function Art({ coverArt }: { coverArt: string }) {
   return (
-    <div className="relative h-full max-w-full flex items-center justify-center">
+    // Around the pictures and not in each, so that it stays open when the song changes
+    <Enlarge
+      src={reverbApi.coverArtUrl(coverArt, ENLARGED_PX)}
+      title="the cover"
+      className="relative h-full max-w-full flex items-center justify-center rounded-lg"
+    >
     <AnimatePresence mode="popLayout">
       <motion.div
         key={coverArt}
@@ -38,7 +44,7 @@ function Art({ coverArt }: { coverArt: string }) {
         <FadeImage src={reverbApi.coverArtUrl(coverArt, ART_SIZE)} draggable={false} />
       </motion.div>
     </AnimatePresence>
-    </div>
+    </Enlarge>
   );
 }
 

@@ -7,7 +7,8 @@ const COVER_MAX_AGE_S = 3600;
 /** What the UI calls. The rest of the Subsonic API stays closed to it. */
 const ENDPOINTS = new Set([
   "ping", "getArtists", "getArtist", "getRandomSongs", "getAlbum", "getAlbumList2", "search3", "getLyricsBySongId",
-  "stream", "getCoverArt", "scrobble", "star", "unstar", "setRating",
+  "stream", "getCoverArt", "scrobble", "star", "unstar", "setRating", "getStarred2",
+  "getPlaylists", "getPlaylist", "createPlaylist", "updatePlaylist", "deletePlaylist",
 ]);
 
 async function proxy(request: Request, { params }: { params: Promise<{ path: string[] }> }) {

@@ -4,10 +4,8 @@ import { nextRequest } from "@/test-helpers";
 
 vi.mock("@/lib/env", async () => (await import("@/lib/discover/test-env")).env);
 vi.mock("@/lib/discover/artist-search", () => ({ searchArtists: vi.fn() }));
-vi.mock("@/lib/server-helpers", () => ({
-  callerHeaders: async () => ({ "remote-user": "alice" }),
-  triggerRescan: vi.fn(),
-}));
+vi.mock("@/lib/server-helpers", () => ({ callerHeaders: async () => ({ "remote-user": "alice" }) }));
+vi.mock("@/lib/preamp-scan", () => ({ askForScan: vi.fn(async () => {}) }));
 vi.mock("@/lib/discover/photos", () => ({ fetchPhotos: vi.fn() }));
 vi.mock("@/lib/discover/listenbrainz", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/discover/listenbrainz")>()),
@@ -18,7 +16,7 @@ vi.mock("@/lib/discover/listenbrainz", async (importOriginal) => ({
 
 import { lookupArtist, RateLimited, similarArtists, topAlbums } from "@/lib/discover/listenbrainz";
 import { fetchPhotos } from "@/lib/discover/photos";
-import { triggerRescan } from "@/lib/server-helpers";
+import { askForScan } from "@/lib/preamp-scan";
 import { searchArtists } from "@/lib/discover/artist-search";
 import { addTrack, resetService, stateFile } from "@/lib/discover/test-env";
 import { emptyState, loadState, saveState, type State } from "@/lib/discover/store";
@@ -104,12 +102,17 @@ describe("POST/GET /api/discover/refresh", () => {
     lookup.mockResolvedValue({ mbid: "m1", credit: "A" });
     similar.mockResolvedValue([]);
     let release!: () => void;
-    photos.mockReturnValueOnce(new Promise((r) => (release = () => r({ saved: 2, failed: [] }))));
+    photos.mockImplementationOnce((_root, _state, _save, options) =>
+      new Promise((r) => (release = () => {
+        options?.onSaved?.();
+        r({ saved: 1, failed: [] });
+      })),
+    );
     const status = async () => (await refresh.GET()).json();
 
     await refresh.POST();
     await vi.waitFor(async () => expect(await status()).toMatchObject({ running: false, photos: { running: true } }));
-    expect(triggerRescan).not.toHaveBeenCalled();
+    expect(askForScan).not.toHaveBeenCalled();
     // Another refresh can run meanwhile, and its photos wait their turn
     expect((await refresh.POST()).status).toBe(202);
     await vi.waitFor(async () => expect((await status()).running).toBe(false));
@@ -118,8 +121,8 @@ describe("POST/GET /api/discover/refresh", () => {
     release();
     await vi.waitFor(() => expect(photos).toHaveBeenCalledTimes(2));
     await vi.waitFor(async () => expect((await status()).photos.running).toBe(false));
-    expect(triggerRescan).toHaveBeenCalledTimes(1);
-    expect(triggerRescan).toHaveBeenCalledWith({ "remote-user": "alice" });
+    expect(askForScan).toHaveBeenCalledTimes(1);
+    expect(askForScan).toHaveBeenCalledWith({ "remote-user": "alice" });
   });
 
   it("reports what stopped the photos", async () => {

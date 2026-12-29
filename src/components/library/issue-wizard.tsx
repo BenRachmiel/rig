@@ -27,7 +27,7 @@ import { createLatest } from "@/lib/latest";
 import { isValidYear } from "@/lib/validate";
 import { fetchAllIssues } from "@/lib/fetch-all-issues";
 import { reportError } from "@/lib/report-error";
-import type { SongIssue, AlbumIssue } from "@/types/api";
+import type { SongIssue, AlbumIssue, MusicBrainzResult } from "@/types/api";
 import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
 
 type IssueKey =
@@ -130,6 +130,8 @@ export function IssueWizard({
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [mbCoverUrl, setMbCoverUrl] = useState<string | null>(null);
+  /** The one that has been on screen: no other can be saved. */
+  const [coverSeen, setCoverSeen] = useState<string | null>(null);
   const [searchingCover, setSearchingCover] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -140,6 +142,8 @@ export function IssueWizard({
 
   // MusicBrainz metadata lookup (for album metadata variant)
   const [lookingUp, setLookingUp] = useState(false);
+  /** What is filled in came from MusicBrainz, unasked. */
+  const [suggested, setSuggested] = useState(false);
 
   const songGroups = isSongType(issueType)
     ? groupSongs(items as SongIssue[])
@@ -172,6 +176,7 @@ export function IssueWizard({
     setShowSuggestions(false);
     setLookingUp(false);
     setSearchingCover(false);
+    setSuggested(false);
     setLyricsRows([]);
   }
 
@@ -207,6 +212,26 @@ export function IssueWizard({
 
   const itemKey = currentGroup?.key ?? (currentAlbum && albumKey(currentAlbum));
 
+  /** Fill in what was looked up ahead of time, by the runner on the Admin page. */
+  const suggest = async (album: AlbumIssue) => {
+    const current = onStep.current;
+    const [best] = await libraryApi.musicbrainzLookup(album.artist, album.name, { held: true });
+    if (!best || !current()) return;
+    if (variant === "album-art") {
+      setMbCoverUrl(libraryApi.releaseCoverUrl(best.id));
+      setSuggested(true);
+    } else {
+      fillIn(best);
+      setSuggested((!album.genre && !!best.genre) || (!album.year && !!best.year));
+    }
+  };
+
+  // Functional, so what the album has and anything typed since wins
+  const fillIn = (best: MusicBrainzResult) => {
+    setGenre((had) => had || best.genre);
+    setYear((had) => had || best.year);
+  };
+
   // Init fields when current item changes
   const initStep = useEffectEvent(() => {
     onStep.current = claimStep();
@@ -222,6 +247,9 @@ export function IssueWizard({
     if (variant === "album-metadata" && currentAlbum) {
       setGenre(currentAlbum.genre || "");
       setYear(currentAlbum.year ? String(currentAlbum.year) : "");
+    }
+    if ((variant === "album-metadata" || variant === "album-art") && currentAlbum) {
+      suggest(currentAlbum).catch(reportError("Could not read suggestions"));
     }
   });
   useEffect(() => initStep(), [itemKey, variant]);
@@ -402,10 +430,7 @@ export function IssueWizard({
       );
       if (!current()) return;
       if (results.length > 0) {
-        const best = results[0];
-        // Functional, so anything typed during the lookup wins
-        setGenre((typed) => typed || best.genre);
-        setYear((typed) => typed || best.year);
+        fillIn(results[0]);
         toast.success("Filled from MusicBrainz");
       } else {
         toast.info("No results found on MusicBrainz");
@@ -422,15 +447,16 @@ export function IssueWizard({
     if (!currentAlbum) return;
     const current = onStep.current;
     setSearchingCover(true);
+    setSuggested(false);
     setMbCoverUrl(null);
     try {
-      const result = await libraryApi.musicbrainzCover(
+      const [release] = await libraryApi.musicbrainzLookup(
         currentAlbum.artist,
         currentAlbum.name,
       );
       if (!current()) return;
-      if (result) {
-        setMbCoverUrl(result.url);
+      if (release) {
+        setMbCoverUrl(libraryApi.releaseCoverUrl(release.id));
         setCoverFile(null);
         setCoverPreview(null);
       } else {
@@ -486,7 +512,7 @@ export function IssueWizard({
       case "album-metadata":
         return Object.keys(albumTags).length > 0;
       case "album-art":
-        return coverFile !== null || mbCoverUrl !== null;
+        return coverFile !== null || (mbCoverUrl !== null && mbCoverUrl === coverSeen);
       case "album-lyrics":
         return lyricsRows.every((r) => r.lyrics) && lyricsToWrite(lyricsRows).length > 0;
       case "song-metadata":
@@ -575,6 +601,10 @@ export function IssueWizard({
               </div>
             )}
 
+          {suggested && !coverFile && (
+            <p className="text-xs text-muted-foreground">Filled in from MusicBrainz. Check it before saving.</p>
+          )}
+
           {/* Album metadata fields */}
           {variant === "album-metadata" && (
             <div className="space-y-3">
@@ -624,9 +654,11 @@ export function IssueWizard({
                     src={coverPreview || mbCoverUrl || undefined}
                     alt="Cover preview"
                     className="h-48 w-48 rounded-lg object-cover border"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).style.display = "none";
-                      toast.error("Cover image could not be loaded");
+                    onLoad={() => setCoverSeen(mbCoverUrl)}
+                    onError={() => {
+                      // Nobody asked for a suggestion
+                      if (!suggested) toast.error("Cover image could not be loaded");
+                      setSuggested(false);
                       setMbCoverUrl(null);
                     }}
                   />

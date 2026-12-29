@@ -7,7 +7,7 @@ import type {
   AlbumWithSongsID3,
   SubsonicResponse,
 } from "@/types/api";
-import type { FoundLyrics } from "@/lib/lrclib";
+import type { FoundLyrics, PickedLyrics } from "@/lib/lrclib";
 
 export interface SearchResult {
   artists: { id: string; name: string; albumCount: number }[];
@@ -50,6 +50,11 @@ export async function writeTags(
 
 export async function findLyrics(file: string): Promise<{ title: string; lyrics: FoundLyrics }> {
   return json(`/lyrics?file=${encodeURIComponent(file)}`);
+}
+
+/** The lyrics at a link to LRCLIB, and the length of the file they are for. */
+export async function lyricsAt(file: string, link: string): Promise<{ lyrics: PickedLyrics; fileSec: number }> {
+  return json(`/lyrics?file=${encodeURIComponent(file)}&link=${encodeURIComponent(link)}`);
 }
 
 export async function writeLyrics(file: string, text: string): Promise<void> {
@@ -122,15 +127,20 @@ export async function startScan(): Promise<ScanStatus> {
   return json("/scan", { method: "POST" });
 }
 
+/** With `held`, only what is already known: nobody is asked, so it comes at once. */
 export async function musicbrainzLookup(
   artist: string,
-  album: string
+  album: string,
+  { held = false } = {},
 ): Promise<MusicBrainzResult[]> {
   const data = await json<{ results: MusicBrainzResult[] }>(
-    `/musicbrainz?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`
+    `/musicbrainz?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}${held ? "&held" : ""}`
   );
   return data.results;
 }
+
+/** The front cover of a release, if it has one. */
+export const releaseCoverUrl = (release: string) => `https://coverartarchive.org/release/${release}/front-250`;
 
 const SEARCH_PAGE = 500;
 
@@ -172,15 +182,4 @@ export async function searchLibrary(query: string): Promise<SearchResult> {
     albums: result?.album ?? [],
     songs: result?.song ?? [],
   };
-}
-
-export async function musicbrainzCover(
-  artist: string,
-  album: string
-): Promise<{ url: string } | null> {
-  const res = await fetch(
-    `${API}/musicbrainz-cover?artist=${encodeURIComponent(artist)}&album=${encodeURIComponent(album)}`
-  );
-  if (res.status === 404) return null;
-  return readJson(res);
 }

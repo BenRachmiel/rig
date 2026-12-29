@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Pause, Play, SkipForward, X } from "lucide-react";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
 import { LoadFailed } from "@/components/library/load-failed";
+import { SongMenu } from "@/components/library/song-menu";
 import { RowMark } from "@/components/library/row-mark";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -161,11 +162,11 @@ function AlbumTracks({ album, counts, onClose, Title }: PanelProps & { Title: Re
           {songs.map((song, index) => {
             const current = playing?.id === song.id;
             return (
-              <li key={song.id} className="border-b break-inside-avoid">
+              <li key={song.id} className="flex items-center border-b break-inside-avoid">
                 <button
                   onClick={() => play(index)}
                   aria-current={current}
-                  className="flex w-full items-center gap-3 px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent aria-[current=true]:bg-accent"
+                  className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2.5 text-left text-sm transition-colors hover:bg-accent aria-[current=true]:bg-accent"
                 >
                   <span className="w-6 shrink-0 font-mono text-muted-foreground">
                     <RowMark current={current} pending={sameAlbum(pending, indexed) && pending?.startIndex === index}>
@@ -176,6 +177,7 @@ function AlbumTracks({ album, counts, onClose, Title }: PanelProps & { Title: Re
                   {most > 0 && <PlayBar plays={counts?.get(song.id) ?? 0} max={most} />}
                   <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">{formatTime(song.duration)}</span>
                 </button>
+                <SongMenu songs={async () => [song]} title={song.title} />
               </li>
             );
           })}

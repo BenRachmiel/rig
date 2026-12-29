@@ -112,15 +112,23 @@ jobs:
       - name: Login to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u ${{ github.actor }} --password-stdin
 
+      # The next patch, unless this push set a version of its own: that one is released as it is
       - name: Bump chart version
         id: version
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
+          git fetch --depth=1 origin "$BEFORE" "$GITHUB_SHA"
+          version_at() { git show "$1:chart/rig/Chart.yaml" | awk '/^version:/ {print $2}'; }
+          CURRENT=$(version_at HEAD)
+          PUSHED=$(version_at "$GITHUB_SHA")
+          PREVIOUS=$(version_at "$BEFORE")
+          if [ "$PUSHED" != "$PREVIOUS" ] && [ "$PUSHED" = "$CURRENT" ]; then
+            NEXT=$CURRENT
+          else
+            NEXT="${CURRENT%.*}.$((${CURRENT##*.} + 1))"
+          fi
           cd chart/rig
-          CURRENT=$(grep '^version:' Chart.yaml | awk '{print $2}')
-          MAJOR=$(echo "$CURRENT" | cut -d. -f1)
-          MINOR=$(echo "$CURRENT" | cut -d. -f2)
-          PATCH=$(echo "$CURRENT" | cut -d. -f3)
-          NEXT="${MAJOR}.${MINOR}.$((PATCH + 1))"
           sed -i "s/^version: .*/version: $NEXT/" Chart.yaml
           sed -i "s/^appVersion: .*/appVersion: \"$NEXT\"/" Chart.yaml
           echo "CHART_VERSION=$NEXT" >> "$GITHUB_ENV"

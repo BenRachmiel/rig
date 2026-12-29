@@ -29,6 +29,15 @@ export interface PhotoResult {
   failed: { artist: string; error: string }[];
 }
 
+interface PhotoOptions {
+  now?: number;
+  pauseMs?: number;
+  /** Whose; everyone Discover knows of when left out. */
+  artists?: string[];
+  progress?: (done: number, total: number) => void;
+  onSaved?: () => void;
+}
+
 interface Claims {
   claims?: Record<string, { mainsnak: { datavalue?: { value: string } } }[]>;
 }
@@ -79,12 +88,13 @@ export async function fetchPhotos(
   root: string,
   state: State,
   save: () => Promise<void>,
-  { now = Date.now(), pauseMs = MB_PAUSE_MS } = {},
+  { now = Date.now(), pauseMs = MB_PAUSE_MS, artists = state.library, progress, onSaved }: PhotoOptions = {},
 ): Promise<PhotoResult> {
   const result: PhotoResult = { saved: 0, failed: [] };
   let failuresInARow = 0;
 
-  for (const artist of state.library) {
+  for (const [i, artist] of artists.entries()) {
+    progress?.(i, artists.length);
     const mbid = mbidOf(state, artist);
     const known = state.photos[artist];
     if (!mbid || (known?.mbid === mbid && (known.hash || !isStale(known.at, now)))) continue;
@@ -114,6 +124,7 @@ export async function fetchPhotos(
     if (photo) {
       await writePhoto(dir, photo.name, photo.data);
       result.saved++;
+      onSaved?.();
     }
     if (current && current !== photo?.name) await fs.rm(path.join(dir, current));
     state.photos[artist] = { mbid, at: now, hash: photo && sha256(photo.data) };

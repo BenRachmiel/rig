@@ -1,0 +1,61 @@
+name: Clean up packages
+
+# Old charts, and the images only they use. A release of the last day is left alone, as it may be half published.
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    steps:
+      # Anything that cannot be read ends the job here, before something is deleted
+      - name: Choose what to keep
+        id: keep
+        shell: bash
+        env:
+          REGISTRY: ghcr.io/benrachmiel
+          ROLLBACK: 5
+        run: |
+          shopt -s inherit_errexit # or a failure inside $(...) goes unnoticed
+          # The latest patch of every minor version, and the last few releases to roll back to
+          kept() {
+            local versions
+            versions=$(skopeo list-tags "docker://$1" | jq -r '.Tags[]' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V)
+            tail -n "$ROLLBACK" <<< "$versions"
+            awk -F. '{ last[$1 "." $2] = $0 } END { for (minor in last) print last[minor] }' <<< "$versions"
+          }
+          charts=$(kept "$REGISTRY/rig/charts/rig" | sort -uV)
+          images=latest
+          for version in $charts; do
+            values=$(helm show values "oci://$REGISTRY/rig/charts/rig" --version "$version")
+            images+=,$(grep -m1 -oE 'sha-[0-9a-f]+' <<< "$values")
+          done
+          [ "$(wc -l <<< "$charts")" -ge "$ROLLBACK" ] || { echo "::error::too few charts found to be right"; exit 1; }
+          echo "charts=$(paste -sd, <<< "$charts")" | tee -a "$GITHUB_OUTPUT"
+          echo "images=$images" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Delete the other charts
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          packages: rig/charts/rig
+          delete-tags: "*"
+          exclude-tags: ${{ steps.keep.outputs.charts }}
+          delete-untagged: true
+          older-than: 1 day
+
+      - name: Delete the other images
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+        with:
+          packages: rig/images/rig
+          delete-tags: "*"
+          exclude-tags: ${{ steps.keep.outputs.images }}
+          delete-untagged: true
+          older-than: 1 day

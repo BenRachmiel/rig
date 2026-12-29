@@ -11,6 +11,7 @@ const found: Record<string, TrackLyrics | Error> = {
   "TP/B/3.mp3": new Error("503"),
 };
 const writeLyrics = vi.hoisted(() => vi.fn(async (file: string, text: string) => { void file; void text; }));
+const lyricsAt = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/fetch-all-issues", () => ({ fetchAllIssues: async () => [album("A"), album("B")] }));
 vi.mock("@/lib/album-files", () => ({
   albumCoverDir: vi.fn(),
@@ -18,6 +19,7 @@ vi.mock("@/lib/album-files", () => ({
 }));
 vi.mock("@/lib/library-api", () => ({
   writeLyrics,
+  lyricsAt,
   findLyrics: async (file: string) => {
     const lyrics = found[file];
     if (lyrics instanceof Error) throw lyrics;
@@ -33,6 +35,7 @@ const onOpenChange = vi.fn();
 const button = (name: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.includes(name))!;
 
 beforeEach(async () => {
+  vi.clearAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(console, "error").mockImplementation(() => {});
   root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -56,6 +59,31 @@ describe("finding lyrics for an album", () => {
     expect(text).toContain("Lyrics without timing");
     expect(text).not.toContain("4.flac");
     expect(writeLyrics).not.toHaveBeenCalled();
+  });
+
+  it("takes a song's lyrics from a link, saying which recording they are of", async () => {
+    const field = () => document.querySelector<HTMLInputElement>('[aria-label="LRCLIB link for 3.mp3"]')!;
+    const load = async (link: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field(), link);
+        field().dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => button("Load").click());
+    };
+    await act(async () => document.querySelector<HTMLElement>('[aria-label="Use a link for 3.mp3"]')!.click());
+    lyricsAt.mockRejectedValueOnce(new Error("Not a link to a track on LRCLIB"));
+    await load("nope");
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe("Not a link to a track on LRCLIB");
+    expect(field().value).toBe("nope");
+
+    lyricsAt.mockResolvedValueOnce({
+      lyrics: { state: "synced", text: "[00:03.00] Three", title: "Third", artist: "TP", sec: 245 }, fileSec: 200,
+    });
+    await load("https://lrclib.net/tracks/3");
+    expect(lyricsAt).toHaveBeenLastCalledWith("TP/B/3.mp3", "https://lrclib.net/tracks/3");
+    expect(document.body.textContent).toContain("From Third by TP. It lasts 4:05 and your file 3:20");
+    await act(async () => button("Save & Next").click());
+    expect(writeLyrics.mock.calls).toContainEqual(["TP/B/3.mp3", "[00:03.00] Three"]);
   });
 
   it("writes only what is still ticked", async () => {

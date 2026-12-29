@@ -29,18 +29,20 @@ async function firstTitle(dir: string): Promise<string | null> {
   return null;
 }
 
-/**
- * One entry per artist folder under `root`, with a sample track title. Folders are read one at a
- * time: the library sits on network storage and a burst of directory reads is not worth the speed.
- */
-export async function sampleLibrary(root: string): Promise<ArtistSample[]> {
-  const folders = (await fs.readdir(root, { withFileTypes: true }))
+export const artistFolders = async (root: string): Promise<string[]> =>
+  (await fs.readdir(root, { withFileTypes: true }))
     .filter((d) => d.isDirectory() && !/^[._]/.test(d.name) && !NON_ARTISTS.has(d.name))
     .map((d) => d.name)
     .sort((a, b) => a.localeCompare(b));
 
+/**
+ * One entry per artist folder under `root`, with a sample track title. Folders are read one at a
+ * time: the library sits on network storage and a burst of directory reads is not worth the speed.
+ */
+export async function sampleLibrary(root: string, signal?: AbortSignal): Promise<ArtistSample[]> {
   const samples: ArtistSample[] = [];
-  for (const artist of folders) {
+  for (const artist of await artistFolders(root)) {
+    signal?.throwIfAborted();
     samples.push({ artist, title: await firstTitle(path.join(root, artist)) });
   }
   return samples;

@@ -35,6 +35,9 @@ export function creditsFor(database: DatabaseSync, releaseGroup: string): Credit
 
 /** Which release an album folder is, or that it is none known. */
 export function saveMatch(database: DatabaseSync, artist: string, album: string, releaseGroup: string | null) {
+  const known = database.prepare("SELECT release_group FROM album_match WHERE artist = ? AND album = ?").get(artist, album) as { release_group: string } | undefined;
+  // Every write waits on the disk, and this is said of an album each time it is looked at
+  if ((known?.release_group ?? null) === releaseGroup) return;
   if (releaseGroup) database.prepare("INSERT OR REPLACE INTO album_match VALUES (?, ?, ?)").run(artist, album, releaseGroup);
   else database.prepare("DELETE FROM album_match WHERE artist = ? AND album = ?").run(artist, album);
 }

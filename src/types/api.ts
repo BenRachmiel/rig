@@ -136,6 +136,17 @@ export interface AlbumWithSongsID3 {
   song: SongID3[];
 }
 
+export interface PlaylistSummary {
+  id: string;
+  name: string;
+  /** The name of whoever made it. */
+  owner: string;
+  songCount: number;
+  duration: number;
+}
+
+export type Playlist = PlaylistSummary & { entry: SongID3[] };
+
 export type AlbumSummary = Omit<AlbumWithSongsID3, "song">;
 
 export interface ArtistSummary {

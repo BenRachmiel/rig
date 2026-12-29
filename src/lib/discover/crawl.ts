@@ -39,6 +39,7 @@ export async function crawl(
   token: string,
   save: (state: State) => Promise<void>,
   now = Date.now(),
+  progress: (done: number, total: number) => void = () => {},
 ): Promise<CrawlResult> {
   state.library = samples.map((s) => s.artist);
   let resolved = 0;
@@ -53,7 +54,10 @@ export async function crawl(
     }
   };
 
+  // Each artist is looked up, then has their list fetched
+  let step = 0;
   for (const { artist, title } of samples) {
+    progress(step++, 2 * samples.length);
     if (artist in state.overrides || !title || !isStale(state.artists[artist]?.at, now)) continue;
     const match = await attempt(artist, () => lookupArtist(token, artist, title));
     if (!match) continue;
@@ -65,6 +69,7 @@ export async function crawl(
   let fetched = 0;
   const mbids = new Set(samples.map((s) => mbidOf(state, s.artist)).filter((m): m is string => !!m));
   for (const mbid of mbids) {
+    progress(step++, samples.length + mbids.size);
     if (!isStale(state.fetched[mbid], now)) continue;
     const names = samples.filter((s) => mbidOf(state, s.artist) === mbid).map((s) => s.artist);
     const list = await attempt(names.join(", "), () => similarArtists(mbid));

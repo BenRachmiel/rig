@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { RefreshCw } from "lucide-react";
 import { IssueTable } from "@/components/library/issue-table";
 import { IssueWizard } from "@/components/library/issue-wizard";
@@ -31,27 +31,15 @@ const ISSUE_LABELS: Record<IssueKey, string> = {
   songs_zero_duration: "Songs with zero duration",
 };
 
-/**
- * The badge's figure, kept to what wants fixing: missing lyrics are left out. A year or genre gap is
- * counted once, by album or by song, whichever finds more: stray songs show in no album's count.
- */
-export function issueCount(stats: Stats): number {
-  return (
-    stats.albums_missing_art +
-    Math.max(stats.albums_no_year, stats.songs_no_year) +
-    Math.max(stats.albums_no_genre, stats.songs_no_genre) +
-    stats.songs_unknown_artist +
-    stats.songs_zero_duration
-  );
-}
-
 interface IssuePanelProps {
   stats: Stats;
   artists: LibraryEntry[];
   onStatsRefresh: () => void;
+  /** Goes up after a scan, when the list on show may have changed. */
+  scans: number;
 }
 
-export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) {
+export function IssuePanel({ stats, artists, onStatsRefresh, scans }: IssuePanelProps) {
   const [activeIssue, setActiveIssue] = useState<IssueKey | null>(null);
   const [issueData, setIssueData] = useState<IssuesResponse | null>(null);
   const [issueOffset, setIssueOffset] = useState(0);
@@ -80,6 +68,10 @@ export function IssuePanel({ stats, artists, onStatsRefresh }: IssuePanelProps) 
       if (current()) setLoadingIssue(false);
     }
   }, [claimFetch]);
+
+  useEffect(() => {
+    if (scans && shownIssue.current) fetchIssues(shownIssue.current, 0);
+  }, [scans, fetchIssues]);
 
   const handleIssueClick = (key: IssueKey) => {
     if (activeIssue === key) {

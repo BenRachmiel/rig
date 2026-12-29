@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { isValidEdit } from "@/lib/track-edits";
 import { formatTime } from "@/lib/utils";
 import { sameAlbum, useReverbSession } from "@/contexts/reverb-session-context";
+import { SongMenu, songsOf } from "@/components/library/song-menu";
 import { RowMark } from "@/components/library/row-mark";
 import { usePlaybackStore } from "@/stores/playback-store";
 import type { TrackWithTags } from "@/app/library/[artist]/[album]/page";
@@ -125,15 +126,16 @@ export function TrackList({
         const album = track.tags?.album ?? albumName;
         const current = song?.album === album && song.title === title;
         const number = String(getVal(track, "track") ?? "");
+        const albumArtist = albumArtistOf(track.tags) ?? artistName;
         return (
+          <div key={track.entry.path} className="flex items-center">
           <button
-            key={track.entry.path}
-            onClick={() => loadAlbum(albumArtistOf(track.tags) ?? artistName, album, idx)}
+            onClick={() => loadAlbum(albumArtist, album, idx)}
             aria-current={current}
-            className={`flex w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent ${current ? "bg-accent" : ""}`}
+            className={`flex min-w-0 flex-1 items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent ${current ? "bg-accent" : ""}`}
           >
             <span className="w-8 text-sm text-muted-foreground font-mono shrink-0">
-              <RowMark current={current} pending={sameAlbum(pending, { artist: albumArtistOf(track.tags) ?? artistName, name: album }) && pending?.startIndex === idx}>
+              <RowMark current={current} pending={sameAlbum(pending, { artist: albumArtist, name: album }) && pending?.startIndex === idx}>
                 {number.padStart(2, "0")}
               </RowMark>
             </span>
@@ -150,6 +152,8 @@ export function TrackList({
               </span>
             )}
           </button>
+          <SongMenu songs={songsOf(albumArtist, album, idx)} title={title} />
+          </div>
         );
       })}
     </div>

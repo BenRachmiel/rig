@@ -49,9 +49,10 @@ An album's page shows what you play on it, its credits from MusicBrainz and more
   <img src="docs/images/artist-mobile.webp" width="280" alt="An artist page on a phone">
 </p>
 
-Browse by date added, name or artist, open an artist's albums in place and play them from the cover, search by lyrics, genre and year, and edit tags, covers and folders in place. **Maintenance** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album. The count beside its button leaves out lyrics.
+Browse by date added, name or artist, open an artist's albums in place and play them from the cover, search by lyrics, genre and year, and edit tags, covers and folders in place. Tap a cover or a photo to see it whole. Every song and album has a menu: play next, add to the queue, add to a playlist.
 
-Lyrics come from [LRCLIB](https://lrclib.net). You read what was found and untick what you don't want before anything is written. A track known to have no words is marked `[Instrumental]`, so it stops counting as a gap.
+**Admin → Library** lists what is missing (art, genres, years, synced lyrics, durations) and walks you through fixing it, album by album.
+Lyrics come from [LRCLIB](https://lrclib.net). You read what was found and untick what you don't want before anything is written. When a song's lyrics are not found, or are the wrong ones, find it on LRCLIB yourself and paste the link. A track known to have no words is marked `[Instrumental]`, so it stops counting as a gap.
 
 ![Lyrics found for each track of an album, waiting for approval](docs/images/lyrics.webp)
 
@@ -78,8 +79,11 @@ The model never touches files. Once you approve an album, Rig copies it, checks 
 ### And the rest
 
 - **Home**: the way into Reverb, your week's listening in a line, and albums to jump back into, from a decade, and recently added.
+- **Queue**: what plays next, to reorder, add to, shuffle or repeat, from the player.
+- **Playlists and favorites**: under Library and on the home page. They live in Preamp, so your Subsonic apps have them too.
+- **Admin → Background**: has rig look things up ahead of time (who each artist and album is, articles, credits, similar artists, photos, suggested fixes), so that pages open complete. Each can be run and stopped on its own and carries on where it was. Once run, artists and albums keep up with changes made in Rig.
 - **Discover**: artists you don't have yet, recommended from the ones you do with ListenBrainz data. Group your artists into clusters to ask for more of one kind.
-- **Credentials**: create, renew and revoke logins for Subsonic clients such as Symfonium, Feishin and Supersonic, on the Users page (called Keys for listeners).
+- **Credentials**: create, renew and revoke logins for Subsonic clients such as Symfonium, Feishin and Supersonic, under Admin → People (called Keys for listeners).
 - **Users**: everyone has their own stars, ratings, playlists, plays, listening statistics and credentials, and shares the library. Name the superadmins (`PREAMP_SUPERADMINS`, chart: `preamp.config.superadmins`, the OIDC `sub` of each) and anyone else who signs in waits for approval. Listeners play music; admins also import, edit, delete, rescan, manage Discover and approve listeners; only superadmins grant or remove admin. A credential can be made to record no plays, or to be read-only.
 
 ## How it fits together
@@ -116,7 +120,7 @@ Rig edits, moves and deletes files in that folder when you ask it to, so keep a 
 
 **There is no sign-in**, for Rig or for Subsonic clients, so it only listens on this machine. `RIG_LISTEN=0.0.0.0:3000` opens it to your network, and to everyone on it.
 
-To add sign-in, put a proxy in front that sets `X-Forwarded-User` to a permanent id for the person, and `X-Forwarded-Preferred-Username` and `X-Forwarded-Email` if it has them, drops any of those that the visitor sent, and lets `/rest` through for Subsonic clients. Then set `PREAMP_NO_AUTH=0` and `PREAMP_ENCRYPTION_KEY` to the output of `openssl rand -hex 32`, so clients need a login from the Users page.
+To add sign-in, put a proxy in front that sets `X-Forwarded-User` to a permanent id for the person, and `X-Forwarded-Preferred-Username` and `X-Forwarded-Email` if it has them, drops any of those that the visitor sent, and lets `/rest` through for Subsonic clients. Then set `PREAMP_NO_AUTH=0` and `PREAMP_ENCRYPTION_KEY` to the output of `openssl rand -hex 32`, so clients need a login from Admin → People.
 
 Preamp will not start like that until `PREAMP_SUPERADMINS` names who is in charge, or `PREAMP_OPEN=1` makes everyone who signs in an admin.
 
