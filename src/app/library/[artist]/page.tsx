@@ -18,6 +18,7 @@ import { CoverWash } from "@/components/library/cover-wash";
 import { YourListening } from "@/components/library/your-listening";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { useLoaded } from "@/hooks/use-loaded";
+import { PHONE_QUERY, useMediaQuery } from "@/hooks/use-media-query";
 import { useTracks } from "@/hooks/use-tracks";
 import { mentionsOf } from "@/lib/mentions";
 import { loadPlays, playsOf } from "@/lib/my-plays";
@@ -53,7 +54,10 @@ function Artist({ name }: { name: string }) {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const open = useSearchParams().get(OPEN_PARAM);
+  const param = useSearchParams().get(OPEN_PARAM);
+  // On a phone there is no room to show both, so a cover leads to the album's page
+  const phone = useMediaQuery(PHONE_QUERY);
+  const open = phone ? null : param;
 
   useEffect(() => {
     loadArtist(name)
@@ -163,7 +167,7 @@ function Artist({ name }: { name: string }) {
           selected={opened?.name}
           plays={plays}
           missing={ties?.missing}
-          onOpen={(album) => (album.name === open ? close() : show(album.name))}
+          onOpen={phone ? undefined : (album) => (album.name === open ? close() : show(album.name))}
         />
       )}
       </div>

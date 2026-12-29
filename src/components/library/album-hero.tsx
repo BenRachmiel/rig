@@ -184,7 +184,7 @@ export function AlbumHero({
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              {tracks.length > 0 && <SongMenuItems album songs={songsOf(album.artist, album.name)} />}
+              {tracks.length > 0 && <SongMenuItems album onAlbumPage songs={songsOf(album.artist, album.name)} />}
               <DropdownMenuItem render={<a href={rymSearchUrl(artistName, albumName)} target="_blank" rel="noopener noreferrer" />}>
                 <ExternalLink className="h-4 w-4" />
                 Search RYM

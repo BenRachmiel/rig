@@ -124,8 +124,6 @@ export default function ReverbPage() {
               onMove={move}
               onSeek={engine.seek}
               onAbandon={handleAbandon}
-              annotations={state.annotations}
-              onAnnotate={(songId, change) => dispatch({ type: "ANNOTATE", songId, change })}
               analyserNode={engine.analyserNode}
               normalizationEnabled={engine.normalizationEnabled}
               onNormalizationToggle={() => engine.setNormalizationEnabled(!engine.normalizationEnabled)}

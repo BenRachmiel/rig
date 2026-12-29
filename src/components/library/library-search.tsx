@@ -4,8 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Search, X, Music, Disc3, User } from "lucide-react";
 import { albumIdHref } from "@/lib/album-path";
-import { SongMenu } from "@/components/library/song-menu";
-import { reverbApi } from "@/lib/reverb-api";
+import { SongContextMenu, SongMenu, songsIn } from "@/components/library/song-menu";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { TextHits } from "@/components/library/text-hits";
@@ -114,44 +113,54 @@ export function LibrarySearch({ children }: { children: React.ReactNode }) {
 
           {results.albums.length > 0 && (
             <ResultSection icon={Disc3} title="Albums">
-              {results.albums.map((a) => (
-                <div key={a.id} className="flex items-center border-b">
-                <Link
-                  href={albumIdHref(a.id)}
-                  className="flex min-w-0 flex-1 items-center justify-between px-3 py-2 hover:bg-accent transition-colors"
-                >
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-sm truncate">{a.name}</span>
-                    <span className="text-xs text-muted-foreground truncate">
-                      {a.artist}
-                      {a.year ? ` \u00b7 ${a.year}` : ""}
-                    </span>
-                  </div>
-                </Link>
-                <SongMenu album songs={async () => (await reverbApi.getAlbum(a.id)).song} title={a.name} />
-                </div>
-              ))}
+              {results.albums.map((a) => {
+                const menu = { album: true, songs: songsIn(a.id), title: a.name };
+                return (
+                  <SongContextMenu key={a.id} {...menu}>
+                    <div className="flex items-center border-b">
+                      <Link
+                        href={albumIdHref(a.id)}
+                        className="flex min-w-0 flex-1 items-center justify-between px-3 py-2 hover:bg-accent transition-colors"
+                      >
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm truncate">{a.name}</span>
+                          <span className="text-xs text-muted-foreground truncate">
+                            {a.artist}
+                            {a.year ? ` \u00b7 ${a.year}` : ""}
+                          </span>
+                        </div>
+                      </Link>
+                      <SongMenu {...menu} />
+                    </div>
+                  </SongContextMenu>
+                );
+              })}
             </ResultSection>
           )}
 
           {results.songs.length > 0 && (
             <ResultSection icon={Music} title="Songs">
-              {results.songs.map((s) => (
-                <div key={s.id} className="flex items-center border-b">
-                <Link
-                  href={albumIdHref(s.albumId)}
-                  className="flex min-w-0 flex-1 items-center justify-between px-3 py-2 hover:bg-accent transition-colors"
-                >
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-sm truncate">{s.title}</span>
-                    <span className="text-xs text-muted-foreground truncate">
-                      {s.artist} · {s.album}
-                    </span>
-                  </div>
-                </Link>
-                <SongMenu songs={async () => (await reverbApi.getAlbum(s.albumId)).song.filter((o) => o.id === s.id)} title={s.title} />
-                </div>
-              ))}
+              {results.songs.map((s) => {
+                const menu = { songs: songsIn(s.albumId, s.id), title: s.title };
+                return (
+                  <SongContextMenu key={s.id} {...menu}>
+                    <div className="flex items-center border-b">
+                      <Link
+                        href={albumIdHref(s.albumId)}
+                        className="flex min-w-0 flex-1 items-center justify-between px-3 py-2 hover:bg-accent transition-colors"
+                      >
+                        <div className="flex flex-col min-w-0">
+                          <span className="text-sm truncate">{s.title}</span>
+                          <span className="text-xs text-muted-foreground truncate">
+                            {s.artist} · {s.album}
+                          </span>
+                        </div>
+                      </Link>
+                      <SongMenu {...menu} />
+                    </div>
+                  </SongContextMenu>
+                );
+              })}
             </ResultSection>
           )}
         </div>

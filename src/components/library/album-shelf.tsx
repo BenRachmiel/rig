@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AlbumPlayButton } from "@/components/library/album-play-button";
+import { SongContextMenu, songsIn } from "@/components/library/song-menu";
 import { Button } from "@/components/ui/button";
 import { ALBUM_GRID } from "@/components/library/album-tile";
 import { CoverPlaceholder } from "@/components/ui/cover-placeholder";
@@ -127,7 +128,7 @@ function AlbumShelfTile({ album, selected, plays, onOpen, className }: {
     onOpen(album);
   };
 
-  return (
+  const tile = (
     <li className={cn("relative min-w-0", className)}>
       <Link href={album.href} onClick={open} aria-current={selected} className="group flex flex-col gap-1.5">
         <div className={cn("relative aspect-square overflow-hidden rounded-md border bg-muted", selected && "ring-2 ring-foreground ring-inset border-foreground")}>
@@ -148,5 +149,11 @@ function AlbumShelfTile({ album, selected, plays, onOpen, className }: {
         </div>
       )}
     </li>
+  );
+  if (!indexed) return tile;
+  return (
+    <SongContextMenu album songs={songsIn(indexed.id)} title={album.name}>
+      {tile}
+    </SongContextMenu>
   );
 }

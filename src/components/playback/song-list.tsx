@@ -3,8 +3,7 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { GripVertical, X } from "lucide-react";
 import type { QueueItem } from "@/app/reverb/reducer";
-import { SongMenu } from "@/components/library/song-menu";
-import { keepTouches } from "@/lib/keep-touches";
+import { SongContextMenu, SongMenu } from "@/components/library/song-menu";
 import { cn, formatTime } from "@/lib/utils";
 
 interface SongListProps {
@@ -76,9 +75,10 @@ export const SongList = memo(function SongList({ name, items, current, onSelect,
     };
   }, [scroller, items.length]);
 
-  // On a new track or order only: an edit further down must not scroll the list away
+  // On a new track or order only: an edit further down must not scroll the list away. Nor from under an open
+  // menu, which goes when its row does
   useEffect(() => {
-    if (!queue || !box.current) return;
+    if (!queue || !box.current || box.current.querySelector("[data-popup-open]")) return;
     const at = items.findIndex((i) => i.key === currentKey);
     box.current.scrollTop = (at + 0.5) * ROW_PX - box.current.clientHeight / 2;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -169,7 +169,7 @@ export const SongList = memo(function SongList({ name, items, current, onSelect,
 
   return (
     <div
-      ref={(el) => { box.current = el; return keepTouches(el); }}
+      ref={box}
       className={cn("w-full", queue && "relative min-h-0 flex-1 overflow-y-auto overscroll-contain")}
     >
       <span className="sr-only" role="status">{moved}</span>
@@ -178,56 +178,61 @@ export const SongList = memo(function SongList({ name, items, current, onSelect,
           // The dragged row stays, wherever the list has scrolled to: it has the pointer
           if ((i < view.from || i >= view.to) && key !== drag?.key) return null;
           const on = key === currentKey;
+          const menu = { songs: async () => [song], title: song.title, play: () => onSelect(i) };
           const removeLabel = `Remove ${song.title} from ${name}`;
           return (
-            <li
-              key={key}
-              data-key={key}
-              aria-setsize={items.length}
-              aria-posinset={i + 1}
-              className={cn(
-                "absolute inset-x-0 top-0 flex items-center rounded-md hover:bg-foreground/5",
-                key === drag?.key ? "z-10 bg-accent shadow-lg" : drag && "transition-transform duration-150",
-              )}
-              style={{ height: ROW_PX, transform: `translateY(${topOf(key, i)}px)` }}
-            >
-              <button
-                onClick={() => onSelect(i)}
-                aria-current={on}
-                className={cn("flex h-full min-w-0 flex-1 items-center gap-3 px-3 text-left text-sm", !on && "text-foreground/60")}
+            <SongContextMenu key={key} {...menu}>
+              <li
+                data-key={key}
+                aria-setsize={items.length}
+                aria-posinset={i + 1}
+                className={cn(
+                  "absolute inset-x-0 top-0 flex items-center rounded-md hover:bg-foreground/5",
+                  key === drag?.key ? "z-10 bg-accent shadow-lg" : drag && "transition-transform duration-150",
+                )}
+                style={{ height: ROW_PX, transform: `translateY(${topOf(key, i)}px)` }}
               >
-                <span className="w-6 shrink-0 text-right font-mono text-xs tabular-nums opacity-60">{i + 1}</span>
-                <span className="min-w-0 flex-1">
-                  <span className={cn("block truncate", on && "font-medium")}>{song.title}</span>
-                  <span className="block truncate text-xs opacity-60">{song.artist}</span>
-                </span>
-                <span className="font-mono text-xs tabular-nums opacity-60">{formatTime(song.duration)}</span>
-              </button>
-              {!queue && <SongMenu songs={async () => [song]} title={song.title} />}
-              {onRemove && !(queue && on) ? (
-                <button data-remove onClick={() => remove(i)} className={SIDE_BUTTON} aria-label={removeLabel} title={removeLabel}>
-                  <X className="size-4" />
-                </button>
-              ) : (
-                <span className="w-9 shrink-0 pointer-coarse:w-11" />
-              )}
-              {onMove && (
                 <button
-                  data-handle
-                  onPointerDown={(e) => grab(e, key, i)}
-                  onKeyDown={(e) => {
-                    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    nudge(i, e.key === "ArrowUp" ? -1 : 1);
-                  }}
-                  className={cn(SIDE_BUTTON, "cursor-grab touch-none active:cursor-grabbing")}
-                  aria-label={`Move ${song.title}, with the up and down arrow keys`}
+                  onClick={() => onSelect(i)}
+                  aria-current={on}
+                  className={cn("flex h-full min-w-0 flex-1 items-center gap-3 px-3 text-left text-sm", !on && "text-foreground/60")}
                 >
-                  <GripVertical className="size-4" />
+                  <span className="w-6 shrink-0 text-right font-mono text-xs tabular-nums opacity-60">{i + 1}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cn("block truncate", on && "font-medium")}>{song.title}</span>
+                    <span className="block truncate text-xs opacity-60">{song.artist}</span>
+                  </span>
+                  <span className="font-mono text-xs tabular-nums opacity-60">{formatTime(song.duration)}</span>
                 </button>
-              )}
-            </li>
+                {!queue && <SongMenu {...menu} />}
+                {onRemove && !(queue && on) ? (
+                  <button data-remove onClick={() => remove(i)} className={SIDE_BUTTON} aria-label={removeLabel} title={removeLabel}>
+                    <X className="size-4" />
+                  </button>
+                ) : (
+                  <span className="w-9 shrink-0 pointer-coarse:w-11" />
+                )}
+                {onMove && (
+                  <button
+                    data-handle
+                    // Holding it starts a drag, not the row's menu
+                    onTouchStart={(e) => e.stopPropagation()}
+                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                    onPointerDown={(e) => grab(e, key, i)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      nudge(i, e.key === "ArrowUp" ? -1 : 1);
+                    }}
+                    className={cn(SIDE_BUTTON, "cursor-grab touch-none active:cursor-grabbing")}
+                    aria-label={`Move ${song.title}, with the up and down arrow keys`}
+                  >
+                    <GripVertical className="size-4" />
+                  </button>
+                )}
+              </li>
+            </SongContextMenu>
           );
         })}
       </ol>

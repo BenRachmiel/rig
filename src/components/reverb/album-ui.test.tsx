@@ -13,7 +13,8 @@ vi.mock("@/stores/settings-store", async () => {
   return { LYRICS_VIEWS: ["off", "lines"], useSettingsStore: create(() => ({ lyricsView: "off" })) };
 });
 
-vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ state: { unshuffled: null, repeat: "off" }, dispatch: vi.fn() }) }));
+const session = vi.hoisted(() => ({ state: { unshuffled: null, repeat: "off", annotations: {} }, dispatch: vi.fn() }));
+vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => session }));
 
 const queue = ([
     { id: "1", title: "One", artist: "A", duration: 100, starred: "2026-01-01T00:00:00Z", userRating: 3 },
@@ -36,19 +37,19 @@ afterEach(() => {
 });
 
 describe("AlbumUI", () => {
-  const onAnnotate = vi.fn();
   const onSelectTrack = vi.fn();
   const onRemove = vi.fn();
   const onMove = vi.fn();
   const noop = () => {};
-  const render = (annotations = {}) => act(() => root.render(
-    <AlbumUI
+  const render = (annotations = {}) => act(() => {
+    session.state.annotations = annotations;
+    root.render(<AlbumUI
       queue={queue} currentTrackIndex={0} progress={0} position={0} isPlaying analyserNode={null}
       onPauseToggle={noop} onNextTrack={noop} onPrevTrack={noop} onSeek={noop}
       onRemove={onRemove} onMove={onMove}
-      onSelectTrack={onSelectTrack} annotations={annotations} onAnnotate={onAnnotate}
-    />,
-  ));
+      onSelectTrack={onSelectTrack}
+    />);
+  });
   const button = (label: string) => container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
 
   beforeEach(() => {
@@ -69,7 +70,7 @@ describe("AlbumUI", () => {
     vi.spyOn(reverbApi, "unstar").mockRejectedValue(new Error("down"));
     render();
     await act(async () => button("Favorite").click());
-    expect(onAnnotate.mock.calls).toEqual([["1", { starred: false }], ["1", { starred: true }]]);
+    expect(session.dispatch.mock.calls).toEqual([false, true].map((starred) => [{ type: "ANNOTATE", songId: "1", change: { starred } }]));
   });
 
   it("lists the queue in the drawer: plays, removes and moves", () => {

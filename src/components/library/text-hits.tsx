@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { SongContextMenu, songsOf } from "@/components/library/song-menu";
 import { libraryHref } from "@/lib/album-path";
 import type { Hit } from "@/lib/search";
 import { readJson } from "@/lib/read-json";
@@ -12,6 +13,12 @@ const WAIT_MS = 300;
 const pageOf = (path: string) => {
   const [artist, album] = path.split("/").slice(0, -1);
   return libraryHref(artist ?? "", album);
+};
+
+/** The song of a match. preamp goes by the album's tag, and by the folder where there is none. */
+const songAt = ({ path, album }: Hit) => {
+  const [artist, folder] = path.split("/").slice(0, -1);
+  return songsOf(artist ?? "", album || (folder ?? ""), path);
 };
 
 const same = (title: string, artist: string) => `${title}|${artist}`.toLowerCase();
@@ -55,13 +62,15 @@ export function TextHits({ query, shown }: { query: string; shown: { title: stri
         <p className="py-2 text-xs text-muted-foreground" role="status">Still indexing, so some matches may be missing.</p>
       )}
       {hits.map((h) => (
-        <Link key={h.path} href={pageOf(h.path)} className="flex min-w-0 flex-col border-b px-3 py-2 transition-colors hover:bg-accent">
-          <span className="truncate text-sm">{h.title}</span>
-          <span className="truncate text-xs text-muted-foreground">
-            {[h.artist, h.album, h.year, h.genre].filter(Boolean).join(" · ")}
-          </span>
-          {h.lyric && <span className="truncate text-xs italic">{h.lyric}</span>}
-        </Link>
+        <SongContextMenu key={h.path} songs={songAt(h)} title={h.title}>
+          <Link href={pageOf(h.path)} className="flex min-w-0 flex-col border-b px-3 py-2 transition-colors hover:bg-accent">
+            <span className="truncate text-sm">{h.title}</span>
+            <span className="truncate text-xs text-muted-foreground">
+              {[h.artist, h.album, h.year, h.genre].filter(Boolean).join(" · ")}
+            </span>
+            {h.lyric && <span className="truncate text-xs italic">{h.lyric}</span>}
+          </Link>
+        </SongContextMenu>
       ))}
     </section>
   );

@@ -6,7 +6,7 @@ import type { QueueItem } from "@/app/reverb/reducer";
 import type { SongID3 } from "@/types/api";
 import { SongList } from "./song-list";
 
-vi.mock("@/components/library/song-menu", () => ({ SongMenu: () => null }));
+vi.mock("@/contexts/reverb-session-context", () => ({ useReverbSession: () => ({ state: { annotations: {} }, dispatch: vi.fn() }) }));
 
 const start = ["One", "Two", "Three"].map((title, key) => ({ key, song: { id: title, title, artist: "A", duration: 60 } as SongID3 }));
 let container: HTMLElement;
@@ -83,4 +83,30 @@ it("keeps the focus in the list when a row is removed", () => {
   expect(document.activeElement).toBe(button("Remove Three from the list"));
   act(() => button("Remove Three from the list").click());
   expect(document.activeElement).toBe(button("Remove One from the list"));
+});
+
+it("opens a row's menu at a long press, but not from its handle", async () => {
+  const hold = async (el: Element) => {
+    const touch = Object.assign(new Event("touchstart", { bubbles: true, cancelable: true }), { touches: [{ clientX: 5, clientY: 5 }] });
+    await act(async () => { el.dispatchEvent(touch); });
+    // Base UI's 500 ms, and some to spare
+    await act(() => new Promise((done) => setTimeout(done, 550)));
+  };
+  await hold(button("Move Two, with the up and down arrow keys"));
+  expect(document.querySelector("[role=menu]")).toBeNull();
+  await hold(container.querySelector("li button")!);
+  expect(document.querySelector("[role=menu]")?.getAttribute("aria-label")).toBe("One");
+});
+
+it("does not scroll the row of an open menu away on a new track", async () => {
+  const items = Array.from({ length: 100 }, (_, key) => ({ key, song: start[0].song }));
+  const show = (current: number) => act(async () => root.render(<SongList key="queue" queue name="the queue" items={items} current={current} onSelect={() => {}} />));
+  await show(0);
+  const box = container.querySelector("ol")!.parentElement!;
+  await show(20);
+  const before = box.scrollTop;
+  expect(before).toBeGreaterThan(0);
+  await act(async () => { container.querySelector("li")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); });
+  await show(60);
+  expect(box.scrollTop).toBe(before);
 });

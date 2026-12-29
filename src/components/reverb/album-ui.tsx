@@ -6,6 +6,7 @@ import { ChevronsLeft, ChevronsRight, Heart, ChevronUp, ChevronDown, AudioLines,
 import { useSwipeable } from "react-swipeable";
 import { ReverbStage } from "./stage";
 import { SeekBar } from "./seek-bar";
+import { SongContextMenu } from "@/components/library/song-menu";
 import { SongList } from "@/components/playback/song-list";
 import { RepeatButton, ShuffleButton } from "./queue-modes";
 import { Transport } from "./transport";
@@ -15,11 +16,10 @@ import { StarRating } from "./star-rating";
 import { songLinks } from "@/lib/album-path";
 import { useReverbSession } from "@/contexts/reverb-session-context";
 import { isPageShortcut } from "@/lib/shortcut";
-import { reverbApi } from "@/lib/reverb-api";
-import { reportError } from "@/lib/report-error";
 import { useFavorite } from "@/hooks/use-favorite";
+import { useRating } from "@/hooks/use-rating";
 import { useWaveform } from "@/hooks/use-waveform";
-import type { Annotation, QueueItem } from "@/app/reverb/reducer";
+import type { QueueItem } from "@/app/reverb/reducer";
 import { LYRICS_VIEWS, useSettingsStore } from "@/stores/settings-store";
 import type { Scope } from "@/lib/track-analyser";
 
@@ -40,13 +40,13 @@ interface AlbumUIProps {
   onMove: (key: number, before: number | null) => void;
   onSeek: (time: number) => void;
   onAbandon?: () => void;
-  annotations: Record<string, Annotation>;
-  onAnnotate: (songId: string, change: Annotation) => void;
   analyserNode: Scope | null;
   normalizationEnabled?: boolean;
   onNormalizationToggle?: () => void;
 }
 
+/** Base UI's own delay before a held touch opens a menu. */
+const LONG_PRESS_MS = 500;
 const TABS = ["lyrics", "queue"] as const;
 type PanelTab = (typeof TABS)[number];
 
@@ -67,8 +67,6 @@ export function AlbumUI({
   onMove,
   onSeek,
   onAbandon,
-  annotations,
-  onAnnotate,
   analyserNode,
   normalizationEnabled,
   onNormalizationToggle,
@@ -99,6 +97,8 @@ export function AlbumUI({
     onSwipedUp: () => setExpanded(true),
     onSwipedDown: () => setExpanded(false),
     preventScrollOnSwipe: true,
+    // Anything slower is a long press, which opens a menu
+    swipeDuration: LONG_PRESS_MS,
   });
 
   useEffect(() => {
@@ -120,21 +120,10 @@ export function AlbumUI({
   const current = queue[currentTrackIndex];
   const currentSong = current?.song;
   const links = currentSong && songLinks(currentSong);
-  const songId = currentSong?.id;
-  const annotation = songId ? annotations[songId] : undefined;
-  const [isStarred, handleToggleStar] = useFavorite(currentSong, annotations, onAnnotate);
+  const [isStarred, handleToggleStar] = useFavorite(currentSong);
   const seekLine = useWaveform(currentSong, buffered);
-  const currentRating = annotation?.rating ?? currentSong?.userRating ?? 0;
-
-  // Shown at once and taken back if it fails, like the favorite
-  const handleSetRating = (rating: number) => {
-    if (!songId) return;
-    onAnnotate(songId, { rating });
-    reverbApi.setRating(songId, rating).catch((e) => {
-      onAnnotate(songId, { rating: currentRating });
-      reportError("Could not save the rating")(e);
-    });
-  };
+  const songId = currentSong?.id;
+  const [currentRating, handleSetRating] = useRating(currentSong);
 
   const lyricsView = useLyricsView();
   const side = lyricsView === "side";
@@ -186,7 +175,6 @@ export function AlbumUI({
 
   return (
     <div
-      {...swipeHandlers}
       className="relative flex flex-col items-center justify-center w-full h-full animate-in fade-in slide-in-from-bottom-2 duration-500"
     >
       {/* Skip direction indicator */}
@@ -209,7 +197,8 @@ export function AlbumUI({
       </span>
 
       <div className={side ? "flex items-center gap-10 w-full" : "contents"}>
-      <div className={side ? "flex flex-col items-center w-1/2 min-w-0 shrink-0" : "contents"}>
+      {/* Not the panel, which scrolls and has menus at a long press */}
+      <div {...swipeHandlers} className={side ? "flex flex-col items-center w-1/2 min-w-0 shrink-0" : "contents"}>
       {/* Oscilloscope — transitions between heights */}
       <div
         className={`w-full shrink-0 transition-[height] duration-300 ease-in-out ${
@@ -230,14 +219,16 @@ export function AlbumUI({
         {currentSong && links && (
           <>
             <div className="flex items-center gap-2 w-full">
-              <div className="flex-1 min-w-0">
-                <p className="text-xl font-semibold tracking-tight truncate"><Link href={links.album} className="hover:underline pointer-coarse:block pointer-coarse:py-1.5">{currentSong.title}</Link></p>
-                <p className="text-sm text-muted-foreground truncate">
-                  <Link href={links.artist} className="hover:underline">{currentSong.artist}</Link>
-                  {" · "}
-                  <Link href={links.album} className="hover:underline">{currentSong.album}</Link>
-                </p>
-              </div>
+              <SongContextMenu songs={async () => [currentSong]} title={currentSong.title} play={() => { if (!isPlaying) onPauseToggle(); }}>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xl font-semibold tracking-tight truncate"><Link href={links.album} className="hover:underline pointer-coarse:block pointer-coarse:py-1.5">{currentSong.title}</Link></p>
+                  <p className="text-sm text-muted-foreground truncate">
+                    <Link href={links.artist} className="hover:underline">{currentSong.artist}</Link>
+                    {" · "}
+                    <Link href={links.album} className="hover:underline">{currentSong.album}</Link>
+                  </p>
+                </div>
+              </SongContextMenu>
               <button
                 onClick={handleToggleStar}
                 aria-label="Favorite"
