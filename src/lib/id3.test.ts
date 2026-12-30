@@ -92,3 +92,24 @@ describe("toV23", () => {
     expect(() => toV23(tag(4, [flagged]))).toThrow("TIT2");
   });
 });
+
+describe("v2.2 frame IDs in a v2.3 tag", () => {
+  // Some versions of iTunes wrote these: the v2.3 layout, with the three-letter name and a NUL
+  const legacy = tag(3, [
+    textFrame("TT2\0", "Suffering"),
+    textFrame("TAL\0", "Old album"),
+    frame("COM\0", Buffer.from("\0eng\0note", "latin1")),
+    textFrame("TALB", "Lost in the Dream"),
+  ]);
+
+  it("renames them, and lets a proper frame win", async () => {
+    const out = editTag(legacy, {});
+    expect(frameIds(out).sort()).toEqual(["COMM", "TALB", "TIT2"]);
+    const { common } = await parseBuffer(Buffer.concat([out, AUDIO]), "audio/mpeg");
+    expect(common).toMatchObject({ title: "Suffering", album: "Lost in the Dream" });
+  });
+
+  it("rejects one it cannot translate", () => {
+    expect(() => editTag(tag(3, [frame("PIC\0", Buffer.alloc(8))]), {})).toThrow("Unsupported ID3v2.2 frame PIC");
+  });
+});

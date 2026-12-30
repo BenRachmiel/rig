@@ -110,8 +110,12 @@ export async function importAlbum(
       const source = path.join(inbox, track.from);
       const target = path.join(work, track.to);
       await assertUnchanged(source, seen.get(track.from)!);
-      await copyTagged(source, target, { ...track.after }, cover, track.lyrics?.text || null);
-      await verifyTags(target, track, cover?.image ?? null);
+      try {
+        await copyTagged(source, target, { ...track.after }, cover, track.lyrics?.text || null);
+        await verifyTags(target, track, cover?.image ?? null);
+      } catch (e) {
+        throw new Error(`${track.from}: ${(e as Error).message}`, { cause: e });
+      }
     }
     if (cover) await fs.writeFile(path.join(work, "cover.jpg"), cover.image, { flush: true });
     await fs.mkdir(path.dirname(dest), { recursive: true });
