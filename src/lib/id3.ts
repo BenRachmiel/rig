@@ -44,21 +44,42 @@ export function tagLength(header: Buffer): number {
 interface Frame {
   id: string;
   bytes: Buffer;
+  legacy?: boolean;
 }
+
+/**
+ * Some versions of iTunes wrote v2.3 tags with v2.2 names and a NUL. The rest of each frame is v2.3,
+ * so only the name needs replacing. Pictures (PIC) are laid out differently and are not listed.
+ */
+const V22_IDS: Record<string, string> = {
+  TT1: "TIT1", TT2: "TIT2", TT3: "TIT3", TP1: "TPE1", TP2: "TPE2", TP3: "TPE3", TCM: "TCOM", TAL: "TALB",
+  TRK: "TRCK", TPA: "TPOS", TYE: "TYER", TCO: "TCON", TEN: "TENC", TSS: "TSSE", TBP: "TBPM", TLE: "TLEN",
+  TCP: "TCMP", TPB: "TPUB", TXT: "TEXT", TXX: "TXXX", COM: "COMM", ULT: "USLT",
+};
 
 function parseFrames(tag: Buffer, major: number): Frame[] {
   const frames: Frame[] = [];
   let at = HEADER_SIZE;
   while (at + HEADER_SIZE <= tag.length && tag[at] !== 0) {
-    const id = tag.toString("latin1", at, at + 4);
+    let id = tag.toString("latin1", at, at + 4);
     const sizeBytes = tag.subarray(at + 4, at + 8);
     const size = major === 4 ? readSyncsafe(sizeBytes) : sizeBytes.readUInt32BE();
     const end = at + HEADER_SIZE + size;
-    if (!/^[A-Z0-9]{4}$/.test(id) || end > tag.length) throw new Error("Corrupt ID3v2 tag");
-    frames.push({ id, bytes: tag.subarray(at, end) });
+    const legacy = major === 3 && /^[A-Z0-9]{3}\0$/.test(id);
+    if ((!legacy && !/^[A-Z0-9]{4}$/.test(id)) || end > tag.length) throw new Error("Corrupt ID3v2 tag");
+    let bytes = tag.subarray(at, end);
+    if (legacy) {
+      const name = id.slice(0, 3);
+      id = V22_IDS[name];
+      if (!id) throw new Error(`Unsupported ID3v2.2 frame ${name}`);
+      bytes = Buffer.concat([Buffer.from(id), bytes.subarray(4)]);
+    }
+    frames.push({ id, bytes, legacy });
     at = end;
   }
-  return frames;
+  // Where a tagger added the proper text frame later, that is the current one
+  const proper = new Set(frames.filter((f) => !f.legacy).map((f) => f.id));
+  return frames.filter((f) => !(f.legacy && f.id.startsWith("T") && f.id !== "TXXX" && proper.has(f.id)));
 }
 
 function textFrame(id: string, value: string, major: number): Frame {

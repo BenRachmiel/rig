@@ -29,7 +29,7 @@ export function usePlaces(): { main: Place[]; rest: Place[] } {
     rest: [
       ...(admin ? [place("/discover", "Discover", "Find new music", Compass)] : []),
       // Admins have their keys on the admin page, with everyone's
-      admin ? place("/admin", "Admin", "Users, scans", ShieldCheck) : place("/credentials", "Keys", "For other apps", KeyRound),
+      admin ? place("/admin", "Admin", "Users, scans, imports", ShieldCheck) : place("/credentials", "Keys", "For other apps", KeyRound),
     ],
   };
 }
