@@ -1,8 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import Link from "next/link";
-import { ChevronRight, RefreshCw, Trash2 } from "lucide-react";
+import { RefreshCw, Trash2 } from "lucide-react";
 import { AlbumFinder } from "@/components/ingest/album-finder";
 import { AlbumReview } from "@/components/ingest/album-review";
 import { ChatPanel } from "@/components/ingest/chat-panel";
@@ -20,7 +19,7 @@ import type { IngestView } from "@/lib/ingest/types";
 /** Often enough for the model's words to flow. */
 const BUSY_POLL_MS = 700;
 
-export default function IngestPage() {
+export default function AdminImportPage() {
   const [view, setView] = useState<IngestView | null>(null);
   /** Waiting for the owner to confirm. */
   const [doomed, setDoomed] = useState<string | null>(null);
@@ -55,7 +54,7 @@ export default function IngestPage() {
     };
   }, [phase]);
 
-  if (!view) return <div className="page"><Skeleton className="h-48 rounded-none" /></div>;
+  if (!view) return <Skeleton className="h-48 rounded-none" />;
 
   const busy = phase !== "idle";
   const ready = view.albums.filter((a) => a.status !== "imported" && !a.problems.length);
@@ -65,13 +64,8 @@ export default function IngestPage() {
   const approve = (ids: string[]) => act("Could not import", ingestApi.import(view.revision, ids));
 
   return (
-    <div className="page flex flex-col gap-4 lg:h-full">
-      <div className="flex flex-wrap items-center gap-2">
-        <nav className="mr-auto flex items-center gap-1 text-sm text-muted-foreground">
-          <Link href="/library" className="transition-colors hover:text-foreground">Library</Link>
-          <ChevronRight className="h-3 w-3" />
-          <h1 className="text-foreground">Import rips</h1>
-        </nav>
+    <div data-fill className="flex min-h-0 flex-1 flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {view.configured && (
           <Button variant="ghost" size="sm" disabled={busy} onClick={() => scan(true)}>
             Scan without the model

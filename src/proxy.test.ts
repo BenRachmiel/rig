@@ -40,7 +40,7 @@ describe("cross-site requests", () => {
   });
 
   it("leaves a link from another site to a page alone", async () => {
-    expect(await request("/ingest", { site: "cross-site" })).toBe(200);
+    expect(await request("/admin/import", { site: "cross-site" })).toBe(200);
   });
 });
 
@@ -99,7 +99,7 @@ describe("a listener", () => {
     expect(await as(path, method)).toBe(403);
   });
 
-  it.each(["/discover", "/ingest", "/admin", "/admin/library"])("is sent from %s to the library", async (path) => {
+  it.each(["/discover", "/admin", "/admin/library", "/admin/import"])("is sent from %s to the library", async (path) => {
     expect(await as(path)).toBe(307);
   });
 });
@@ -124,7 +124,7 @@ describe("an account that is not active", () => {
   it("nor does anyone while preamp cannot say who they are", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await request("/api/library/browse", { user: "nobody" })).toBe(503);
-    expect(await request("/ingest", { user: "nobody" })).toBe(307);
+    expect(await request("/admin/import", { user: "nobody" })).toBe(307);
   });
 });
 

@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   poweredByHeader: false,
   redirects: async () => [
+    { source: "/ingest", destination: "/admin/import", permanent: false },
     { source: "/listening", destination: "/stats", permanent: false },
     { source: "/library-maintenance", destination: "/admin/library", permanent: false },
   ],

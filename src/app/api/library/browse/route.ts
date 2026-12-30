@@ -24,7 +24,7 @@ export const GET = route(async (request: NextRequest) => {
       return !hidden && AUDIO_EXTS.has(path.extname(d.name).toLowerCase());
     }),
   );
-  // The inbox is not part of the library: /ingest is where its files are seen
+  // The inbox is not part of the library: /admin/import is where its files are seen
   const inbox = path.join(/*turbopackIgnore: true*/ MUSIC_DIR, INGEST_DIR);
   const entries = dirents
     .filter((d, i) => listed[i] && path.join(/*turbopackIgnore: true*/ resolved, d.name) !== inbox)

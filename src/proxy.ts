@@ -8,14 +8,14 @@ import { THEME_SCRIPT } from "@/lib/theme-script";
 import { whoami } from "@/lib/whoami";
 import type { Me } from "@/types/api";
 
-export const config = { matcher: ["/s/:path*", "/api/:path*", "/discover/:path*", "/ingest/:path*", "/admin/:path*"] };
+export const config = { matcher: ["/s/:path*", "/api/:path*", "/discover/:path*", "/admin/:path*"] };
 
 const READS = new Set(["GET", "HEAD", "OPTIONS"]);
 // Listeners get what is named here; anything else is for admins, so a new route starts out closed.
 /** What any active user may change: their own stars, plays, credentials and public page. Everyone's pages are /api/shares. */
 const OWN = /^\/api\/(reverb|preamp\/credentials|share)(\/|$)/;
 const LISTENER_READS = /^\/api\/(reverb|share|library\/(about|browse|cover|tags|scan|search)|preamp\/(credentials|listening|playcounts|stats|scan|whoami))(\/|$)/;
-const ADMIN_PAGES = /^\/(discover|ingest|admin)(\/|$)/;
+const ADMIN_PAGES = /^\/(discover|admin)(\/|$)/;
 
 const needsAdmin = (method: string, path: string) =>
   path.startsWith("/api/") ? !(READS.has(method) ? LISTENER_READS : OWN).test(path) : ADMIN_PAGES.test(path);
